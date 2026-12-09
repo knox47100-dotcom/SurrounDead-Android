@@ -55,6 +55,9 @@ Sources:
 - No fake progress bars or invented compatibility percentages.
 
 ### Play setup
+- Import or select the user's legally owned SurrounDead installation folder using Android's Storage Access Framework; do not download or bundle the proprietary game.
+- Auto-detect the known `SurrounDead.exe` launcher and main `SurrounDead-Win64-Shipping.exe` path; show the detected files and allow a safe rescan.
+- Check available storage against the published game-install footprint and reserve space for shader/runtime caches before launch.
 - Launch method selector only for methods actually implemented and verified.
 - Recommended profile selected by the app, with an explanation of why.
 - Safe-start toggle that uses conservative resolution and disables optional enhancements.
