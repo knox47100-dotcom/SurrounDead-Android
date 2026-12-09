@@ -15,7 +15,7 @@ The repository preserves a native Android app and adds a device capability repor
 - Public release information identifies SurrounDead as an Unreal Engine 5.6 title after its 0.8 engine update.
 - POCO's official C71 specification lists UNISOC T7250, 64-bit CPU, Mali-G57 GPU, 3 GB/4 GB LPDDR4X configurations, and Android 15 Go Edition.
 - A public POCO C71 Vulkan validation record identifies the stock Mali-G57 driver as r49p1. It is a baseline graphics validation, not a game benchmark.
-- FristOneRR PanVK 3.7.0 explicitly targets Mali-G57 Valhall GPUs and documents DXVK 2.7–3.x with FristOneRR Wrapper 3.1.0 for Direct3D 11. The exact POCO C71 firmware is not on its supported-device list, so this is a promising but unverified candidate.
+- PanPlay 1.3.1 from `zenithblue-oss/panvk-kbase-android/apps/panvk-launcher` is the leading reusable Windows-compatibility runtime candidate: Wine/Proton, FEX, DXVK, VKD3D-Proton, built-in X server and PanVK. Its release reports Mali-G57 testing on a Lenovo tablet, not the exact POCO C71.\n- FristOneRR PanVK 3.7.0 is an alternative Mali-G57 driver candidate; it documents DXVK 2.7–3.x with FristOneRR Wrapper 3.1.0 for Direct3D 11. The exact POCO C71 firmware is not on its supported-device list.
 - A separate Winlator Mali fork documents Vortek configurations for Mali-G57 / driver 49.x with DXVK and WineD3D.
 - Winlator Mali 1.2.1 is its final release; the developer says work has moved to DXML, a separate Mali-focused Direct3D project that is not yet a verified dependency for this project.
 - Epic's UE 5.6 Android documentation lists SDK 34, NDK r27c, Build-tools 34.0.0 and OpenJDK 21.0.3 as its Android toolchain baseline.
@@ -25,7 +25,7 @@ The repository preserves a native Android app and adds a device capability repor
 ## Repository contents
 
 - `android/`: Kotlin Android ARM64 app, JNI/C++ EGL/OpenGL ES renderer probe, Vulkan physical-device enumerator, shader-feature and compressed-texture-format checks.
-- `.github/workflows/android.yml`: GitHub Actions build and debug APK artifact.
+- `.github/workflows/android.yml`: GitHub Actions build for the diagnostic APK plus a separate PanPlay 1.3.1 reference build. The PanPlay job intentionally uses `-PbundleComponents=false`; its artifact is download-only and not a playable runtime.
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
 - `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material, plus runtime dependency licensing.
@@ -50,7 +50,7 @@ The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ EGL/Ope
 
 A native Android build of this exact game requires a lawful Android-capable project/build path for SurrounDead, plus compatible game code, plugins, middleware, platform services and assets. A Windows executable cannot be turned into a native Android port by changing its manifest or copying it into an APK.
 
-If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment. SurrounDead exposes experimental `-force -d3d11` and `-force -vulkan` launch modes. The POCO C71's Mali-G57 r49p1 record and PanVK's Mali-G57-specific DXVK path make D3D11 + PanVK + FristOneRR Wrapper + DXVK the first experiment, with Vortek/WineD3D and Unreal Vulkan as separate fallbacks. None is confirmed to run this game on the C71, and the 3 GB RAM constraint remains severe.
+If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment. SurrounDead exposes experimental `-force -d3d11` and `-force -vulkan` launch modes. The POCO C71's Mali-G57 r49p1 record and PanPlay's Mali-G57-tested PanVK runtime make D3D11 + DXVK the first experiment, with FristOneRR PanVK, Vortek/WineD3D and Unreal Vulkan as separate alternatives. None is confirmed to run this game on the C71, and the 3 GB RAM constraint remains severe.
 
 ## Milestones
 
