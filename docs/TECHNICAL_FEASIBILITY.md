@@ -6,7 +6,7 @@
 
 ## Executive decision
 
-A native Android port is **not currently demonstrated and cannot be produced from this repository alone**. The current project is only a Kotlin/Gradle bootstrap. A native Unreal Android package for this exact game requires an Android-capable Unreal project/build path for SurrounDead, including the game's game-specific code, plugins, middleware, configuration and legally usable assets. A Windows shipping executable is not converted into an Android game by changing its manifest, ABI filter or Gradle settings.
+A native Android port is **not currently demonstrated and cannot be produced from this repository alone**. The current project is an Android Kotlin/Gradle bootstrap with a JNI/C++ Vulkan capability enumerator; it still does not contain Unreal Engine or the game. A native Unreal Android package for this exact game requires an Android-capable Unreal project/build path for SurrounDead, including the game's game-specific code, plugins, middleware, configuration and legally usable assets. A Windows shipping executable is not converted into an Android game by changing its manifest, ABI filter or Gradle settings.
 
 The most credible native route is cooperation/access from the game's developer or rights holder to an Android-capable UE 5.6 project and its required dependencies. Without that, the alternative research track is Windows compatibility/translation on Android; that is a separate experiment, not a native port, and has severe CPU, GPU, RAM and driver risks.
 
@@ -52,14 +52,14 @@ The Steam store page currently lists SurrounDead's minimum PC requirements as Wi
 Reference:
 - https://store.steampowered.com/app/1645820/SurrounDead/
 
-## Feasibility matrix
+## Repository instrumentation added\n\nThe Android research app now attempts native Vulkan enumeration through the NDK. It records the Vulkan loader version, enumerated physical-device names/vendor IDs, device API and raw driver versions, queue-family capabilities, selected hardware limits and the available device-extension list. The Android PackageManager feature flags remain as a second, independent capability signal. This is useful for identifying the actual Mali implementation and driver, but it does not prove UE 5.6 compatibility or game performance.\n\nThe CI build pins Android NDK r27c (27.2.12479018) and CMake 3.22.1 for the native probe. This is aligned with the documented UE 5.6 NDK baseline, while the app's own Android Gradle plugin remains a separate build.\n\n## Feasibility matrix
 
 | Workstream | Current finding | Gate |
 |---|---|---|
-| Android shell | Existing Kotlin app scaffold | Verify CI APK build |
+| Android shell | Kotlin app plus JNI/C++ Vulkan enumerator | Verify CI APK build and device report |
 | ARM64 packaging | Gradle ABI filter is arm64-v8a | Verify produced APK metadata |
 | UE 5.6 Android build | UE supports Android generally | Requires project/source and compatible plugins |
-| Mali-G57 graphics | Not explicitly named in Epic's supported GPU list | Obtain real Vulkan/GLES capability data and run UE device test |
+| Mali-G57 graphics | Not explicitly named in Epic's supported GPU list; Arm documents Vulkan API support for Mali-G57 architecture | Inspect actual device Vulkan report and run UE device test |
 | 3 GB physical RAM | Far below the game's published 8 GB PC minimum | Measure real Android runtime peak; no assumptions |
 | Windows executable reuse | Not a native Android port | Separate compatibility-layer experiment |
 | Game content/legal rights | Proprietary game absent from repo | Developer permission / authorized build inputs |
