@@ -37,7 +37,7 @@ GitHub Actions installs Android SDK platform 35 and Build-tools 35.0.0, uses Jav
 gradle --no-daemon :android:app:assembleDebug
 ```
 
-The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ EGL/OpenGL ES and Vulkan probes for arm64-v8a. CI run #50 completed successfully; the APK contains `lib/arm64-v8a/libdeviceprobe.so`. The resulting artifact is named `surroundead-android-vulkan-device-probe`. It is a diagnostic shell only.
+The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ EGL/OpenGL ES and Vulkan probes for arm64-v8a. GitHub Actions run #79 completed successfully; the APK contains `lib/arm64-v8a/libdeviceprobe.so` with Vulkan feature flags and ASTC/ETC2/BC format checks. The resulting artifact is named `surroundead-android-vulkan-device-probe`. It is a diagnostic shell only.
 
 ## Native port requirements
 
