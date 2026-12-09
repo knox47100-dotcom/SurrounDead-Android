@@ -62,7 +62,7 @@ class MainActivity : Activity() {
         val refresh = Button(this).apply {
             text = "Refresh device report"
             setOnClickListener {
-                report = buildDeviceReport() + "\\n\\n" + buildNativeVulkanReport()
+                report = buildDeviceReport() + "\n\n" + buildNativeVulkanReport()
                 details.text = report
             }
         }
