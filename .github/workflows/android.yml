@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ARM64 Android research APK
+    name: Build ARM64 Android Vulkan research APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -29,7 +29,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install Android SDK platform and build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -42,10 +42,10 @@ jobs:
       - name: Verify APK exists
         run: test -s android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload research APK
+      - name: Upload Vulkan device-probe APK
         uses: actions/upload-artifact@v4
         with:
-          name: surroundead-android-device-probe
+          name: surroundead-android-vulkan-device-probe
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
