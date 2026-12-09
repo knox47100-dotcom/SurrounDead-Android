@@ -80,7 +80,7 @@ class MainActivity : Activity() {
 
     private fun buildNativeVulkanReport(): String {
         if (!nativeProbeAvailable) {
-            return "VULKAN NATIVE ENUMERATION\\nNative Vulkan library was not loaded."
+            return "VULKAN NATIVE ENUMERATION\nNative Vulkan library was not loaded."
         }
         return try {
             nativeVulkanReport()
@@ -137,8 +137,8 @@ class MainActivity : Activity() {
             appendLine("Vulkan hardware level: $vulkanLevel")
             appendLine()
             appendLine("LIMITATIONS")
-            appendLine("The Android feature list does not reliably identify the exact GPU model or enumerate every Vulkan extension.")
-            appendLine("No GPU name, driver version, frame rate, or game compatibility is inferred by this report.")
+            appendLine("The native Vulkan section enumerates physical-device name, vendor, API/driver version, core limits, queue families and device extensions when a driver is available.")
+            appendLine("The report does not measure frame rate, sustained thermals, or SurrounDead compatibility.")
             appendLine("This report is a capability snapshot, not proof that SurrounDead or Unreal Engine runs.")
         }
     }
