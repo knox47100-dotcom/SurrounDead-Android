@@ -16,6 +16,23 @@ Sources:
 - https://fauxvkdb.canonspike.com/device/xiaomi-25028pc03g
 - https://fauxvkdb.canonspike.com/report/3820
 
+## Game-specific facts that shape the launch profile
+
+SteamDB's current configuration identifies:
+- Install directory: `SurrounDead`.
+- Steam launch executable: `SurrounDead.exe`.
+- Main game executable: `SurrounDead/Binaries/Win64/SurrounDead-Win64-Shipping.exe`.
+- Experimental launch arguments: `-force -d3d11` and `-force -vulkan`.
+- Windows depot size: about 1.87 GiB installed / 1.54 GiB download.
+- SteamOS compatibility: marked Playable, with Proton 11.0-2 recommended.
+
+PanPlay bundles Proton 11.0-2 arm64ec. The version match is useful, but SteamOS runs x86-64 Linux on different CPU/GPU hardware; it does not prove ARM64EC/FEX/PanVK compatibility. The Windows depot also includes NVIDIA/DirectML/Streamline-related plugin binaries, which may be unused or may need game-specific handling on Mali. Do not delete or replace proprietary game files in the research repository.
+
+Sources:
+- https://steamdb.info/app/1645820/config/
+- https://steamdb.info/depot/1645821/apps/
+- https://steamdb.info/app/1645820/depots/
+
 ## Strongest current runtime foundation candidate: PanPlay
 
 PanPlay v1.3.1 is an open-source Android launcher that already combines Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server and a bundled PanVK driver. It provides per-game render API selection (DXVK, VKD3D, WineD3D, OpenGL/Zink or Vulkan), Direct3D feature-level tests, MangoHud and session logs. Its release notes report D3D11 feature-level and D3D12 test scenarios on a Mali-G57 Lenovo TB336FU.
