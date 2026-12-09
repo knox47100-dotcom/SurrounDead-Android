@@ -6,7 +6,7 @@ This roadmap is organized around meaningful engineering deliverables rather than
 - [x] Define the premium beginner-first product experience and navigation.
 - [x] Compare Winlator, GameHub, Mali-oriented Winlator forks and Mobox using public feature descriptions.
 - [x] Define performance profiles, measurement rules and quality gates without inventing performance claims.
-- Keep the UI specification separate from implemented features; do not label planned controls as functional.
+- [x] Define the original adaptive launcher icon and visual direction.
 
 **Exit criteria:** design and quality requirements documented in `docs/PRODUCT_EXPERIENCE.md` and `docs/PERFORMANCE_STRATEGY.md`.
 
@@ -17,7 +17,7 @@ This roadmap is organized around meaningful engineering deliverables rather than
 - [x] Retain the APK as a workflow artifact.
 - Record that the artifact is only a bootstrap shell.
 
-**Exit criteria:** met for the research/bootstrap APK (GitHub Actions runs #50 and #79 succeeded and uploaded the ARM64 artifact); no playable-game claim.
+**Exit criteria:** met for the research/bootstrap APK; CI runs #50, #79 and #91 succeeded. Run #91 includes the first Spanish dashboard and diagnostics navigation, not the later adaptive-icon/profile-screen changes.
 
 ## Phase 2 — Android capability probe
 - Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.
@@ -60,17 +60,29 @@ Only after the game-specific package boots:
 **Exit criteria:** sustained repeatable gameplay session with measured memory and frame-time data. No target is declared achieved from editor settings alone.
 
 ## Phase 6 — fallback compatibility research
-If native source/build access is unavailable, investigate a Windows compatibility stack on Android as a separate research branch. Verify driver support, CPU translation, DirectX translation, launcher/middleware behavior and memory pressure. This is not a native Android port and may prove unusable on the POCO C71.
+- [x] Establish SurrounDead's experimental D3D11 and Vulkan launch modes from public Steam metadata/developer troubleshooting.
+- [x] Match the public POCO C71 Mali-G57 r49p1 device record against public Mali-focused Winlator Vortek configuration notes.
+- [x] Prioritize an isolated D3D11 + Vortek + DXVK experiment, with WineD3D and Unreal Vulkan RHI as separate fallbacks.
+- [ ] Verify runtime startup, actual GPU detection and renderer creation on the exact POCO C71 firmware.
+- [ ] Verify SurrounDead reaches menu, loads a world and completes a sustained gameplay session.
+- Keep this path separate from a native Android port and obey all third-party licenses.
+
+**Exit criteria:** reproducible evidence for each compatibility stage, or a documented blocker. Public configuration notes alone do not count as a pass.
 
 ## Phase 7 — product UI and runtime integration
-- Build the navigation shell and design system from `docs/PRODUCT_EXPERIENCE.md`.
-- Keep the device probe available under Diagnostics rather than making it the home screen.
-- Implement game library/status, settings and profile storage before runtime-specific controls.
-- Add real launch adapters only after a lawful native or compatibility runtime path is available.
+- [x] Implement first Spanish-first native dashboard with Inicio, Planes and Diagnóstico sections.
+- [x] Add original adaptive launcher icon and monochrome variant.
+- [x] Explain Safe/Smooth/Balanced/Quality profiles without presenting them as active game settings.
+- [ ] Add persistent profile/settings storage and accessible appearance/language settings.
+- [ ] Build touch layout editor and gamepad mapper.
+- [ ] Add real launch adapters only after a lawful native or compatibility runtime path is available.
 - Make all UI controls truthful: unavailable runtime features must be disabled or explained.
 
-**Exit criteria:** accessible Spanish-first UI, functional navigation/settings, and no placeholder action presented as working gameplay.
+**Exit criteria:** accessible Spanish-first UI, functional settings and input mapping, and no placeholder action presented as working gameplay.
 
 ## Current priority
 
-Phase 0 is documented. Continue improving the Android foundation and capability probe, build the beginner-first UI shell, and investigate the UE 5.6/Mali-G57 and Windows compatibility gates. The native game port remains blocked on authorized game-specific build inputs; the compatibility route remains unverified.
+1. Complete and verify the v0.3.0 dashboard/icon build.
+2. Continue compatibility-layer engineering research around the Mali-G57 r49p1 + Vortek + DXVK D3D11 candidate, while keeping WineD3D and Unreal Vulkan separate.
+3. Build the runtime architecture and beginner-friendly settings/profile persistence without claiming the game is playable.
+4. Keep native UE Android port feasibility open, but recognize it needs an authorized game-specific build path.
