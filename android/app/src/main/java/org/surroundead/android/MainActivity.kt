@@ -1,15 +1,19 @@
 package org.surroundead.android
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.Build
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.BatteryManager
-import android.os.PowerManager
+import android.os.Build
 import android.os.Bundle
-import android.app.ActivityManager
+import android.os.PowerManager
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -19,6 +23,14 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     companion object {
+        private const val BG = 0xFF101411.toInt()
+        private const val SURFACE = 0xFF1A211C.toInt()
+        private const val SURFACE_ALT = 0xFF232D25.toInt()
+        private const val TEXT = 0xFFF1F4EF.toInt()
+        private const val MUTED = 0xFFABB7AC.toInt()
+        private const val ACCENT = 0xFFE0A64B.toInt()
+        private const val GREEN = 0xFF9CCB91.toInt()
+
         private val nativeProbeAvailable: Boolean = try {
             System.loadLibrary("deviceprobe")
             true
@@ -27,71 +39,206 @@ class MainActivity : Activity() {
         }
     }
 
+    private lateinit var pageHost: LinearLayout
     private lateinit var report: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
+        window.statusBarColor = BG
+        window.navigationBarColor = BG
+        window.decorView.systemUiVisibility = 0
         report = buildDeviceReport() + "\n\n" + buildNativeVulkanReport()
 
-        val content = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 28)
+            setBackgroundColor(BG)
         }
+        root.addView(makeHeader())
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(dp(18), dp(8), dp(18), dp(20))
+        }
+        pageHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(pageHost)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(makeNavigation())
+        setContentView(root)
+        showHome()
+    }
 
-        val title = TextView(this).apply {
-            text = "SurrounDead Android — Device Probe"
-            textSize = 22f
-            gravity = Gravity.CENTER
+    private fun makeHeader(): View {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(14))
         }
+        val mark = TextView(this).apply {
+            text = "S"
+            textSize = 25f
+            setTextColor(BG)
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            background = rounded(ACCENT, 16)
+        }
+        header.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val titles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        titles.addView(label("SURROUNDEAD", 17f, TEXT, true))
+        titles.addView(label("ANDROID PROJECT", 10f, MUTED, true))
+        header.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        val tag = label("RESEARCH", 10f, ACCENT, true).apply {
+            background = rounded(SURFACE_ALT, 20)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+        }
+        header.addView(tag)
+        return header
+    }
 
-        val status = TextView(this).apply {
-            text = "Research build only. This app is not the game and does not contain Unreal Engine."
-            textSize = 14f
+    private fun makeNavigation(): View {
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 20)
+            setPadding(dp(14), dp(10), dp(14), dp(14))
+            setBackgroundColor(SURFACE)
         }
+        nav.addView(navButton("Inicio") { showHome() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        nav.addView(navButton("Diagnóstico") { showDiagnostics() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        return nav
+    }
+
+    private fun navButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title
+        isAllCaps = false
+        textSize = 13f
+        setTextColor(TEXT)
+        background = rounded(SURFACE_ALT, 14)
+        setOnClickListener { action() }
+    }
+
+    private fun showHome() {
+        pageHost.removeAllViews()
+        pageHost.addView(label("Tu juego. Tu teléfono. Nuestro objetivo.", 23f, TEXT, true))
+        pageHost.addView(label("Estamos preparando una forma de ejecutar el SurrounDead original localmente en Android.", 14f, MUTED, false), spaced(8, 18))
+
+        val status = panel()
+        status.addView(label("ESTADO DEL PROYECTO", 11f, ACCENT, true))
+        status.addView(label("La aplicación de investigación está funcionando", 17f, TEXT, true), spaced(8, 4))
+        status.addView(label("Esta versión todavía no ejecuta el juego. Estamos comprobando el hardware y construyendo la base Android.", 13f, MUTED, false), spaced(4, 0))
+        status.addView(pill("Juego original: todavía no conectado", ACCENT), spaced(14, 0))
+        pageHost.addView(status, spaced(0, 14))
+
+        val device = panel()
+        device.addView(label("DISPOSITIVO OBJETIVO", 11f, GREEN, true))
+        device.addView(label("POCO C71", 21f, TEXT, true), spaced(8, 2))
+        device.addView(label("Unisoc T7250  ·  Mali-G57  ·  Android 15", 13f, MUTED, false))
+        device.addView(label("Memoria física objetivo: 3 GB", 13f, MUTED, false), spaced(4, 0))
+        pageHost.addView(device, spaced(0, 14))
+
+        val plan = panel()
+        plan.addView(label("QUÉ ESTAMOS CONSTRUYENDO", 11f, ACCENT, true))
+        plan.addView(bullet("Interfaz clara en español, fácil para principiantes."))
+        plan.addView(bullet("Perfiles gráficos para priorizar fluidez o calidad."))
+        plan.addView(bullet("Controles táctiles y compatibilidad con mandos."))
+        plan.addView(bullet("Medición de memoria, temperatura y estabilidad."))
+        plan.addView(bullet("Inicio local del juego original, si la ruta técnica lo permite."))
+        pageHost.addView(plan, spaced(0, 14))
+
+        val next = panel()
+        next.addView(label("SIGUIENTE TRABAJO", 11f, GREEN, true))
+        next.addView(label("Mejorar la interfaz y validar las rutas gráficas Vulkan y DirectX 11.", 16f, TEXT, true), spaced(8, 5))
+        next.addView(label("Primero hay que conseguir que el motor gráfico arranque de forma estable. Después podremos ajustar la calidad y medir el rendimiento real.", 13f, MUTED, false))
+        pageHost.addView(next, spaced(0, 8))
+    }
+
+    private fun showDiagnostics() {
+        pageHost.removeAllViews()
+        pageHost.addView(label("Diagnóstico del teléfono", 23f, TEXT, true))
+        pageHost.addView(label("Esta pantalla consulta información del dispositivo. No instala nada ni cambia los controladores.", 14f, MUTED, false), spaced(8, 16))
+        val info = panel()
+        info.addView(label("¿Para qué sirve?", 16f, TEXT, true))
+        info.addView(label("Nos ayuda a conocer la memoria disponible y las funciones gráficas reales del POCO C71. Así evitamos elegir ajustes que el teléfono no soporte.", 13f, MUTED, false), spaced(6, 0))
+        pageHost.addView(info, spaced(0, 12))
 
         val details = TextView(this).apply {
             text = report
-            textSize = 13f
-            typeface = android.graphics.Typeface.MONOSPACE
+            textSize = 12f
+            setTextColor(TEXT)
+            typeface = Typeface.MONOSPACE
             setTextIsSelectable(true)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(SURFACE, 16)
         }
-
-        val refresh = Button(this).apply {
-            text = "Refresh device report"
-            setOnClickListener {
-                report = buildDeviceReport() + "\n\n" + buildNativeVulkanReport()
-                details.text = report
-            }
-        }
-
-        val copy = Button(this).apply {
-            text = "Copy device report"
-            setOnClickListener {
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead Android device report", report))
-                Toast.makeText(this@MainActivity, "Device report copied", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        content.addView(title)
-        content.addView(status)
-        content.addView(details)
-        content.addView(refresh)
-        content.addView(copy)
-
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true
-            addView(content)
-        })
+        pageHost.addView(details, spaced(0, 12))
+        pageHost.addView(actionButton("Actualizar diagnóstico") {
+            report = buildDeviceReport() + "\n\n" + buildNativeVulkanReport()
+            showDiagnostics()
+        }, spaced(0, 8))
+        pageHost.addView(actionButton("Copiar informe") {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead Android device report", report))
+            Toast.makeText(this, "Informe copiado", Toast.LENGTH_SHORT).show()
+        }, spaced(0, 8))
     }
 
-    private fun buildNativeVulkanReport(): String {
-        if (!nativeProbeAvailable) {
-            return "VULKAN NATIVE ENUMERATION\nNative Vulkan library was not loaded."
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = rounded(SURFACE, 18)
+    }
+
+    private fun pill(value: String, color: Int) = label(value, 11f, color, true).apply {
+        background = rounded(SURFACE_ALT, 18)
+        setPadding(dp(11), dp(8), dp(11), dp(8))
+    }
+
+    private fun bullet(value: String): View {
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setPadding(0, dp(7), 0, dp(2))
         }
+        line.addView(label("•", 17f, ACCENT, true), LinearLayout.LayoutParams(dp(20), -2))
+        line.addView(label(value, 13f, MUTED, false), LinearLayout.LayoutParams(0, -2, 1f))
+        return line
+    }
+
+    private fun actionButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(BG)
+        background = rounded(ACCENT, 14)
+        setPadding(dp(10), dp(6), dp(10), dp(6))
+        setOnClickListener { action() }
+    }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean) = TextView(this).apply {
+        text = value
+        textSize = size
+        setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+        setLineSpacing(dp(2).toFloat(), 1f)
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun spaced(top: Int, bottom: Int) = LinearLayout.LayoutParams(-1, -2).apply {
+        topMargin = dp(top)
+        bottomMargin = dp(bottom)
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun buildNativeVulkanReport(): String {
+        if (!nativeProbeAvailable) return "VULKAN NATIVE ENUMERATION\nNative Vulkan library was not loaded."
         return try {
             nativeVulkanReport()
         } catch (error: UnsatisfiedLinkError) {
@@ -118,31 +265,15 @@ class MainActivity : Activity() {
                 PowerManager.THERMAL_STATUS_SHUTDOWN -> "Shutdown"
                 else -> "Unknown"
             }
-        } else {
-            "Not available before Android 10"
-        }
+        } else "Not available before Android 10"
         val batteryIntent = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
         val batteryTemperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
-        val batteryTemperatureText = if (batteryTemperature >= 0) {
-            String.format(Locale.US, "%.1f C", batteryTemperature / 10.0)
-        } else {
-            "Not reported"
-        }
+        val batteryTemperatureText = if (batteryTemperature >= 0) String.format(Locale.US, "%.1f C", batteryTemperature / 10.0) else "Not reported"
         val features = packageManager.systemAvailableFeatures.orEmpty()
-
         val glFeature = features.firstOrNull { it.name == null }
-        val glVersion = glFeature?.reqGlEsVersion?.let { encoded ->
-            "${encoded ushr 16}.${encoded and 0xffff}"
-        } ?: "Not reported"
-
-        val vulkanVersion = features.firstOrNull {
-            it.name == "android.hardware.vulkan.version"
-        }?.version?.let(::formatVulkanVersion) ?: "Not reported"
-
-        val vulkanLevel = features.firstOrNull {
-            it.name == "android.hardware.vulkan.level"
-        }?.version?.toString() ?: "Not reported"
-
+        val glVersion = glFeature?.reqGlEsVersion?.let { encoded -> "${encoded ushr 16}.${encoded and 0xffff}" } ?: "Not reported"
+        val vulkanVersion = features.firstOrNull { it.name == "android.hardware.vulkan.version" }?.version?.let(::formatVulkanVersion) ?: "Not reported"
+        val vulkanLevel = features.firstOrNull { it.name == "android.hardware.vulkan.level" }?.version?.toString() ?: "Not reported"
         fun mb(bytes: Long) = String.format(Locale.US, "%.0f MB", bytes / (1024.0 * 1024.0))
 
         return buildString {
@@ -174,9 +305,8 @@ class MainActivity : Activity() {
             appendLine("Vulkan hardware level: $vulkanLevel")
             appendLine()
             appendLine("LIMITATIONS")
-            appendLine("The native graphics section queries EGL/OpenGL ES vendor, renderer, version and extensions, plus Vulkan physical-device name, vendor, API/driver version, memory heaps, core limits, queue families and device extensions when drivers are available.")
-            appendLine("The report does not measure frame rate, sustained thermals, or SurrounDead compatibility.")
-            appendLine("This report is a capability snapshot, not proof that SurrounDead or Unreal Engine runs.")
+            appendLine("Native graphics section queries EGL/OpenGL ES and Vulkan device capabilities where available.")
+            appendLine("This snapshot does not measure frame rate, sustained thermals, or SurrounDead compatibility.")
         }
     }
 
