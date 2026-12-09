@@ -23,8 +23,8 @@ PanPlay v1.3.1 is an open-source Android launcher that already combines Wine/Pro
 The exact POCO C71 is not in its published test table. The release uses Android minSdk 28 and targetSdk 28; its build notes explain the legacy target is used because newer target SDK W^X restrictions interfere with executing Wine from app data. That needs a separate Android 15 and distribution-policy review before forking. PanPlay is therefore our leading runtime-base candidate, not a proven SurrounDead solution.
 
 Sources:
-- https://github.com/zenithblue-oss/panplay
-- https://github.com/zenithblue-oss/panplay/releases/tag/panplay-v1.3.1
+- https://github.com/zenithblue-oss/panvk-kbase-android/tree/main/apps/panvk-launcher (current PanPlay 1.3.1 source)
+- https://github.com/zenithblue-oss/panplay/releases/tag/panplay-v1.3.1 (release metadata)
 
 ## PanVK driver path: PanVK + FristOneRR Wrapper + DXVK
 
