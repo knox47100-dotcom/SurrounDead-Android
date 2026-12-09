@@ -97,7 +97,7 @@ The Windows compatibility path therefore has several simultaneous risks:
 - only 3 GB physical RAM versus the game's published 8 GB PC minimum;
 - sustained heat and memory pressure.
 
-No reliable public test confirming SurrounDead running in Winlator on Mali-G57 was found. The D3D11 and Vulkan launch options make this path worth a controlled compatibility experiment, but it remains low-confidence and is not a promised workaround.
+No reliable public test confirming SurrounDead running in Winlator on Mali-G57 was found. The public POCO C71 driver record and the game's experimental Vulkan/D3D11 launch modes make this path worth a controlled compatibility experiment. Vulkan should be tested first, then D3D11, then D3D12. It remains unverified and is not a promised workaround.
 
 References:
 - https://store.steampowered.com/app/1645820/SurrounDead/
