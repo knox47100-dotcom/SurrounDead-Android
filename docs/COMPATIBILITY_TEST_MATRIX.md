@@ -16,7 +16,17 @@ Sources:
 - https://fauxvkdb.canonspike.com/device/xiaomi-25028pc03g
 - https://fauxvkdb.canonspike.com/report/3820
 
-## Strongest current candidate: PanVK + FristOneRR Wrapper + DXVK
+## Strongest current runtime foundation candidate: PanPlay
+
+PanPlay v1.3.1 is an open-source Android launcher that already combines Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server and a bundled PanVK driver. It provides per-game render API selection (DXVK, VKD3D, WineD3D, OpenGL/Zink or Vulkan), Direct3D feature-level tests, MangoHud and session logs. Its release notes report D3D11 feature-level and D3D12 test scenarios on a Mali-G57 Lenovo TB336FU.
+
+The exact POCO C71 is not in its published test table. The release uses Android minSdk 28 and targetSdk 28; its build notes explain the legacy target is used because newer target SDK W^X restrictions interfere with executing Wine from app data. That needs a separate Android 15 and distribution-policy review before forking. PanPlay is therefore our leading runtime-base candidate, not a proven SurrounDead solution.
+
+Sources:
+- https://github.com/zenithblue-oss/panplay
+- https://github.com/zenithblue-oss/panplay/releases/tag/panplay-v1.3.1
+
+## PanVK driver path: PanVK + FristOneRR Wrapper + DXVK
 
 A community Vulkan driver project, **FristOneRR PanVK**, is explicitly built for Mali-G57 phones using Android's kbase kernel driver and is designed for Winlator + DXVK.
 
