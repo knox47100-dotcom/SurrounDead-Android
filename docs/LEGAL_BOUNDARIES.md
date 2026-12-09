@@ -45,7 +45,9 @@ Before bundling any runtime:
 9. Keep proprietary SurrounDead game files outside the runtime package.
 10. Have the final distribution model reviewed before publishing an APK.
 
-PanPlay is now the leading runtime-base candidate because it already combines Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server and PanVK. Its own app code is MIT, but its built-in Winlator X server remains LGPL-2.1 and each bundled component keeps its own license. Its bundled Bionic root filesystem is described as mixed-license and the published notice says no single complete upstream source manifest is available; that is a release-blocking audit gap if we redistribute it. PanPlay also uses targetSdk 28 for Wine execution compatibility, which requires review for modern Android distribution.\n\nWinlator Mali 1.2.1 is marked as its final release; DXML is a separate developing project and is not yet treated as a stable dependency.
+PanPlay is now the leading runtime-base candidate because it already combines Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server and PanVK. Its own app code is MIT, but its built-in Winlator X server remains LGPL-2.1 and each bundled component keeps its own license. Its bundled Bionic root filesystem is described as mixed-license and the published notice says no single complete upstream source manifest is available; that is a release-blocking audit gap if we redistribute it. PanPlay also uses targetSdk 28 for Wine execution compatibility, which requires review for modern Android distribution.
+
+Winlator Mali 1.2.1 is marked as its final release; DXML is a separate developing project and is not yet treated as a stable dependency.
 
 The current project uses community configuration documentation as technical research only; it does not copy Winlator runtime binaries or game files.
 
