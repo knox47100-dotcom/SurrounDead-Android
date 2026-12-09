@@ -4,7 +4,7 @@ This roadmap is organized around meaningful engineering deliverables rather than
 
 ## Phase 0 — product quality and UX definition
 - [x] Define the premium beginner-first product experience and navigation.
-- [x] Compare Winlator, GameHub, Mali-oriented Winlator forks and Mobox using public feature descriptions.
+- [x] Compare Winlator, GameHub, Mali-focused Winlator forks and Mobox using public feature descriptions.
 - [x] Define performance profiles, measurement rules and quality gates without inventing performance claims.
 - [x] Define the original adaptive launcher icon and visual direction.
 
@@ -61,9 +61,11 @@ Only after the game-specific package boots:
 
 ## Phase 6 — fallback compatibility research
 - [x] Establish SurrounDead's experimental D3D11 and Vulkan launch modes from public Steam metadata/developer troubleshooting.
-- [x] Match the public POCO C71 Mali-G57 r49p1 device record against public Mali-focused Winlator Vortek configuration notes.
-- [x] Prioritize an isolated D3D11 + Vortek + DXVK experiment, with WineD3D and Unreal Vulkan RHI as separate fallbacks.
-- [ ] Verify runtime startup, actual GPU detection and renderer creation on the exact POCO C71 firmware.
+- [x] Match the public POCO C71 Mali-G57 r49p1 record against public Mali-focused Vortek configuration notes.
+- [x] Identify FristOneRR PanVK 3.7.0 as a Mali-G57 Valhall driver candidate and its FristOneRR Wrapper 3.1.0 + DXVK 2.7/3.x D3D11 path.
+- [x] Record PanVK's limitations, supported-device list, BCn texture rule and memory-heap tuning notes.
+- [x] Keep Vortek/WineD3D and the game's Vulkan RHI as separate fallback experiments.
+- [ ] Verify runtime startup, exact firmware driver compatibility and actual GPU detection on the POCO C71.
 - [ ] Verify SurrounDead reaches menu, loads a world and completes a sustained gameplay session.
 - Keep this path separate from a native Android port and obey all third-party licenses.
 
@@ -80,9 +82,19 @@ Only after the game-specific package boots:
 
 **Exit criteria:** accessible Spanish-first UI, functional settings and input mapping, and no placeholder action presented as working gameplay.
 
+## Phase 8 — managed runtime architecture
+- [x] Define the third-party runtime licensing/provenance requirements in `docs/LEGAL_BOUNDARIES.md`.
+- [ ] Decide whether to use a documented installed-runtime integration or build a managed Wine/Box64/graphics stack.
+- [ ] Pin runtime, driver, wrapper and DXVK versions; generate a dependency manifest and SBOM.
+- [ ] Implement per-game container profiles, storage quotas, shader-cache management and recovery.
+- [ ] Implement a truthful launch state machine: runtime missing, game files missing, renderer unavailable, booting, menu, world loaded, failed.
+- Do not bundle community binaries until every dependency and distribution obligation is audited.
+
+**Exit criteria:** reproducible, legally reviewed runtime build with safe update and recovery paths.
+
 ## Current priority
 
 1. Complete and verify the v0.3.0 dashboard/icon build.
-2. Continue compatibility-layer engineering research around the Mali-G57 r49p1 + Vortek + DXVK D3D11 candidate, while keeping WineD3D and Unreal Vulkan separate.
+2. Continue compatibility-layer engineering around the PanVK 3.7.0 + FristOneRR Wrapper 3.1.0 + DXVK 2.7/3.x D3D11 candidate, while keeping fallbacks separate.
 3. Build the runtime architecture and beginner-friendly settings/profile persistence without claiming the game is playable.
 4. Keep native UE Android port feasibility open, but recognize it needs an authorized game-specific build path.
