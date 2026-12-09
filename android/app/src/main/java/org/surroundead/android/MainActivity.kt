@@ -4,8 +4,9 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.pm.FeatureInfo
 import android.os.Build
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Bundle
 import android.app.ActivityManager
 import android.view.Gravity
@@ -58,6 +59,14 @@ class MainActivity : Activity() {
             setTextIsSelectable(true)
         }
 
+        val refresh = Button(this).apply {
+            text = "Refresh device report"
+            setOnClickListener {
+                report = buildDeviceReport() + "\\n\\n" + buildNativeVulkanReport()
+                details.text = report
+            }
+        }
+
         val copy = Button(this).apply {
             text = "Copy device report"
             setOnClickListener {
@@ -70,6 +79,7 @@ class MainActivity : Activity() {
         content.addView(title)
         content.addView(status)
         content.addView(details)
+        content.addView(refresh)
         content.addView(copy)
 
         setContentView(ScrollView(this).apply {
@@ -96,6 +106,19 @@ class MainActivity : Activity() {
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            powerManager.currentThermalStatus.toString()
+        } else {
+            "Not available before Android 10"
+        }
+        val batteryIntent = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val batteryTemperature = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val batteryTemperatureText = if (batteryTemperature >= 0) {
+            String.format(Locale.US, "%.1f C", batteryTemperature / 10.0)
+        } else {
+            "Not reported"
+        }
         val features = packageManager.systemAvailableFeatures.orEmpty()
 
         val glFeature = features.firstOrNull { it.name == null }
@@ -130,6 +153,11 @@ class MainActivity : Activity() {
             appendLine("Low-memory state: ${memory.lowMemory}")
             appendLine("App memory class: ${activityManager.memoryClass} MB")
             appendLine("Large app memory class: ${activityManager.largeMemoryClass} MB")
+            appendLine("Device reports low-RAM class: ${activityManager.isLowRamDevice}")
+            appendLine()
+            appendLine("THERMAL SNAPSHOT")
+            appendLine("Android thermal status: $thermalStatus")
+            appendLine("Battery temperature: $batteryTemperatureText")
             appendLine()
             appendLine("GRAPHICS CAPABILITIES (ANDROID FEATURE FLAGS)")
             appendLine("OpenGL ES: $glVersion")
