@@ -5,14 +5,15 @@ This roadmap is organized around meaningful engineering deliverables rather than
 ## Phase 1 — repository and CI baseline
 - Preserve the existing bootstrap.
 - Make Android SDK setup explicit in CI.
-- Build a debug APK on GitHub Actions.
-- Retain the APK as a workflow artifact.
+- [x] Build a debug APK on GitHub Actions.
+- [x] Retain the APK as a workflow artifact.
 - Record that the artifact is only a bootstrap shell.
 
-**Exit criteria:** green CI run and downloadable debug APK artifact; no playable-game claim.
+**Exit criteria:** met for the research/bootstrap APK (GitHub Actions run #50 succeeded and uploaded the artifact); no playable-game claim.
 
 ## Phase 2 — Android capability probe
-- Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.\n- Add an NDK/JNI EGL/OpenGL ES probe for renderer/vendor/version/extensions and a Vulkan enumerator for physical-device name/vendor, API and driver versions, memory heaps, queue families, device limits and extension inventory.
+- Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.
+- Add an NDK/JNI EGL/OpenGL ES probe for renderer/vendor/version/extensions and a Vulkan enumerator for physical-device name/vendor, API and driver versions, memory heaps, queue families, device limits and extension inventory.
 - Record device model, total/available memory and supported texture/compression extensions where accessible.
 - Keep diagnostics read-only and avoid privileged access.
 - Add a report export to app-private storage for future automated testing.
@@ -29,7 +30,9 @@ This roadmap is organized around meaningful engineering deliverables rather than
 
 ## Phase 4 — game-specific native port gate
 - Obtain a legally authorized Android-capable SurrounDead UE project/build path.
-- Inventory Windows-only plugins, middleware, third-party libraries, input, save, audio, networking and platform services.\n- Audit the original game's renderer/features against UE's Android Mobile Renderer. Determine whether the game can use the mobile renderer or would depend on the Experimental Android Vulkan desktop renderer.\n- Audit materials, shaders, post-processing, lighting and render features for mobile compatibility; low scalability settings alone do not convert desktop rendering to mobile.
+- Inventory Windows-only plugins, middleware, third-party libraries, input, save, audio, networking and platform services.
+- Audit the original game's renderer/features against UE's Android Mobile Renderer. Determine whether the game can use the mobile renderer or would depend on the Experimental Android Vulkan desktop renderer.
+- Audit materials, shaders, post-processing, lighting and render features for mobile compatibility; low scalability settings alone do not convert desktop rendering to mobile.
 - Build a minimal game-specific Android package before attempting optimization.
 
 **Exit criteria:** authorized game-specific Android package boots to the title/menu screen.
