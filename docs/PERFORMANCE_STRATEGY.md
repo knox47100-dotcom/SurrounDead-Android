@@ -13,16 +13,9 @@ A low resolution reduces the number of pixels the GPU draws. It does not automat
 This is the cleanest long-term Android experience if the game rights holder can provide a lawful Android-capable UE project/build path. It can use Android-native input, lifecycle, storage and rendering. It requires game-specific adaptation; a Windows executable cannot be converted by editing Gradle.
 
 ### Route B — local Windows compatibility (current first priority)
-This preserves the Windows game build but adds CPU and graphics translation overhead. The POCO C71's public hardware record reports Mali-G57 driver r49p1. A public Winlator Mali fork documents Vortek configurations for Mali-G57 and/or Mali-G52 with 49.x drivers, including DXVK and WineD3D options. That gives us a concrete candidate path rather than a generic guess.
+This preserves the Windows game build but adds CPU and graphics translation overhead. The strongest current experiment is SurrounDead's D3D11 mode with PanVK 3.7.0, FristOneRR Wrapper 3.1.0 and DXVK 2.7/3.x. PanVK explicitly targets Mali-G57 Valhall and lists D3D11 support for 64-bit games. The exact POCO C71 firmware is not on its published device list, so this remains unverified.
 
-**Experiment order:**
-1. SurrounDead experimental D3D11 + Vortek + DXVK.
-2. D3D11 + Vortek + WineD3D Vulkan renderer.
-3. D3D11 + Vortek + WineD3D OpenGL renderer.
-4. SurrounDead `-force -vulkan` through Wine's Vulkan loader as a separate Unreal Vulkan RHI experiment.
-5. Default D3D12 through VKD3D-Proton last.
-
-The exact device firmware and game have not been tested. No successful SurrounDead/Mali-G57/POCO C71 run is verified. See `docs/MALI_G57_COMPATIBILITY_PATH.md`.
+Fallbacks are DXVK 2.4.1, Vortek + DXVK, Vortek + WineD3D, and finally the game's separate Vulkan RHI mode. Default D3D12/VKD3D remains last because heavy D3D12 games can fail during loading. The exact order and texture-format rules are documented in `docs/COMPATIBILITY_TEST_MATRIX.md`.
 
 ### Route C — research shell
 This is the current Android app. It can report hardware and provide the future UI foundation, but it does not run the game. Keep its status honest.
@@ -51,6 +44,21 @@ These are product presets to implement only when the active runtime can enforce 
 | Custom | User control | Explicit per-setting control and reset option |
 
 For a 3 GB phone, Safe Start and Smooth should be the default research profiles. Quality must never be the default simply because it looks better in a menu.
+
+## Feature-parity targets
+
+Winlator Mali's final 1.2.1 feature list is a useful benchmark: BCn texture emulation with persistent cache, FSR/SGSR/FXAA post-processing, optional frame generation, Mali telemetry, touch and gyro input, USB gamepads/rumble, live control editing, community configurations and save management.
+
+Our goal is not to blindly copy every switch. We should implement:
+- per-game graphics profiles and driver-aware texture handling;
+- bounded shader/texture caches;
+- optional upscaling and sharpening only when supported;
+- performance telemetry with clear distinction between real FPS and interpolated frames;
+- touch layout editor, gyro controls and gamepad remapping;
+- save backup/restore and clear session logs;
+- beginner-friendly explanations and safe reset.
+
+All features must be backed by the selected runtime. Unsupported metrics or options must not be fabricated. PanVK's current documentation specifically says BCn emulation should be disabled with that driver; do not apply the older Winlator Mali ASTC/ETC texture path to PanVK.
 
 ## Measurement plan
 
