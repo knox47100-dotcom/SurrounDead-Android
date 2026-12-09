@@ -2,6 +2,14 @@
 
 This roadmap is organized around meaningful engineering deliverables rather than cosmetic milestones.
 
+## Phase 0 — product quality and UX definition
+- [x] Define the premium beginner-first product experience and navigation.
+- [x] Compare Winlator, GameHub, Mali-oriented Winlator forks and Mobox using public feature descriptions.
+- [x] Define performance profiles, measurement rules and quality gates without inventing performance claims.
+- Keep the UI specification separate from implemented features; do not label planned controls as functional.
+
+**Exit criteria:** design and quality requirements documented in `docs/PRODUCT_EXPERIENCE.md` and `docs/PERFORMANCE_STRATEGY.md`.
+
 ## Phase 1 — repository and CI baseline
 - Preserve the existing bootstrap.
 - Make Android SDK setup explicit in CI.
@@ -54,6 +62,15 @@ Only after the game-specific package boots:
 ## Phase 6 — fallback compatibility research
 If native source/build access is unavailable, investigate a Windows compatibility stack on Android as a separate research branch. Verify driver support, CPU translation, DirectX translation, launcher/middleware behavior and memory pressure. This is not a native Android port and may prove unusable on the POCO C71.
 
+## Phase 7 — product UI and runtime integration
+- Build the navigation shell and design system from `docs/PRODUCT_EXPERIENCE.md`.
+- Keep the device probe available under Diagnostics rather than making it the home screen.
+- Implement game library/status, settings and profile storage before runtime-specific controls.
+- Add real launch adapters only after a lawful native or compatibility runtime path is available.
+- Make all UI controls truthful: unavailable runtime features must be disabled or explained.
+
+**Exit criteria:** accessible Spanish-first UI, functional navigation/settings, and no placeholder action presented as working gameplay.
+
 ## Current priority
 
-Complete Phase 1 and build the capability probe while continuing public research into UE 5.6, Mali-G57 and authorized game-specific build access.
+Phase 0 is documented. Continue improving the Android foundation and capability probe, build the beginner-first UI shell, and investigate the UE 5.6/Mali-G57 and Windows compatibility gates. The native game port remains blocked on authorized game-specific build inputs; the compatibility route remains unverified.
