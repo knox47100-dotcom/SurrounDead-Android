@@ -37,6 +37,8 @@ Sources:
 
 PanPlay v1.3.1 is an open-source Android launcher that already combines Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server and a bundled PanVK driver. It provides per-game render API selection (DXVK, VKD3D, WineD3D, OpenGL/Zink or Vulkan), Direct3D feature-level tests, MangoHud and session logs. Its release notes report D3D11 feature-level and D3D12 test scenarios on a Mali-G57 Lenovo TB336FU.
 
+PanPlay's documented shortcut model already supports per-game arguments, environment variables, CPU architecture, display resolution, selected graphics driver, FEX preset, FPS cap, audio backend, render API and presentation path. Its documented external launch intent is debug-build-only, so a production SurrounDead app should be based on a source fork / integrated module rather than relying on an undocumented cross-app shortcut API.
+
 The exact POCO C71 is not in its published test table. The release uses Android minSdk 28 and targetSdk 28; its build notes explain the legacy target is used because newer target SDK W^X restrictions interfere with executing Wine from app data. That needs a separate Android 15 and distribution-policy review before forking. PanPlay is therefore our leading runtime-base candidate, not a proven SurrounDead solution.
 
 Sources:
