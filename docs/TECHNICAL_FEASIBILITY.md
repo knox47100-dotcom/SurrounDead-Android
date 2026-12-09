@@ -112,7 +112,7 @@ Important source/build facts:
 - Our CI builds a **download-only reference APK** with `-PbundleComponents=false`. This verifies that the upstream launcher source and driver can be built, but it deliberately omits Wine/Proton/FEX/rootfs components and is not ready to run games.
 - The standalone `zenithblue-oss/panplay` repository contains an older source snapshot; use the current `apps/panvk-launcher` source in the PanVK monorepo when evaluating v1.3.1.
 
-The PanPlay runtime is a strong base candidate, but exact C71 firmware support, memory viability, full component provenance and distribution terms must be verified before we adopt or redistribute it.
+The PanPlay runtime is a strong base candidate, but exact C71 firmware support, memory viability, full component provenance and distribution terms must be verified before we adopt or redistribute it. PanPlay documents a shortcut-launch intent that is ignored unless its app is debuggable; that is not a stable production API. The likely integration path is a source fork of the PanPlay app, with this repository's device probe incorporated into its diagnostics.
 
 References:
 - https://github.com/zenithblue-oss/panvk-kbase-android/tree/main/apps/panvk-launcher
