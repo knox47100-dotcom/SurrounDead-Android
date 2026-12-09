@@ -141,6 +141,8 @@ This is a **test hypothesis**, not a known-working configuration. PanPlay's shor
 | Resolution | Launcher default / 1280×720 display | Keep the initial test within the phone's 720p display; reduce further only through a supported render-scale/game setting |
 | Audio | Launcher default | Change only if audio initialization fails |
 
+Initial in-game quality hypothesis (not yet tested): use 1280×720 output, cap to 30 FPS, reduce shadows and post-processing first, keep textures/effects at Medium initially, and lower foliage/view distance one step at a time. This is deliberately not “everything Low”: community Proton reports have seen missing textures with some Low/Medium effects settings. Upscaling is optional and only enabled if the chosen PanPlay renderer actually exposes a supported FSR/SGSR path. Disable performance overlays for the first boot and enable them only for measured sessions.
+
 Important unknown: SteamOS Proton Playable status is tested with Steam's own runtime integration. PanPlay does not ship the Steam desktop client. The game may or may not initialize Steamworks features when launched directly from its folder. Do not bypass Steam DRM or replace Steamworks components; if a legitimate installation requires a Steam client service that PanPlay cannot provide, record that as a blocker.
 
 SteamDB says the title is single-player and does not require internet for single-player play, but that does not prove it has no Steam client dependency.
