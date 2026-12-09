@@ -7,7 +7,7 @@
 | SoC | UNISOC T7250 (regional support pages may identify UMS9230E) | Low-power mobile SoC; CPU/GPU budget is constrained |
 | CPU | 2 × Cortex-A75 up to 1.8 GHz + 6 × Cortex-A55 up to 1.6 GHz | ARM64 is suitable as an ABI target; performance is not established |
 | CPU ABI | 64-bit | Android arm64-v8a is the relevant ABI |
-| GPU | Mali-G57 | Exact UE 5.6 renderer compatibility is unverified |
+| GPU | Mali-G57 | Arm documents GLES 3.2, Vulkan 1.0–1.3 and ASTC for the GPU architecture; Epic does not explicitly list G57 in UE 5.6 Android supported GPU families, so phone driver/profile compatibility remains unverified |
 | RAM | LPDDR4X, 3 GB or 4 GB configurations | Use 3 GB physical for the conservative target |
 | Storage | eMMC 5.1, 64 GB or 128 GB configurations | Asset streaming and I/O latency need measurement |
 | OS | Android 15 Go Edition | Android API and driver behavior must be checked on this OS |
