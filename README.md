@@ -2,7 +2,7 @@
 
 Experimental Android ARM64 feasibility and device-probe project targeting the POCO C71.
 
-> **Status: research/bootstrap only. This repository does not contain SurrounDead's source code or assets, and it is not a playable port. No working game APK is claimed.**
+> **Status: research/bootstrap only. The diagnostic ARM64 APK builds successfully in GitHub Actions, but this repository does not contain SurrounDead's source code or assets and is not a playable port.**
 
 ## Goal
 
@@ -25,7 +25,8 @@ The repository preserves a minimal Android app and adds a device capability repo
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
 - `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material.
-- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.\n- `docs/COMPATIBILITY_TEST_MATRIX.md`: prioritized Windows/Vulkan/DX11/DX12 test matrix for the original game.
+- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.
+- `docs/COMPATIBILITY_TEST_MATRIX.md`: prioritized Windows/Vulkan/DX11/DX12 test matrix for the original game.
 - `docs/PORTING_PLAN.md`: original staged porting plan.
 
 ## Build
@@ -36,7 +37,7 @@ GitHub Actions installs Android SDK platform 35 and Build-tools 35.0.0, uses Jav
 gradle --no-daemon :android:app:assembleDebug
 ```
 
-The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ Vulkan probe for arm64-v8a. The resulting artifact is named `surroundead-android-vulkan-device-probe`. It is a diagnostic shell only.
+The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ EGL/OpenGL ES and Vulkan probes for arm64-v8a. CI run #50 completed successfully; the APK contains `lib/arm64-v8a/libdeviceprobe.so`. The resulting artifact is named `surroundead-android-vulkan-device-probe`. It is a diagnostic shell only.
 
 ## Native port requirements
 
