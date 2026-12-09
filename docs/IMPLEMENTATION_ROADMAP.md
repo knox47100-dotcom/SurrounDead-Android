@@ -12,7 +12,7 @@ This roadmap is organized around meaningful engineering deliverables rather than
 **Exit criteria:** green CI run and downloadable debug APK artifact; no playable-game claim.
 
 ## Phase 2 — Android capability probe
-- Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.\n- Add an NDK/JNI Vulkan enumerator for physical-device name/vendor, API and driver versions, queue families, device limits and extension inventory.
+- Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.\n- Add an NDK/JNI EGL/OpenGL ES probe for renderer/vendor/version/extensions and a Vulkan enumerator for physical-device name/vendor, API and driver versions, memory heaps, queue families, device limits and extension inventory.
 - Record device model, total/available memory and supported texture/compression extensions where accessible.
 - Keep diagnostics read-only and avoid privileged access.
 - Add a report export to app-private storage for future automated testing.
