@@ -42,7 +42,7 @@ The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ Vulkan 
 
 A native Android build of this exact game requires a lawful Android-capable project/build path for SurrounDead, plus compatible game code, plugins, middleware, platform services and assets. A Windows executable cannot be turned into a native Android port by changing its manifest or copying it into an APK.
 
-If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment and may not be practical on this hardware.
+If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment. SteamDB records experimental `-force -d3d11` and `-force -vulkan` launch modes for SurrounDead, so those are the first compatibility modes worth evaluating before the default DirectX 12 path. None is confirmed to work on Android/Mali, and the POCO C71's 3 GB RAM remains a major constraint.
 
 ## Milestones
 
