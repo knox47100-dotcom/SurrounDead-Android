@@ -16,47 +16,95 @@ Sources:
 - https://fauxvkdb.canonspike.com/device/xiaomi-25028pc03g
 - https://fauxvkdb.canonspike.com/report/3820
 
-## Important new driver match
+## Strongest current candidate: PanVK + FristOneRR Wrapper + DXVK
 
-A public Winlator Mali fork documents a Vortek + DXVK path for Mali-G57 and newer GPUs, and a minimum Mali-G52 with driver 49.x for Vortek configurations. The POCO C71's public device record identifies Mali-G57 r49p1. This is a specific documented hardware-family/driver-generation match and upgrades the DirectX 11 compatibility route to our first experiment.
+A community Vulkan driver project, **FristOneRR PanVK**, is explicitly built for Mali-G57 phones using Android's kbase kernel driver and is designed for Winlator + DXVK.
 
-It is not proof that the exact firmware, driver extensions, game renderer or 3 GB memory budget will work. Full plan: [MALI_G57_COMPATIBILITY_PATH.md](MALI_G57_COMPATIBILITY_PATH.md).
+Its current 3.7.0 documentation:
+- targets Mali-G57 / G68 / G77 / G78 (Valhall v9);
+- supports DXVK 2.7–3.x on those GPUs with FristOneRR Wrapper 3.1.0;
+- lists Direct3D 11 for 64-bit games;
+- lists several Mali-G57 devices and Unisoc T820 / T606 devices in its compatibility table;
+- warns that it is not a conformant Vulkan implementation and that some heavy D3D12 games still fail while loading.
 
-Source: https://github.com/celeste411/winlator_mali
+The POCO C71 itself is not in the published supported-device list, and its exact kbase interface / firmware compatibility remains unknown. This is the strongest candidate to investigate, not a verified C71 configuration.
 
-## Runtime candidates and order
+Sources:
+- https://github.com/FristOneRR/FristOneRR-Panvk-Driver
+- https://github.com/FristOneRR/FristOneRR-Panvk-Driver/releases
 
-| Priority | SurrounDead launch mode | Graphics path | Why test it | Main blocker |
+## Runtime candidates and experiment order
+
+SurrounDead exposes experimental DirectX 11 and Vulkan launch modes. The strongest first candidate is a Mali-G57-focused Vulkan driver and a wrapper specifically tuned for it, translating D3D11 through DXVK.
+
+| Priority | SurrounDead launch mode | Driver / wrapper | Translation | Why test it |
 |---|---|---|---|---|
-| 1 | `-force -d3d11` | Vortek + DXVK | Public Mali fork explicitly documents this family of Mali-G57/49.x configuration; DXVK translates D3D11 to Vulkan | Exact firmware extensions, DXVK compatibility, game-specific renderer and memory |
-| 2 | `-force -d3d11` | Vortek + WineD3D Vulkan renderer | Alternative D3D11 translation route if DXVK fails | Vulkan path and performance overhead |
-| 3 | `-force -d3d11` | Vortek + WineD3D OpenGL renderer | Fallback if Vulkan translation is unstable | OpenGL feature gaps and likely performance cost |
-| 4 | `-force -vulkan` | Wine Vulkan loader / host Vulkan | Separate Unreal Vulkan RHI route that may avoid D3D translation | Windows Vulkan loader/RHI interoperability and UE driver profile |
-| 5 | Default D3D12 | VKD3D-Proton | Original default rendering path | Highest extension and memory burden; last resort |
+| 1 | `-force -d3d11` | PanVK 3.7.0 + FristOneRR Wrapper 3.1.0 | DXVK 2.7 or 3.x | Explicit Mali-G57 Valhall target; D3D11 64-bit documented |
+| 2 | `-force -d3d11` | PanVK + FristOneRR Wrapper 3.1.0 | DXVK 2.4.1 | Older fallback if 2.7/3.x has a game-specific regression |
+| 3 | `-force -d3d11` | Vortek / universal Mali path | DXVK | Alternative Mali community route if PanVK is incompatible with this firmware |
+| 4 | `-force -d3d11` | Vortek | WineD3D Vulkan, then OpenGL | Fallback translation paths if DXVK fails |
+| 5 | `-force -vulkan` | Stock Mali Vulkan first; PanVK only as a separate experiment | Unreal Vulkan RHI through Wine Vulkan loader | Separate path; PanVK is non-conformant and may expose different RHI issues |
+| 6 | Default DirectX 12 | PanVK + FristOneRR Wrapper 3.1.0 | VKD3D-Proton | Last resort; heavy D3D12 games can fail during loading |
 
-SurrounDead's experimental launch options `-force -d3d11` and `-force -vulkan` are recorded in SteamDB and developer troubleshooting material:
+SurrounDead launch modes:
 - https://steamdb.info/app/1645820/config/
 - https://steamcommunity.com/app/1645820/discussions/1/506208224013197978/
 
+## Important texture-format decision
+
+PC games often use BCn/DXT texture formats. Mali hardware does not natively support all PC BCn formats, so some compatibility stacks emulate them using ASTC/ETC.
+
+However, current PanVK instructions explicitly recommend **BCn texture emulation = none** with PanVK, warning that BCn-to-ASTC/ETC conversion can cause wrong colors, higher RAM use or crashes. Winlator Mali's older wrapper path offers BCn-to-ASTC/ETC emulation with a persistent cache, but that is not automatically correct for PanVK.
+
+- PanVK profile: begin with BCn emulation disabled, as its documentation recommends.
+- Vortek / Winlator Mali profile: evaluate BCn-to-ASTC/ETC only with the matching driver/runtime, measuring memory and texture correctness.
+- Never apply one texture strategy globally to every driver.
+
+## Memory and thermal controls
+
+PanVK documents `PANVK_HEAP_MB`, which controls how much GPU memory is reported to games. Its default is based on a portion of system RAM; the documentation allows tuning it and says to lower it if Android kills the app. This matters on a 3 GB phone.
+
+Do not hardcode a guessed heap value. Measure:
+- Android available RAM before launch;
+- app process PSS/RSS after container startup;
+- memory after menu and world loading;
+- whether Android kills the app or another process;
+- texture corruption and missing geometry;
+- thermal status during a sustained session.
+
+PanVK also warns that heavy D3D12 games can crash or fail during loading and recommends a game's D3D11 mode where available. This reinforces D3D11 as the first SurrounDead experiment.
+
+## Secondary Mali route: Vortek and Winlator Mali
+
+A separate Winlator Mali fork documents Vortek configurations for Mali-G57 / Mali-G52 with driver 49.x, including DXVK and WineD3D paths:
+- https://github.com/celeste411/winlator_mali
+- https://github.com/ar37-rs/winlator_mali
+
+Winlator Mali Bionic 1.2.1 documents BCn-to-ASTC/ETC emulation with persistent cache, native EGL post-processing (FSR, SGSR, FXAA), optional ZeroFG frame generation, Mali telemetry, touch/gyro/gamepad/rumble, a live control editor, community configurations and save management. The developer marks 1.2.1 as the final Winlator Mali release and says development has moved to DXML, a separate Mali-focused Direct3D translation project. DXML is a watchlist item, not a verified dependency or tested SurrounDead runtime.
+
+Sources:
+- https://github.com/GunaCharanTeja/WinlatorMali
+- https://github.com/GunaCharanTeja/WinlatorMali/releases
+
 ## Controlled test sequence
 
-1. Keep the stock r49p1 device driver. Do not flash or replace Android's system GPU driver.
+1. Keep the stock Android system driver intact. Do not flash or replace the device's system GPU driver.
 2. Establish that the chosen compatibility runtime starts and detects the host Mali/Vulkan device.
-3. Test D3D11 + Vortek + DXVK as one isolated configuration.
-4. If it fails, capture the failure reason, restore the known-good profile, then test D3D11 + WineD3D Vulkan.
-5. Test D3D11 + WineD3D OpenGL only as a separate fallback.
+3. Test D3D11 + PanVK + FristOneRR Wrapper + DXVK as one isolated configuration.
+4. If it fails, capture the failure reason, restore the known-good profile, then test the older DXVK version or the Vortek route separately.
+5. Test WineD3D Vulkan and OpenGL as independent fallbacks.
 6. Test `-force -vulkan` separately; it is an Unreal Vulkan RHI route, not a DXVK setting.
 7. Test default D3D12/VKD3D only after the other routes.
 8. Start at a low render/window resolution such as 800×450. This reduces pixel work but does not remove CPU-side world data or all texture allocations.
 9. Record whether the game reaches the menu, loads a world, renders the environment/UI, handles input/audio, saves and reloads.
 10. Only call it playable after repeatable sustained gameplay, not after a splash screen.
 
-Change one environment variable or driver option at a time. The Mali fork documents an extension-visibility workaround for missing textures on some Mali drivers; use it only as a controlled fallback if that symptom occurs, not as a universal default. Keep overlays disabled during first boot attempts.
+Change one environment variable or driver option at a time. Keep overlays disabled during first boot attempts. Preserve a known-good container profile before changing runtime or driver settings.
 
 ## Pass/fail definitions
 
 - **P0 — container startup:** compatibility runtime and Wine environment start.
-- **P1 — renderer startup:** selected Vulkan/D3D path creates a working renderer.
+- **P1 — GPU/renderer startup:** selected driver, wrapper and D3D path initialize without software rendering or device-lost errors.
 - **P2 — game boot:** SurrounDead reaches its main menu.
 - **P3 — world load:** a save/world loads and the player can move.
 - **P4 — gameplay loop:** movement, inventory, combat, loot and save/load work.
@@ -73,8 +121,9 @@ The Steam store lists 8 GB RAM as the PC minimum. The target phone has 3 GB phys
 - Official hardware specs: high confidence for published POCO C71 configuration.
 - Arm GPU feature matrix: high confidence for Mali-G57 architecture capabilities, not a specific phone driver.
 - POCO C71 r49p1 validation record: community evidence for basic Vulkan behavior, not a game benchmark.
-- Mali fork's Vortek configuration: documented community configuration for Mali-G57 / driver 49.x class, not proof for this exact firmware/game.
-- SurrounDead DX11/Vulkan launch options: SteamDB metadata and developer troubleshooting post.
+- PanVK 3.7.0: documented Mali-G57 Valhall support and related-device tests, but no exact POCO C71 test.
+- Vortek: documented community configurations for Mali-G57 / driver 49.x class, not proof for this exact firmware/game.
+- Winlator Mali 1.2.1: feature reference, but final release; DXML remains a separate developing project.
 - SurrounDead running on Winlator/Mali-G57: **no verified public evidence found**.
 
 ## Legal and distribution note
