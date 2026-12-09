@@ -12,8 +12,17 @@ A low resolution reduces the number of pixels the GPU draws. It does not automat
 ### Route A — authorized native Unreal Android build
 This is the cleanest long-term Android experience if the game rights holder can provide a lawful Android-capable UE project/build path. It can use Android-native input, lifecycle, storage and rendering. It requires game-specific adaptation; a Windows executable cannot be converted by editing Gradle.
 
-### Route B — local Windows compatibility
-This preserves the Windows game build but adds CPU and graphics translation overhead. SurrounDead's experimental Vulkan and D3D11 launch modes are candidates; D3D12 remains a later fallback. Mali support depends on exact driver and translation-layer capabilities. No successful SurrounDead/Mali-G57/POCO C71 run is currently verified.
+### Route B — local Windows compatibility (current first priority)
+This preserves the Windows game build but adds CPU and graphics translation overhead. The POCO C71's public hardware record reports Mali-G57 driver r49p1. A public Winlator Mali fork documents Vortek configurations for Mali-G57 and/or Mali-G52 with 49.x drivers, including DXVK and WineD3D options. That gives us a concrete candidate path rather than a generic guess.
+
+**Experiment order:**
+1. SurrounDead experimental D3D11 + Vortek + DXVK.
+2. D3D11 + Vortek + WineD3D Vulkan renderer.
+3. D3D11 + Vortek + WineD3D OpenGL renderer.
+4. SurrounDead `-force -vulkan` through Wine's Vulkan loader as a separate Unreal Vulkan RHI experiment.
+5. Default D3D12 through VKD3D-Proton last.
+
+The exact device firmware and game have not been tested. No successful SurrounDead/Mali-G57/POCO C71 run is verified. See `docs/MALI_G57_COMPATIBILITY_PATH.md`.
 
 ### Route C — research shell
 This is the current Android app. It can report hardware and provide the future UI foundation, but it does not run the game. Keep its status honest.
