@@ -2,7 +2,7 @@
 
 **Project:** SurrounDead-Android  
 **Target device:** POCO C71, Android 15, Mali-G57, 3 GB physical RAM  
-**Status:** design specification; not yet implemented as a playable launcher or game port.
+**Status:** first native Android dashboard implemented; runtime and gameplay features remain unimplemented.
 
 ## Product promise
 
@@ -12,21 +12,21 @@ The Android app should feel like a carefully designed handheld gaming product ra
 
 ## Lessons from existing Android PC-game solutions
 
-This comparison uses public feature descriptions, not independent performance tests. No competitor has been proven to run SurrounDead on the POCO C71.
+This comparison uses current public feature descriptions and repository documentation, not independent performance tests. No competitor has been proven to run SurrounDead on the POCO C71.
 
-| Product | Public strengths | Limitations relevant to this project | Design response |
+| Product | Public strengths | Limits / risks | Design response |
 |---|---|---|---|
-| Winlator | Established Wine + Box86/Box64 workflow, per-container settings, graphics wrappers, controller and keyboard/mouse mapping, resolution controls | Setup can be technical; broad PC compatibility does not imply Mali-G57 performance or this game's compatibility | Keep advanced engine/runtime details behind plain-language presets and explain every option |
-| GameHub | Polished handheld-style library, portrait browsing / landscape play, controller management and cloud/retro features | Its published listing combines several different play methods; cloud play is not the same as running this game locally | Make local execution status explicit; never confuse streaming with local gameplay |
-| Winlator Mali forks | Mali-oriented driver choices, texture-format emulation, overlays and control tooling in some community builds | Community forks and driver combinations vary; no verified SurrounDead-on-POCO result | Detect capabilities and select only validated settings; never silently install or replace graphics drivers |
-| Mobox | Deep tuning and flexible Wine/Box64 stack | More command-line/configuration complexity; original project is archived according to public reporting | Prefer a guided interface, saved per-game profiles and safe reset/recovery |
+| Winlator upstream / WB64 | Wine + Box86/Box64; per-game shortcuts/settings; Box64 presets; graphics wrappers; Vortek experimental path; DXVK/VKD3D; frame-rate and display settings in some builds | Large configuration surface; published minimum GPU targets focus on Adreno; performance varies by device and game | Keep expert runtime controls behind guided presets; detect GPU family and never expose unsupported driver choices as recommended |
+| Winlator Mali forks | Vortek, WineD3D and DXVK recipes for Mali families; driver-specific workarounds | Community builds differ and may be signed separately; configs are not proof of compatibility for a particular game or firmware | Store isolated profiles, explain every change and retain a safe reset |
+| GameHub | Polished library experience; portrait browsing / landscape play; curated discovery; cloud and retro library options; controller management | Combines cloud, retro and other workflows; cloud play is not the same as local execution of this PC game | Clearly label local compatibility and keep the original-game execution path separate |
+| Mobox | Deep customization and Wine/Box64 ecosystem | Original repository is archived; setup relies on Termux/Termux-X11 and manual commands | Provide a beginner-first setup and diagnostics without hiding advanced options |
 
-References:
-- https://winlator.com/
-- https://play.google.com/store/apps/details?id=com.xiaoji.egggame
-- https://github.com/GunaCharanTeja/WinlatorMali
-- https://github.com/celeste411/winlator_mali
-- https://github.com/LukasKurzy/mobox
+Sources:
+- Winlator: https://github.com/brunodev85/winlator
+- Winlator WB64: https://github.com/winebox64/winlator
+- Winlator Mali: https://github.com/celeste411/winlator_mali
+- GameHub listing: https://play.google.com/store/apps/details?id=com.xiaoji.egggame
+- Original Mobox archive: https://github.com/olegos2/mobox
 
 ## Product principles
 
@@ -94,19 +94,20 @@ References:
 - Privacy and diagnostic export.
 - About, licenses and version information.
 
-## Visual identity
+## Visual identity and current implementation
 
 - Landscape-first play experience; portrait-first browsing and setup.
 - Dark, restrained survival-game visual language with warm amber highlights and clear neutral surfaces.
-- Use the original game's name accurately; avoid copying Steam artwork or logos without permission.
-- Create an original vector app icon: a distinctive survival beacon / horizon motif, readable at small launcher sizes. Keep the icon simple enough to survive Android adaptive-icon masking.
-- Consistent icon family, stroke weight and semantic meaning. Pair icons with text labels for critical actions.
-- Subtle transitions only; avoid animated backgrounds, heavy blur and constant particle effects that waste battery or GPU time.
+- An original vector survival-beacon / horizon launcher emblem is now implemented as an Android adaptive icon, with a monochrome Android 13+ variant. It does not reuse the game's proprietary artwork or logo.
+- The first native dashboard now has Inicio, Planes and Diagnóstico sections. The Planes screen labels performance presets as planned, not active; it does not pretend to modify the game.
+- The current visual layer is a lightweight native Android UI. A future design-system review can consider Jetpack Compose + Material 3, but should not add heavy dependencies until the runtime path and memory budget are clearer.
+- Use consistent icon geometry, accessible labels and text alongside important symbols.
+- Avoid animated backgrounds, heavy blur and constant particle effects that waste battery or GPU time.
 - Use scalable vector assets rather than large raster icon packs.
 
 ## Proposed implementation architecture
 
-1. **Presentation layer:** native Android UI (Jetpack Compose + Material 3 is the preferred direction after dependency/build review), with a small design system and reusable cards, status chips, sliders and dialogs.
+1. **Presentation layer:** native Android UI with reusable cards, status chips, sliders and dialogs.
 2. **Application layer:** settings/profile repository, launch coordinator, capability service, diagnostics/export service and input-layout manager.
 3. **Runtime adapters:** separate interfaces for a future authorized native UE build and a Windows compatibility runtime. Do not mix their settings or claim they are interchangeable.
 4. **Device capability service:** consume the existing JNI/EGL/Vulkan probe, cache a versioned device report and expose only verified capabilities to the UI.
@@ -131,4 +132,4 @@ A release is not “finished” because it looks attractive. It must pass all ap
 
 ## What is not implemented yet
 
-This repository currently contains a diagnostic Android shell and engineering documentation. It does not yet contain the proposed game library UI, launcher, runtime integration, touch editor, gamepad mapper, graphics controls, performance overlay, or playable game. This document is the target design, not a claim that those features already exist.
+The app currently has a research dashboard, performance-profile explainer and hardware diagnostics. It does not yet include a working game library, runtime integration, touch editor, gamepad mapper, active graphics controls, performance overlay or playable SurrounDead. This document distinguishes the design target from implemented features.
