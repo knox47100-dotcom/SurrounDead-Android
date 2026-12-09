@@ -21,7 +21,7 @@ The repository preserves a native Android app and adds a device capability repor
 - Winlator Mali 1.2.1 is its final release; the developer says work has moved to DXML, a separate Mali-focused Direct3D project that is not yet a verified dependency for this project.
 - Epic's UE 5.6 Android documentation lists SDK 34, NDK r27c, Build-tools 34.0.0 and OpenJDK 21.0.3 as its Android toolchain baseline.
 - Epic's documented Android GPU family list does not explicitly name Mali-G57. Actual device-driver/API compatibility is an open gate.
-- Steam lists 8 GB RAM as SurrounDead's minimum PC memory requirement. This is not a direct Android requirement, but it is a serious warning for a 3 GB device.
+- SteamDB marks SurrounDead as Playable on SteamOS and recommends Proton 11.0-2. PanPlay bundles Proton 11.0-2 arm64ec, a useful version match but not proof of ARM64/Mali compatibility. The Windows depot uses `SurrounDead.exe` and `SurrounDead/Binaries/Win64/SurrounDead-Win64-Shipping.exe`, and occupies about 1.87 GiB installed.\n- Steam lists 8 GB RAM as SurrounDead's minimum PC memory requirement. This is not a direct Android requirement, but it is a serious warning for a 3 GB device.
 
 ## Repository contents
 
