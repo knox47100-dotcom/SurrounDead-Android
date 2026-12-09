@@ -6,7 +6,7 @@
 
 ## Executive decision
 
-A native Android port is **not currently demonstrated and cannot be produced from this repository alone**. The current project is an Android Kotlin/Gradle bootstrap with a JNI/C++ Vulkan capability enumerator; it still does not contain Unreal Engine or the game. A native Unreal Android package for this exact game requires an Android-capable Unreal project/build path for SurrounDead, including the game's game-specific code, plugins, middleware, configuration and legally usable assets. A Windows shipping executable is not converted into an Android game by changing its manifest, ABI filter or Gradle settings.
+A native Android port is **not currently demonstrated and cannot be produced from this repository alone**. The current project is an Android Kotlin/Gradle bootstrap with JNI/C++ EGL/OpenGL ES and Vulkan capability probes; it still does not contain Unreal Engine or the game. A native Unreal Android package for this exact game requires an Android-capable Unreal project/build path for SurrounDead, including the game's game-specific code, plugins, middleware, configuration and legally usable assets. A Windows shipping executable is not converted into an Android game by changing its manifest, ABI filter or Gradle settings.
 
 The most credible native route is cooperation/access from the game's developer or rights holder to an Android-capable UE 5.6 project and its required dependencies. Without that, the alternative research track is Windows compatibility/translation on Android; that is a separate experiment, not a native port, and has severe CPU, GPU, RAM and driver risks.
 
@@ -52,7 +52,22 @@ The Steam store page currently lists SurrounDead's minimum PC requirements as Wi
 Reference:
 - https://store.steampowered.com/app/1645820/SurrounDead/
 
-## Repository instrumentation added\n\nThe Android research app now probes the graphics stack through native EGL/OpenGL ES and Vulkan calls using the NDK. Its refresh action also captures OS-reported available RAM, low-RAM-device classification, Android thermal status and battery temperature; these are snapshots, not sustained-load measurements. It records EGL and GL vendor/renderer/version strings, GL/EGL extension lists, Vulkan loader version, enumerated physical-device names/vendor IDs, device API and raw driver versions, memory heaps, queue-family capabilities, selected hardware limits and device-extension lists. The Android PackageManager feature flags remain as a second, independent capability signal. This is useful for identifying the actual Mali implementation and driver, but it does not prove UE 5.6 compatibility or game performance.\n\nThe CI build pins Android NDK r27c (27.2.12479018) and CMake 3.22.1 for the native probe. This is aligned with the documented UE 5.6 NDK baseline, while the app's own Android Gradle plugin remains a separate build.\n\n## Critical renderer-path distinction\n\nUnreal Engine's Android Mobile Renderer is a separate rendering path with simplified/performance-oriented implementations of many desktop features. Epic documents Android Vulkan as a high-end renderer for specific GPU/device profiles; its desktop renderer on Android Vulkan is still marked Experimental. A PC game built around desktop rendering cannot be assumed to package unchanged and behave correctly on the Android Mobile Renderer. Game-specific materials, shaders, post-processing, lighting, plugins and platform code may require substantial adaptation. Reducing graphics settings alone does not perform that conversion.\n\nReferences:\n- https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine?lang=en-US\n- https://dev.epicgames.com/documentation/unreal-engine/using-the-android-vulkan-mobile-renderer-in-unreal-engine?lang=en-US\n- https://dev.epicgames.com/documentation/unreal-engine/customizing-device-profiles-and-scalability-in-unreal-engine-projects-for-android\n\n## Feasibility matrix
+## Repository instrumentation added
+
+The Android research app now probes the graphics stack through native EGL/OpenGL ES and Vulkan calls using the NDK. Its refresh action also captures OS-reported available RAM, low-RAM-device classification, Android thermal status and battery temperature; these are snapshots, not sustained-load measurements. It records EGL and GL vendor/renderer/version strings, GL/EGL extension lists, Vulkan loader version, enumerated physical-device names/vendor IDs, device API and raw driver versions, memory heaps, queue-family capabilities, selected hardware limits and device-extension lists. The Android PackageManager feature flags remain as a second, independent capability signal. This is useful for identifying the actual Mali implementation and driver, but it does not prove UE 5.6 compatibility or game performance.
+
+The CI build pins Android NDK r27c (27.2.12479018) and CMake 3.22.1 for the native probe. GitHub Actions run #50 completed successfully, produced the ARM64 debug APK, and uploaded the `surroundead-android-vulkan-device-probe` artifact. Inspection of the APK confirmed that it contains an ELF64 AArch64 `libdeviceprobe.so` linked against `libvulkan.so`, `libEGL.so` and `libGLESv3.so`. This verifies the Android build pipeline and native library packaging, not runtime behavior on the POCO C71. The app's own Android Gradle plugin remains a separate build.
+
+## Critical renderer-path distinction
+
+Unreal Engine's Android Mobile Renderer is a separate rendering path with simplified/performance-oriented implementations of many desktop features. Epic documents Android Vulkan as a high-end renderer for specific GPU/device profiles; its desktop renderer on Android Vulkan is still marked Experimental. A PC game built around desktop rendering cannot be assumed to package unchanged and behave correctly on the Android Mobile Renderer. Game-specific materials, shaders, post-processing, lighting, plugins and platform code may require substantial adaptation. Reducing graphics settings alone does not perform that conversion.
+
+References:
+- https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine?lang=en-US
+- https://dev.epicgames.com/documentation/unreal-engine/using-the-android-vulkan-mobile-renderer-in-unreal-engine?lang=en-US
+- https://dev.epicgames.com/documentation/unreal-engine/customizing-device-profiles-and-scalability-in-unreal-engine-projects-for-android
+
+## Feasibility matrix
 
 | Workstream | Current finding | Gate |
 |---|---|---|
