@@ -228,6 +228,31 @@ std::string collectVulkanReport() {
         out << "Max per-stage sampled images: " << properties.limits.maxPerStageDescriptorSampledImages << "\n";
         out << "Max uniform buffer range: " << properties.limits.maxUniformBufferRange << "\n";
         out << "Max storage buffer range: " << properties.limits.maxStorageBufferRange << "\n";
+        out << "Core feature flags:\n";
+        out << "  ASTC LDR texture compression: " << (deviceFeatures.textureCompressionASTC_LDR ? "yes" : "no") << "\n";
+        out << "  ETC2 texture compression: " << (deviceFeatures.textureCompressionETC2 ? "yes" : "no") << "\n";
+        out << "  BC texture compression: " << (deviceFeatures.textureCompressionBC ? "yes" : "no") << "\n";
+        out << "  Sampler anisotropy: " << (deviceFeatures.samplerAnisotropy ? "yes" : "no") << "\n";
+        out << "  Fragment stores and atomics: " << (deviceFeatures.fragmentStoresAndAtomics ? "yes" : "no") << "\n";
+        out << "  Shader storage image extended formats: " << (deviceFeatures.shaderStorageImageExtendedFormats ? "yes" : "no") << "\n";
+        out << "  Shader image gather extended: " << (deviceFeatures.shaderImageGatherExtended ? "yes" : "no") << "\n";
+        out << "  Geometry shader: " << (deviceFeatures.geometryShader ? "yes" : "no") << "\n";
+        out << "  Tessellation shader: " << (deviceFeatures.tessellationShader ? "yes" : "no") << "\n";
+        const auto reportTextureFormat = [&](VkFormat format, const char* label) {
+            VkFormatProperties formatProperties{};
+            vkGetPhysicalDeviceFormatProperties(devices[i], format, &formatProperties);
+            const VkFormatFeatureFlags optimal = formatProperties.optimalTilingFeatures;
+            out << "  " << label
+                << ": sampled=" << ((optimal & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT) ? "yes" : "no")
+                << ", linear-filter=" << ((optimal & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) ? "yes" : "no")
+                << ", transfer-dst=" << ((optimal & VK_FORMAT_FEATURE_TRANSFER_DST_BIT) ? "yes" : "no")
+                << "\n";
+        };
+        out << "Compressed texture format support (optimal tiling):\n";
+        reportTextureFormat(VK_FORMAT_ASTC_4x4_UNORM_BLOCK, "ASTC 4x4");
+        reportTextureFormat(VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK, "ETC2 RGBA8");
+        reportTextureFormat(VK_FORMAT_BC3_UNORM_BLOCK, "BC3/DXT5");
+        reportTextureFormat(VK_FORMAT_BC7_UNORM_BLOCK, "BC7");
         out << "Memory heaps (" << memoryProperties.memoryHeapCount << "):\n";
         for (uint32_t h = 0; h < memoryProperties.memoryHeapCount; ++h) {
             const auto& heap = memoryProperties.memoryHeaps[h];
