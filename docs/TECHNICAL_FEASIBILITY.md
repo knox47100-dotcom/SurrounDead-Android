@@ -56,7 +56,7 @@ Reference:
 
 The Android research app now probes the graphics stack through native EGL/OpenGL ES and Vulkan calls using the NDK. Its refresh action also captures OS-reported available RAM, low-RAM-device classification, Android thermal status and battery temperature; these are snapshots, not sustained-load measurements. It records EGL and GL vendor/renderer/version strings, GL/EGL extension lists, Vulkan loader version, enumerated physical-device names/vendor IDs, device API and raw driver versions, memory heaps, queue-family capabilities, selected hardware limits, device-extension lists, core shader-feature flags and ASTC/ETC2/BC3/BC7 texture-format support. The Android PackageManager feature flags remain as a second, independent capability signal. This is useful for identifying the actual Mali implementation and driver, but it does not prove UE 5.6 compatibility or game performance.
 
-The CI build pins Android NDK r27c (27.2.12479018) and CMake 3.22.1 for the native probe. GitHub Actions runs #50 and #79 completed successfully. Run #79 built the expanded ARM64 debug APK and uploaded the `surroundead-android-vulkan-device-probe` artifact, including core Vulkan shader-feature flags and ASTC/ETC2/BC3/BC7 format checks. Inspection of the APK confirmed that it contains an ELF64 AArch64 `libdeviceprobe.so` linked against `libvulkan.so`, `libEGL.so` and `libGLESv3.so`. This verifies the Android build pipeline and native library packaging, not runtime behavior on the POCO C71. The app's own Android Gradle plugin remains a separate build.
+The CI build pins Android NDK r27c (27.2.12479018) and CMake 3.22.1 for the native probe. GitHub Actions run #133 succeeded for the v0.3.0 dashboard/icon revision. The resulting 1,828,028-byte ARM64 debug APK was inspected: it contains an ELF64 AArch64 `libdeviceprobe.so` linked against `libvulkan.so`, `libEGL.so` and `libGLESv3.so`; the APK archive integrity check passed. This verifies compilation and ARM64 packaging, not runtime behavior on the POCO C71. The app remains a research dashboard/diagnostic shell, not the game.
 
 ## Critical renderer-path distinction
 
@@ -89,15 +89,13 @@ References:
 5. Profile memory, CPU, GPU, thermal behavior and loading peaks on representative devices.
 6. Only then attempt a 3 GB configuration with reduced content budgets.
 
-### Track B — Windows compatibility experiment (fallback, not a port)
+### Track B — Windows compatibility experiment (fallback, not a native port)
 1. Use a legally owned Windows game installation inside a Windows compatibility container; do not package game files in this repository.
-2. Test the game's published launch modes separately, starting with the less demanding/alternative APIs:
-   - **DirectX 11 experimental:** SteamDB records the game's launch option as `-force -d3d11`. This path could use DXVK (D3D11-to-Vulkan) or WineD3D, depending on driver behavior.
-   - **Vulkan experimental:** SteamDB records `-force -vulkan`. This may avoid the D3D12 translation path if Wine's Vulkan loader can pass calls to the Android host driver.
-   - **DirectX 12 default:** this is the game's published minimum PC API requirement and is the highest-risk route on Mali because it normally requires VKD3D-Proton.
-3. Check whether the phone exposes the necessary Vulkan extensions and whether the selected Mali driver/translation layer implements the needed features.
-4. Treat a boot-to-menu result as an experiment only; assess loading, save/load, world streaming, stability and sustained gameplay separately.
-5. Do not redistribute game binaries or modified proprietary files.
+2. Evaluate **PanPlay v1.3.1** as the leading runtime foundation instead of implementing Wine/Proton, FEX, the X server, DXVK and Vulkan integration from scratch. PanPlay already provides per-game render API selection, Direct3D feature-level tests, MangoHud and session logs. Its release reports Mali-G57 testing on a Lenovo TB336FU, but not the POCO C71.
+3. The PanPlay release bundles PanVK 26.3.1 and uses Wine/Proton + FEX + DXVK/VKD3D. The separate FristOneRR PanVK 3.7.0 + Wrapper 3.1.0 path is another candidate for Mali-G57 D3D11. The POCO C71's stock r49p1 driver has a public Vulkan validation record, but that record contains no game benchmark.
+4. Start with the game's experimental DirectX 11 mode (`-force -d3d11`) and DXVK. Test PanPlay's detected/selected API, GPU identity and D3D11 feature levels. Keep the game's `-force -vulkan` mode as a separate Unreal Vulkan RHI experiment; test D3D12/VKD3D last.
+5. Treat a boot-to-menu result as an experiment only; assess world loading, save/load, controls, audio, stability and sustained gameplay separately.
+6. Do not redistribute game binaries or modified proprietary files.
 
 #### Specific risk for SurrounDead
 The Steam store lists DirectX 12 in the game's minimum PC requirements, but SteamDB also records experimental DirectX 11 and Vulkan launch options. This gives the compatibility research two alternatives worth testing before giving up on the Windows path. It does **not** prove that the installed build works with those modes under Wine/Android.
@@ -112,15 +110,18 @@ The Windows compatibility path therefore has several simultaneous risks:
 - only 3 GB physical RAM versus the game's published 8 GB PC minimum;
 - sustained heat and memory pressure.
 
-No reliable public test confirming SurrounDead running in Winlator on Mali-G57 was found. The public POCO C71 driver record and the game's experimental Vulkan/D3D11 launch modes make this path worth a controlled compatibility experiment. Vulkan should be tested first, then D3D11, then D3D12. It remains unverified and is not a promised workaround.
+No reliable public test confirming SurrounDead running in PanPlay/Winlator on Mali-G57 was found. PanPlay's built-in PanVK tests on another Mali-G57 device and its D3D11 feature-level tests make it the strongest reusable runtime foundation found so far. The POCO C71's exact firmware, PanVK kbase compatibility and 3 GB memory budget remain unverified. Test D3D11 + DXVK first, the game's Vulkan RHI separately, and D3D12 last. This is not a promised workaround.
 
 References:
 - https://store.steampowered.com/app/1645820/SurrounDead/
 - https://steamdb.info/app/1645820/config/
 - https://steamcommunity.com/app/1645820/discussions/1/506208224013197978/
 - https://www.winlator.org/
+- https://github.com/zenithblue-oss/panplay
+- https://github.com/zenithblue-oss/panplay/releases/tag/panplay-v1.3.1
+- https://github.com/FristOneRR/FristOneRR-Panvk-Driver
 - https://github.com/GunaCharanTeja/WinlatorMali
-- https://github.com/seanpatrickmantica/WinlatorMali
+- https://fauxvkdb.canonspike.com/report/3820
 - https://dxvk.dev/android/
 
 ### Track C — Android bootstrap and instrumentation (current repository scope)
