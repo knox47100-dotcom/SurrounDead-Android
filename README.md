@@ -25,7 +25,7 @@ The repository preserves a minimal Android app and adds a device capability repo
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
 - `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material.
-- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.
+- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.\n- `docs/COMPATIBILITY_TEST_MATRIX.md`: prioritized Windows/Vulkan/DX11/DX12 test matrix for the original game.
 - `docs/PORTING_PLAN.md`: original staged porting plan.
 
 ## Build
