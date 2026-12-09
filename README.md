@@ -26,8 +26,9 @@ The repository preserves a native Android app and adds a device capability repor
 
 ## Repository contents
 
-- `android/`: Kotlin Android ARM64 app, JNI/C++ EGL/OpenGL ES renderer probe, Vulkan physical-device enumerator, shader-feature and compressed-texture-format checks.
-- `.github/workflows/android.yml`: GitHub Actions build for the diagnostic APK plus a separate PanPlay 1.3.1 reference build. The PanPlay job intentionally uses `-PbundleComponents=false`; CI run #146 built a 90.3 MB ARM64 reference APK with the PanVK driver but without Wine/Proton/FEX/DXVK/rootfs components. It is download-only and not a playable runtime.
+- `android/`: separate Kotlin ARM64 device-probe companion app (`org.surroundead.android.probe`) with JNI/C++ EGL/OpenGL ES and Vulkan capability reports.
+- PanPlay runtime fork: CI checks out a pinned PanVK/PanPlay source revision, applies the SurrounDead package/icon/theme and first D3D11 profile, then builds a download-only alpha shell (`org.surroundead.android`).
+- `.github/workflows/android.yml`: GitHub Actions build for the diagnostic APK plus a separate PanPlay 1.3.1 reference build. The PanPlay fork job intentionally uses `-PbundleComponents=false`; CI run #146 proved the upstream ARM64 reference build. The current job applies SurrounDead branding and a D3D11/DXVK profile, but still excludes Wine/Proton/FEX/DXVK/VKD3D/rootfs bundles. It is not yet a playable runtime.
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
 - `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material, plus runtime dependency licensing.
