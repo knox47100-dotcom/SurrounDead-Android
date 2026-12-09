@@ -1,0 +1,56 @@
+# Implementation roadmap
+
+This roadmap is organized around meaningful engineering deliverables rather than cosmetic milestones.
+
+## Phase 1 — repository and CI baseline
+- Preserve the existing bootstrap.
+- Make Android SDK setup explicit in CI.
+- Build a debug APK on GitHub Actions.
+- Retain the APK as a workflow artifact.
+- Record that the artifact is only a bootstrap shell.
+
+**Exit criteria:** green CI run and downloadable debug APK artifact; no playable-game claim.
+
+## Phase 2 — Android capability probe
+- Add a native diagnostic screen that reports ABI, Android release/API, supported OpenGL ES version and available Vulkan device/API information where exposed by public Android APIs.
+- Record device model, total/available memory and supported texture/compression extensions where accessible.
+- Keep diagnostics read-only and avoid privileged access.
+- Add a report export to app-private storage for future automated testing.
+
+**Exit criteria:** reproducible capability report from ARM64 Android devices. A report from a generic emulator is not proof of POCO C71 compatibility.
+
+## Phase 3 — UE 5.6 compatibility gate
+- Match Epic's UE 5.6 Android toolchain baseline (SDK 34, NDK r27c, Build-tools 34.0.0, OpenJDK 21.0.3).
+- Determine whether Mali-G57 is supported by the engine's renderer/device profiles and whether the actual firmware driver exposes the required Vulkan/GLES features.
+- Establish a minimal UE 5.6 Android test project from a legitimate engine installation.
+- Do not import game files into the repository.
+
+**Exit criteria:** a minimal UE 5.6 Android project launches on the target GPU, or a specific blocker is documented.
+
+## Phase 4 — game-specific native port gate
+- Obtain a legally authorized Android-capable SurrounDead UE project/build path.
+- Inventory Windows-only plugins, middleware, third-party libraries, input, save, audio, networking and platform services.
+- Build a minimal game-specific Android package before attempting optimization.
+
+**Exit criteria:** authorized game-specific Android package boots to the title/menu screen.
+
+If the rights-holder project/source is unavailable, this phase cannot be completed as a native port from the current repository.
+
+## Phase 5 — low-memory optimization
+Only after the game-specific package boots:
+- test 720p and lower internal render scales;
+- reduce shadow quality/distance and post-processing;
+- use conservative texture sizes and supported compression formats;
+- tune texture/mesh streaming pools and asynchronous loading;
+- limit worker threads based on measured CPU/memory pressure;
+- reduce foliage, draw distance, effects and NPC density only where game code/configuration permits;
+- measure peak resident memory, GPU time, frame pacing, thermal throttling and crash rate.
+
+**Exit criteria:** sustained repeatable gameplay session with measured memory and frame-time data. No target is declared achieved from editor settings alone.
+
+## Phase 6 — fallback compatibility research
+If native source/build access is unavailable, investigate a Windows compatibility stack on Android as a separate research branch. Verify driver support, CPU translation, DirectX translation, launcher/middleware behavior and memory pressure. This is not a native Android port and may prove unusable on the POCO C71.
+
+## Current priority
+
+Complete Phase 1 and build the capability probe while continuing public research into UE 5.6, Mali-G57 and authorized game-specific build access.
