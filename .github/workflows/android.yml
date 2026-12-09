@@ -118,7 +118,7 @@ jobs:
           new_package = "org.surroundead.android"
           text_suffixes = {
               ".kt", ".java", ".xml", ".py", ".md", ".kts", ".properties",
-              ".cpp", ".h", ".hpp", ".cmake", ".txt", ".gradle"
+              ".cpp", ".c", ".h", ".hpp", ".cmake", ".txt", ".gradle"
           }
           for base in (app, root / "tools", root / "docs"):
               if not base.exists():
@@ -133,6 +133,15 @@ jobs:
                           path.write_text(text.replace(old_package, new_package))
 
           # Version this as our own alpha, not as an official PanPlay release.
+          # JNI exports encode package names with underscores, so update the native bridge too.
+          probe_c = app / "src/main/cpp/probe.c"
+          probe_text = probe_c.read_text()
+          probe_text = probe_text.replace(
+              "Java_dev_zenithblue_panvklauncher_Native_probe",
+              "Java_org_surroundead_android_Native_probe"
+          )
+          probe_c.write_text(probe_text)
+
           build_file = app / "build.gradle.kts"
           build_text = build_file.read_text()
           build_text, code_count = re.subn(r"versionCode\s*=\s*\d+", "versionCode = 4", build_text, count=1)
