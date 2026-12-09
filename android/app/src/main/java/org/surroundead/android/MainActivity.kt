@@ -180,7 +180,8 @@ class MainActivity : Activity() {
         card.addView(pill(status, ACCENT))
         return card
     }
-\n    private fun showDiagnostics() {
+
+    private fun showDiagnostics() {
         pageHost.removeAllViews()
         pageHost.addView(label("Diagnóstico del teléfono", 23f, TEXT, true))
         pageHost.addView(label("Esta pantalla consulta información del dispositivo. No instala nada ni cambia los controladores.", 14f, MUTED, false), spaced(8, 16))
