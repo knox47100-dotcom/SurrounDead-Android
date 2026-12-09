@@ -89,6 +89,25 @@ References:
 5. Profile memory, CPU, GPU, thermal behavior and loading peaks on representative devices.
 6. Only then attempt a 3 GB configuration with reduced content budgets.
 
+### PanPlay source baseline
+
+The leading runtime candidate is **PanPlay 1.3.1** from the `apps/panvk-launcher` directory in `zenithblue-oss/panvk-kbase-android`. Its source includes Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server, PanVK and the per-game graphics API / MangoHud / logging UI. The release reports Mali-G57 testing on Lenovo TB336FU; that is same GPU family, not the POCO C71.
+
+Important source/build facts:
+- Source is pinned in our CI reference job to commit `cf70e02b918e1864cbcd746a7fefa57b96c673ce`.
+- Its build uses Gradle 9.5.0, Android Gradle Plugin 9.3.2, compileSdk 36 and NDK 29.0.14206865.
+- It intentionally uses targetSdk 28 because newer target SDK W^X restrictions block execution of Wine binaries from app-private storage. This is a sideload-oriented runtime, not a normal Play Store target.
+- The PanVK binary is pinned by SHA-256 and is downloaded separately by CI.
+- Our CI builds a **download-only reference APK** with `-PbundleComponents=false`. This verifies that the upstream launcher source and driver can be built, but it deliberately omits Wine/Proton/FEX/rootfs components and is not ready to run games.
+- The standalone `zenithblue-oss/panplay` repository contains an older source snapshot; use the current `apps/panvk-launcher` source in the PanVK monorepo when evaluating v1.3.1.
+
+The PanPlay runtime is a strong base candidate, but exact C71 firmware support, memory viability, full component provenance and distribution terms must be verified before we adopt or redistribute it.
+
+References:
+- https://github.com/zenithblue-oss/panvk-kbase-android/tree/main/apps/panvk-launcher
+- https://github.com/zenithblue-oss/panplay/releases/tag/panplay-v1.3.1
+- https://github.com/zenithblue-oss/panvk-kbase-android/releases/tag/panvk-kbase-v26.3.1
+
 ### Track B — Windows compatibility experiment (fallback, not a native port)
 1. Use a legally owned Windows game installation inside a Windows compatibility container; do not package game files in this repository.
 2. Evaluate **PanPlay v1.3.1** as the leading runtime foundation instead of implementing Wine/Proton, FEX, the X server, DXVK and Vulkan integration from scratch. PanPlay already provides per-game render API selection, Direct3D feature-level tests, MangoHud and session logs. Its release reports Mali-G57 testing on a Lenovo TB336FU, but not the POCO C71.
