@@ -29,7 +29,7 @@ This roadmap is organized around meaningful engineering deliverables rather than
 
 ## Phase 4 — game-specific native port gate
 - Obtain a legally authorized Android-capable SurrounDead UE project/build path.
-- Inventory Windows-only plugins, middleware, third-party libraries, input, save, audio, networking and platform services.
+- Inventory Windows-only plugins, middleware, third-party libraries, input, save, audio, networking and platform services.\n- Audit the original game's renderer/features against UE's Android Mobile Renderer. Determine whether the game can use the mobile renderer or would depend on the Experimental Android Vulkan desktop renderer.\n- Audit materials, shaders, post-processing, lighting and render features for mobile compatibility; low scalability settings alone do not convert desktop rendering to mobile.
 - Build a minimal game-specific Android package before attempting optimization.
 
 **Exit criteria:** authorized game-specific Android package boots to the title/menu screen.
