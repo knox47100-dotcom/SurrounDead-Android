@@ -32,7 +32,7 @@ The repository preserves a native Android app and adds a device capability repor
 - `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.
 - `docs/PRODUCT_EXPERIENCE.md`: beginner-first product experience, navigation, accessibility and competitor comparison.
 - `docs/PERFORMANCE_STRATEGY.md`: low-memory optimization strategy, profiles, measurement plan and quality gates.
-- `docs/COMPATIBILITY_TEST_MATRIX.md`: PanVK, Vortek, DXVK, WineD3D, Vulkan and D3D12 test matrix.
+- `docs/COMPATIBILITY_TEST_MATRIX.md`: PanPlay runtime-base evaluation and PanVK, Vortek, DXVK, WineD3D, Vulkan and D3D12 test matrix.
 - `docs/PORTING_PLAN.md`: original staged porting plan.
 - `android/app/src/main/res/`: original adaptive launcher icon, monochrome variant and dark/amber theme.
 
