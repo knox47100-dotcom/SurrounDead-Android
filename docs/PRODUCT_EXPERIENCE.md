@@ -10,21 +10,22 @@ The product must launch and run the **original SurrounDead** locally on Android 
 
 The Android app should feel like a carefully designed handheld gaming product rather than a developer diagnostic utility. Its interface must remain understandable to a beginner and expose advanced controls only when useful.
 
-## Lessons from existing Android PC-game solutions
+## Competitor feature review
 
-This comparison uses current public feature descriptions and repository documentation, not independent performance tests. No competitor has been proven to run SurrounDead on the POCO C71.
+This comparison uses public feature descriptions, not independent performance tests. No competitor has been proven to run SurrounDead on the POCO C71.
 
-| Product | Public strengths | Limits / risks | Design response |
+| Project | Strong features documented publicly | Limitations / risks | Our design response |
 |---|---|---|---|
-| Winlator upstream / WB64 | Wine + Box86/Box64; per-game shortcuts/settings; Box64 presets; graphics wrappers; Vortek experimental path; DXVK/VKD3D; frame-rate and display settings in some builds | Large configuration surface; published minimum GPU targets focus on Adreno; performance varies by device and game | Keep expert runtime controls behind guided presets; detect GPU family and never expose unsupported driver choices as recommended |
-| Winlator Mali forks | Vortek, WineD3D and DXVK recipes for Mali families; driver-specific workarounds | Community builds differ and may be signed separately; configs are not proof of compatibility for a particular game or firmware | Store isolated profiles, explain every change and retain a safe reset |
-| GameHub | Polished library experience; portrait browsing / landscape play; curated discovery; cloud and retro library options; controller management | Combines cloud, retro and other workflows; cloud play is not the same as local execution of this PC game | Clearly label local compatibility and keep the original-game execution path separate |
-| Mobox | Deep customization and Wine/Box64 ecosystem | Original repository is archived; setup relies on Termux/Termux-X11 and manual commands | Provide a beginner-first setup and diagnostics without hiding advanced options |
+| Winlator upstream | Wine + Box86/Box64; containers; per-game shortcuts; Box64 presets; graphics wrappers; gamepad support | Large technical surface; general-purpose rather than tuned for this specific Mali/game combination | Hide complexity behind guided setup, safe defaults and plain-language explanations |
+| Winlator Mali 1.2.1 | BCn texture conversion/cache, FSR/SGSR/FXAA, ZeroFG, Mali telemetry, touch/gyro/gamepad/rumble, live control editor, community configs, save manager | 1.2.1 is marked final; DXML is a separate developing project; some graphics settings are driver-specific | Match the useful features, but use driver-aware profiles and never apply incompatible texture settings |
+| FristOneRR PanVK | Mali-G57-focused Vulkan driver; D3D11/DXVK and D3D12/VKD3D paths; documented device compatibility and version matrix | Non-conformant Vulkan implementation; exact C71 firmware not listed; heavy D3D12 games can fail during load | Treat as a selectable runtime component with compatibility checks, version pinning and safe rollback |
+| GameHub | Polished library experience; portrait browsing / landscape play; curated discovery; cloud and retro options; controller management | Combines cloud, retro and other workflows; cloud play is not local execution of this PC game | Keep local execution status explicit and make the home screen feel like a handheld game launcher |
+| Mobox | Deep Wine/Box64 customization | Original repository archived; setup relies on Termux/Termux-X11 and manual commands | Provide beginner-first setup, logs, profiles and recovery without removing advanced options |
 
 Sources:
 - Winlator: https://github.com/brunodev85/winlator
-- Winlator WB64: https://github.com/winebox64/winlator
-- Winlator Mali: https://github.com/celeste411/winlator_mali
+- Winlator Mali: https://github.com/GunaCharanTeja/WinlatorMali
+- PanVK: https://github.com/FristOneRR/FristOneRR-Panvk-Driver
 - GameHub listing: https://play.google.com/store/apps/details?id=com.xiaoji.egggame
 - Original Mobox archive: https://github.com/olegos2/mobox
 
@@ -63,21 +64,24 @@ Sources:
 - Shadows, foliage, view distance, effects and post-processing (only where the game/runtime can control them).
 - Upscaling selection only when supported by the active path.
 - Each control shows a simple explanation and estimated direction of impact, not an invented numerical FPS gain.
+- Driver-specific BCn texture handling; PanVK and Vortek profiles must not share incompatible defaults.
+- Optional frame generation only when supported, clearly labelled as interpolation rather than native game FPS.
 
 ### Controls
 - Touch layout editor with draggable, resizable and opacity-adjustable controls.
 - Separate layouts for first-person and third-person play if needed.
 - Sensitivity, dead zones, camera speed and button size.
-- Bluetooth / USB gamepad detection and button mapping.
+- Bluetooth / USB gamepad detection and button mapping, plus gyro and rumble where supported.
 - Keyboard/mouse support where Android and the runtime allow it.
 - Export/import of control layouts.
 
 ### Performance monitor
 - FPS and frame-time graph when available.
-- CPU/GPU load and clocks only if exposed by a trustworthy API.
+- CPU/GPU load and clocks only if exposed by a trustworthy runtime/driver API.
 - App memory, system available memory, thermal status and battery temperature.
 - Session duration and crash/exit reason.
 - Explain that battery temperature is not the same as GPU temperature.
+- Distinguish native FPS from interpolated frames.
 
 ### Compatibility and diagnostics
 - Current runtime, graphics driver and wrapper versions.
@@ -98,8 +102,8 @@ Sources:
 
 - Landscape-first play experience; portrait-first browsing and setup.
 - Dark, restrained survival-game visual language with warm amber highlights and clear neutral surfaces.
-- An original vector survival-beacon / horizon launcher emblem is now implemented as an Android adaptive icon, with a monochrome Android 13+ variant. It does not reuse the game's proprietary artwork or logo.
-- The first native dashboard now has Inicio, Planes and Diagnóstico sections. The Planes screen labels performance presets as planned, not active; it does not pretend to modify the game.
+- An original vector survival-beacon / horizon launcher emblem is implemented as an Android adaptive icon, with a monochrome Android 13+ variant. It does not reuse the game's proprietary artwork or logo.
+- The first native dashboard has Inicio, Planes and Diagnóstico sections. The Planes screen labels performance presets as planned, not active; it does not pretend to modify the game.
 - The current visual layer is a lightweight native Android UI. A future design-system review can consider Jetpack Compose + Material 3, but should not add heavy dependencies until the runtime path and memory budget are clearer.
 - Use consistent icon geometry, accessible labels and text alongside important symbols.
 - Avoid animated backgrounds, heavy blur and constant particle effects that waste battery or GPU time.
