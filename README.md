@@ -31,7 +31,8 @@ The repository preserves a native Android app and adds a device capability repor
 - `docs/PRODUCT_EXPERIENCE.md`: beginner-first product experience, navigation, accessibility and competitor comparison.
 - `docs/PERFORMANCE_STRATEGY.md`: low-memory optimization strategy, profiles, measurement plan and quality gates.
 - `docs/COMPATIBILITY_TEST_MATRIX.md`: ordered Windows/Vulkan/DX11/DX12 test matrix.
-- `docs/MALI_G57_COMPATIBILITY_PATH.md`: exact Mali-G57 r49.x / Vortek / DXVK experiment plan.\n- `docs/THIRD_PARTY_RUNTIME_AUDIT.md`: dependency, license and runtime integration audit before bundling any Windows compatibility stack.
+- `docs/MALI_G57_COMPATIBILITY_PATH.md`: exact Mali-G57 r49.x / Vortek / DXVK experiment plan.
+- `docs/THIRD_PARTY_RUNTIME_AUDIT.md`: dependency, license and runtime integration audit before bundling any Windows compatibility stack.
 - `docs/PORTING_PLAN.md`: original staged porting plan.
 - `android/app/src/main/res/`: original adaptive launcher icon, monochrome variant and dark/amber theme.
 
