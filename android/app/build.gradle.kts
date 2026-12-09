@@ -4,16 +4,16 @@ plugins {
 }
 
 android {
-    namespace = "org.surroundead.android"
+    namespace = "org.surroundead.android.probe"
     compileSdk = 35
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "org.surroundead.android"
+        applicationId = "org.surroundead.android.probe"
         minSdk = 26
         targetSdk = 35
         versionCode = 3
-        versionName = "0.3.0-interface"
+        versionName = "0.3.0-probe"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
