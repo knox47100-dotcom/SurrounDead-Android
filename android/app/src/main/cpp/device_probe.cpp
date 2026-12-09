@@ -199,6 +199,9 @@ std::string collectVulkanReport() {
         VkPhysicalDeviceMemoryProperties memoryProperties{};
         vkGetPhysicalDeviceMemoryProperties(devices[i], &memoryProperties);
 
+        VkPhysicalDeviceFeatures deviceFeatures{};
+        vkGetPhysicalDeviceFeatures(devices[i], &deviceFeatures);
+
         uint32_t extensionCount = 0;
         vkEnumerateDeviceExtensionProperties(devices[i], nullptr, &extensionCount, nullptr);
         std::vector<VkExtensionProperties> extensions(extensionCount);
