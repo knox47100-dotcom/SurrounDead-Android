@@ -25,11 +25,11 @@ Do not count Android memory extension as physical RAM. Storage-backed swap/exten
 ## Device facts that remain unknown
 
 No values are assumed for:
-- exact Vulkan API version and extensions exposed by the shipping driver;
-- OpenGL ES version and extensions;
+- exact Vulkan API version, physical-device identity, driver version and extensions exposed by the shipping driver (the new app can collect these through native Vulkan enumeration);
+- OpenGL ES version and extensions (the app currently reports the PackageManager OpenGL ES version feature; a full EGL/GL extension probe remains future work);
 - graphics-driver build and known UE compatibility;
 - actual available RAM after Android Go and system services;
 - sustained thermal envelope under a 3D workload;
 - page-size configuration and device-specific memory pressure behavior.
 
-These are research gaps, not user tasks. They can be investigated through public firmware/kernel/driver documentation and later automated capability reporting in the Android app.
+These are research gaps, not user tasks. The app now collects native Vulkan physical-device data when available; public firmware/kernel/driver documentation and future EGL/GL probing can fill remaining gaps.
