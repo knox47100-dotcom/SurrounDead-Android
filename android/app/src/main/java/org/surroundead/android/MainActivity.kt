@@ -1,4 +1,4 @@
-package org.surroundead.android
+package org.surroundead.android.probe
 
 import android.app.Activity
 import android.app.ActivityManager
