@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -75,13 +76,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(14))
         }
-        val mark = TextView(this).apply {
-            text = "S"
-            textSize = 25f
-            setTextColor(BG)
-            gravity = Gravity.CENTER
-            typeface = Typeface.DEFAULT_BOLD
-            background = rounded(ACCENT, 16)
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher_foreground)
+            contentDescription = "Emblema de SurrounDead Android"
+            background = rounded(SURFACE_ALT, 16)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         header.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
         val titles = LinearLayout(this).apply {
@@ -107,6 +107,7 @@ class MainActivity : Activity() {
             setBackgroundColor(SURFACE)
         }
         nav.addView(navButton("Inicio") { showHome() }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        nav.addView(navButton("Planes") { showPlan() }, LinearLayout.LayoutParams(0, dp(46), 1f))
         nav.addView(navButton("Diagnóstico") { showDiagnostics() }, LinearLayout.LayoutParams(0, dp(46), 1f))
         return nav
     }
@@ -155,7 +156,31 @@ class MainActivity : Activity() {
         pageHost.addView(next, spaced(0, 8))
     }
 
-    private fun showDiagnostics() {
+
+    private fun showPlan() {
+        pageHost.removeAllViews()
+        pageHost.addView(label("Cómo queremos que funcione", 23f, TEXT, true))
+        pageHost.addView(label("Estos son los perfiles que estamos diseñando. Todavía son una propuesta: no cambian los gráficos del juego hasta que conectemos un motor compatible.", 14f, MUTED, false), spaced(8, 16))
+
+        pageHost.addView(plannedCard("Seguro", "Para iniciar con la menor carga posible. Reduciría resolución y efectos opcionales para priorizar estabilidad.", "Perfil por implementar"), spaced(0, 10))
+        pageHost.addView(plannedCard("Fluido", "Buscaría una imagen más sencilla y tiempos de cuadro estables, evitando picos de carga y cierres por memoria.", "Perfil por implementar"), spaced(0, 10))
+        pageHost.addView(plannedCard("Equilibrado", "Intentaría conservar detalles visibles sin exigir demasiado a la GPU Mali-G57 y a la memoria del teléfono.", "Perfil por implementar"), spaced(0, 10))
+        pageHost.addView(plannedCard("Calidad", "Activaría más detalle solo si las pruebas demuestran que el teléfono puede mantenerlo sin calentarse ni perder estabilidad.", "Perfil por implementar"), spaced(0, 10))
+
+        val note = panel()
+        note.addView(label("¿Por qué no están activos todavía?", 16f, TEXT, true))
+        note.addView(label("Porque primero debemos conseguir que el juego original arranque. Después comprobaremos qué ajustes puede controlar realmente el motor o la capa de compatibilidad. No queremos botones decorativos que no hagan nada.", 13f, MUTED, false), spaced(6, 0))
+        pageHost.addView(note, spaced(0, 8))
+    }
+
+    private fun plannedCard(title: String, description: String, status: String): View {
+        val card = panel()
+        card.addView(label(title, 18f, TEXT, true))
+        card.addView(label(description, 13f, MUTED, false), spaced(5, 8))
+        card.addView(pill(status, ACCENT))
+        return card
+    }
+\n    private fun showDiagnostics() {
         pageHost.removeAllViews()
         pageHost.addView(label("Diagnóstico del teléfono", 23f, TEXT, true))
         pageHost.addView(label("Esta pantalla consulta información del dispositivo. No instala nada ni cambia los controladores.", 14f, MUTED, false), spaced(8, 16))
