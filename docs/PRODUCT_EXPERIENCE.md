@@ -109,7 +109,7 @@ Sources:
 - Landscape-first play experience; portrait-first browsing and setup.
 - Dark, restrained survival-game visual language with warm amber highlights and clear neutral surfaces.
 - An original vector survival-beacon / horizon launcher emblem is implemented as an Android adaptive icon, with a monochrome Android 13+ variant. It does not reuse the game's proprietary artwork or logo.
-- The first native dashboard has Inicio, Planes and Diagnóstico sections. The Planes screen labels performance presets as planned, not active; it does not pretend to modify the game.
+- The first native dashboard has Inicio, Planes and Diagnóstico sections. The Planes screen labels performance presets as planned, not active; it does not pretend to modify the game. PanPlay's per-game shortcut model is our functional benchmark: arguments, environment, architecture, resolution, driver, FEX preset, FPS cap, audio backend, render API and presentation path. Our SurrounDead-specific UI should expose these with beginner-friendly descriptions and safe presets.
 - The current visual layer is a lightweight native Android UI. A future design-system review can consider Jetpack Compose + Material 3, but should not add heavy dependencies until the runtime path and memory budget are clearer.
 - Use consistent icon geometry, accessible labels and text alongside important symbols.
 - Avoid animated backgrounds, heavy blur and constant particle effects that waste battery or GPU time.
