@@ -1,38 +1,56 @@
 # SurrounDead-Android
 
-Experimental Android ARM64 compatibility/port research project.
+Experimental Android ARM64 feasibility and device-probe project targeting the POCO C71.
 
-> **Status: bootstrap only. This repository does not contain SurrounDead's source code, game assets, or a playable port.** The Android project currently validates the build pipeline and provides a clean foundation for future lawful interoperability work.
+> **Status: research/bootstrap only. This repository does not contain SurrounDead's source code or assets, and it is not a playable port. No working game APK is claimed.**
 
 ## Goal
 
-Investigate whether the Windows Unreal Engine 5.6 release can be adapted to Android ARM64, with a low-memory target profile (including 3 GB RAM devices). A successful Android build is not guaranteed: the original game is proprietary and its source code is not available here.
+Investigate whether the original SurrounDead game can lawfully and technically run on Android ARM64, prioritizing the POCO C71 with 3 GB physical RAM. Reduced resolution and graphics quality are acceptable; replacing the original game with a clone is not the goal.
 
-## Current technical facts
+The repository preserves a minimal Android app and adds a device capability report, engineering assessments, and CI packaging. It does not contain Unreal Engine or the proprietary game.
 
-- SurrounDead is an Unreal Engine game.
-- The 0.8 update moved the game from UE 5.3 to UE 5.6.
-- This repository must not contain proprietary game binaries, extracted assets, or copyrighted source.
-- A native Android shell is **not** the game port. Actual runtime integration requires a lawful, technically viable engine/build path.
+## Important technical facts
 
-## Repository layout
+- Public release information identifies SurrounDead as an Unreal Engine 5.6 title after its 0.8 engine update.
+- POCO's official C71 specification lists UNISOC T7250, 64-bit CPU, Mali-G57 GPU, 3 GB/4 GB LPDDR4X configurations, and Android 15 Go Edition.
+- Epic's UE 5.6 Android documentation lists SDK 34, NDK r27c, Build-tools 34.0.0 and OpenJDK 21.0.3 as its Android toolchain baseline.
+- Epic's documented Android GPU family list does not explicitly name Mali-G57. Actual device-driver/API compatibility is an open gate.
+- Steam lists 8 GB RAM as SurrounDead's minimum PC memory requirement. This is not a direct Android requirement, but it is a serious warning for a 3 GB device.
 
-- `android/`: minimal Android ARM64 bootstrap app used to validate Android packaging and CI.
-- `.github/workflows/android.yml`: reproducible GitHub Actions build.
-- `docs/PORTING_PLAN.md`: staged feasibility and engineering plan.
+## Repository contents
+
+- `android/`: Kotlin Android ARM64 bootstrap and capability probe.
+- `.github/workflows/android.yml`: GitHub Actions build and debug APK artifact.
+- `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
+- `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
+- `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material.
+- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.
+- `docs/PORTING_PLAN.md`: original staged porting plan.
 
 ## Build
 
-The CI workflow builds the Android debug APK using Gradle and Android SDK on GitHub-hosted runners. No third-party APK or local Android app is required to build this bootstrap.
+GitHub Actions installs Android SDK platform 35 and Build-tools 35.0.0, uses Java 17 and Gradle 8.9, then builds:
+
+```bash
+gradle --no-daemon :android:app:assembleDebug
+```
+
+The resulting artifact is named `surroundead-android-device-probe`. It is a diagnostic shell only.
+
+## Native port requirements
+
+A native Android build of this exact game requires a lawful Android-capable project/build path for SurrounDead, plus compatible game code, plugins, middleware, platform services and assets. A Windows executable cannot be turned into a native Android port by changing its manifest or copying it into an APK.
+
+If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment and may not be practical on this hardware.
 
 ## Milestones
 
-1. **Bootstrap:** Android project and CI build.
-2. **Compatibility research:** establish the exact game build/engine constraints using lawful metadata and developer-provided materials.
-3. **Runtime feasibility:** determine whether an Android-compatible UE runtime/build can exist for this title.
-4. **Optimization:** only after runtime feasibility, profile memory, asset streaming, rendering and CPU/GPU load.
-5. **Device validation:** test on representative ARM64 hardware.
+1. **Bootstrap and CI:** reproducibly build and archive the Android research APK.
+2. **Device probe:** collect Android API, ABI, memory and graphics feature information without privileged access.
+3. **UE 5.6 gate:** validate toolchain and actual Mali-G57 driver compatibility with a minimal legitimate UE Android project.
+4. **Game-specific gate:** obtain an authorized Android-capable SurrounDead project/build path and resolve dependencies.
+5. **Optimization:** only after game startup, profile memory, rendering, CPU/GPU load and thermal behavior.
+6. **Device validation:** record reproducible sustained gameplay tests.
 
-## Important
-
-Do not describe CI success as a playable game port. Do not redistribute the game or its assets. Any future implementation must respect the game's license, applicable law, and Unreal Engine licensing.
+Never describe a successful bootstrap build as a playable port.
