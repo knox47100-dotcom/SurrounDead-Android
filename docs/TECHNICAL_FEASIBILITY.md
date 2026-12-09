@@ -1,0 +1,96 @@
+# Technical feasibility — SurrounDead on Android
+
+**Assessment date:** 2026-12-09  
+**Target:** POCO C71, 3 GB physical RAM, Android 15 Go Edition  
+**Target game:** SurrounDead Windows release; repository does not contain the game or its source.
+
+## Executive decision
+
+A native Android port is **not currently demonstrated and cannot be produced from this repository alone**. The current project is only a Kotlin/Gradle bootstrap. A native Unreal Android package for this exact game requires an Android-capable Unreal project/build path for SurrounDead, including the game's game-specific code, plugins, middleware, configuration and legally usable assets. A Windows shipping executable is not converted into an Android game by changing its manifest, ABI filter or Gradle settings.
+
+The most credible native route is cooperation/access from the game's developer or rights holder to an Android-capable UE 5.6 project and its required dependencies. Without that, the alternative research track is Windows compatibility/translation on Android; that is a separate experiment, not a native port, and has severe CPU, GPU, RAM and driver risks.
+
+## Confirmed target-device facts
+
+POCO's official specifications identify the POCO C71 as:
+- UNISOC T7250 (also identified in some regional support material by platform code UMS9230E);
+- 2 × Cortex-A75 up to 1.8 GHz plus 6 × Cortex-A55 up to 1.6 GHz;
+- 64-bit CPU;
+- Mali-G57 GPU;
+- 3 GB or 4 GB LPDDR4X variants, with 64 GB or 128 GB eMMC 5.1 storage;
+- Android 15 Go Edition;
+- 1640 × 720 display.
+
+Official sources:
+- https://www.mi.com/global/product/poco-c71/specs/
+- https://www.mi.com/latin-es/product/poco-c71/specs/
+- https://www.mi.com/es/support/faq/details/KA-818281/
+
+Memory expansion/"extended RAM" uses storage and is not equivalent to physical RAM. All planning must use the 3 GB physical configuration and leave headroom for Android Go, graphics drivers, system services and thermal constraints.
+
+## Engine facts
+
+The game's project documentation and public release information identify Unreal Engine 5.6 after the game's 0.8 engine update. Epic's UE 5.6 Android setup documentation lists this toolchain baseline:
+- Android Studio Koala 2024.1.2;
+- Android SDK/API 34;
+- Android NDK r27c;
+- Build-tools 34.0.0;
+- OpenJDK 21.0.3;
+- minimum install API 26.
+
+Epic's listed Android GPU families include Mali T8xx, G68, G71, G72, G76, G77, G78 and G7xx families, as well as specified Adreno, PowerVR and Xclipse families. The POCO C71's Mali-G57 is **not explicitly named in that list**. Do not infer support from the similar-looking model names. Exact GPU driver/API capabilities remain an open device-specific gate.
+
+Epic lists OpenGL ES 3.2 and Vulkan 1.1 (on Android 10+ with compatible drivers) as supported graphics APIs. This is engine-level support, not proof that this phone's driver exposes all required features.
+
+Reference:
+- https://dev.epicgames.com/documentation/unreal-engine/android-support-for-unreal-engine?lang=en-US
+
+## Published PC baseline
+
+The Steam store page currently lists SurrounDead's minimum PC requirements as Windows 10 64-bit, Intel i5, 8 GB RAM, 2 GB graphics memory and DirectX 12. These are PC requirements, not a direct Android requirement, but they show that the target phone has a very small memory and compute envelope compared with the supported PC baseline.
+
+Reference:
+- https://store.steampowered.com/app/1645820/SurrounDead/
+
+## Feasibility matrix
+
+| Workstream | Current finding | Gate |
+|---|---|---|
+| Android shell | Existing Kotlin app scaffold | Verify CI APK build |
+| ARM64 packaging | Gradle ABI filter is arm64-v8a | Verify produced APK metadata |
+| UE 5.6 Android build | UE supports Android generally | Requires project/source and compatible plugins |
+| Mali-G57 graphics | Not explicitly named in Epic's supported GPU list | Obtain real Vulkan/GLES capability data and run UE device test |
+| 3 GB physical RAM | Far below the game's published 8 GB PC minimum | Measure real Android runtime peak; no assumptions |
+| Windows executable reuse | Not a native Android port | Separate compatibility-layer experiment |
+| Game content/legal rights | Proprietary game absent from repo | Developer permission / authorized build inputs |
+
+## Recommended architecture tracks
+
+### Track A — native Android port (preferred if rights-holder cooperation is possible)
+1. Obtain a legally authorized UE 5.6 project/build path for the title.
+2. Inventory all plugins, middleware, platform SDKs, native libraries and Windows-only dependencies.
+3. Build an untouched Android development package for ARM64 first.
+4. Resolve compile/link/package blockers before visual optimization.
+5. Profile memory, CPU, GPU, thermal behavior and loading peaks on representative devices.
+6. Only then attempt a 3 GB configuration with reduced content budgets.
+
+### Track B — Windows compatibility experiment (fallback, not a port)
+1. Research current Android x86/ARM translation stacks and DXVK/Vulkan dependencies.
+2. Check whether the phone exposes the necessary Vulkan extensions and driver behavior.
+3. Establish whether the game's anti-cheat, launcher, middleware and file system assumptions allow startup.
+4. Treat a boot-to-menu result as an experiment only; assess stability and sustained gameplay separately.
+5. Do not redistribute game binaries or modified proprietary files.
+
+### Track C — Android bootstrap and instrumentation (current repository scope)
+Continue improving the clean Android shell, CI, device capability reporting and test harness while Tracks A/B are investigated. Do not label this work as a playable port.
+
+## Hard stop conditions
+
+Stop claiming native-port progress if:
+- no legally authorized Android-capable UE project/build path exists;
+- essential game plugins or middleware are Windows-only and have no replacement;
+- Mali-G57 driver/API support blocks the renderer;
+- measured memory peaks exceed practical device headroom and cannot be reduced;
+- CPU/GPU performance or sustained thermals prevent playable frame pacing.
+
+A hard stop on this device does not invalidate the research; it produces a documented feasibility result.
