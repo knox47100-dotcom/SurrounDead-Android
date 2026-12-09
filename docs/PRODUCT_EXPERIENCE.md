@@ -26,6 +26,8 @@ This comparison uses public feature descriptions, not independent performance te
 Sources:
 - Winlator: https://github.com/brunodev85/winlator
 - Winlator Mali: https://github.com/GunaCharanTeja/WinlatorMali
+- PanPlay 1.3.1 source: https://github.com/zenithblue-oss/panvk-kbase-android/tree/main/apps/panvk-launcher
+- PanPlay release: https://github.com/zenithblue-oss/panplay/releases/tag/panplay-v1.3.1
 - PanVK: https://github.com/FristOneRR/FristOneRR-Panvk-Driver
 - GameHub listing: https://play.google.com/store/apps/details?id=com.xiaoji.egggame
 - Original Mobox archive: https://github.com/olegos2/mobox
