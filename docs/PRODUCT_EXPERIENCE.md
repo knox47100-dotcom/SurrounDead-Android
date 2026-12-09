@@ -117,12 +117,15 @@ Sources:
 
 ## Proposed implementation architecture
 
-1. **Presentation layer:** native Android UI with reusable cards, status chips, sliders and dialogs.
-2. **Application layer:** settings/profile repository, launch coordinator, capability service, diagnostics/export service and input-layout manager.
-3. **Runtime adapters:** separate interfaces for a future authorized native UE build and a Windows compatibility runtime. Do not mix their settings or claim they are interchangeable.
-4. **Device capability service:** consume the existing JNI/EGL/Vulkan probe, cache a versioned device report and expose only verified capabilities to the UI.
-5. **Telemetry:** local-only session metrics with explicit export; no background collection or network dependency for play.
-6. **Configuration safety:** validate values against the selected runtime; hide or disable controls that cannot be applied.
+1. **Runtime foundation:** fork PanPlay 1.3.1 from the pinned PanVK monorepo source rather than launching it as a separate app. Its external shortcut intent is debug-build-only, so production integration should happen inside the source fork.
+2. **Presentation layer:** redesign the Games tab as a SurrounDead-first home screen while preserving the proven Compose runtime screens for drivers, components, launch options and logs.
+3. **Game profile:** create a dedicated SurrounDead shortcut template with the official launcher path, experimental D3D11 arguments, DXVK render API, PanVK driver, safe FEX preset and conservative FPS cap. All values remain editable and clearly marked as unverified until tested.
+4. **Application layer:** keep PanPlay's per-game settings/shortcut repository and launch coordinator; add a beginner-friendly setup wizard and Spanish-first copy.
+5. **Device capability service:** integrate the current JNI/EGL/Vulkan probe into the runtime's diagnostics area and use its real device/driver data to gate options.
+6. **Telemetry:** retain PanPlay's local session performance recording and MangoHud; distinguish measured frame time, native FPS and interpolated frames.
+7. **Input:** build on PanPlay's touch/controller configuration editor, then add a SurrounDead-specific layout.
+8. **Configuration safety:** validate every option against the selected driver/runtime; hide or disable controls that cannot be applied.
+9. **Legal/build:** pin all runtime components, keep a complete license inventory and replace the mixed-license rootfs before redistributing a full runtime APK.
 
 ## Definition of a premium-quality release
 
