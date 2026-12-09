@@ -20,7 +20,7 @@ The repository preserves a minimal Android app and adds a device capability repo
 
 ## Repository contents
 
-- `android/`: Kotlin Android ARM64 bootstrap and capability probe.
+- `android/`: Kotlin Android ARM64 bootstrap, JNI/C++ Vulkan physical-device enumerator and capability report.
 - `.github/workflows/android.yml`: GitHub Actions build and debug APK artifact.
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
@@ -36,7 +36,7 @@ GitHub Actions installs Android SDK platform 35 and Build-tools 35.0.0, uses Jav
 gradle --no-daemon :android:app:assembleDebug
 ```
 
-The resulting artifact is named `surroundead-android-device-probe`. It is a diagnostic shell only.
+The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ Vulkan probe for arm64-v8a. The resulting artifact is named `surroundead-android-vulkan-device-probe`. It is a diagnostic shell only.
 
 ## Native port requirements
 
