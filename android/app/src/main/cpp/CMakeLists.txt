@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(surroundead_device_probe LANGUAGES CXX)
+
+add_library(deviceprobe SHARED device_probe.cpp)
+
+find_library(android-log log)
+find_library(vulkan-lib vulkan)
+
+target_compile_features(deviceprobe PRIVATE cxx_std_17)
+target_compile_options(deviceprobe PRIVATE -Wall -Wextra -Werror=return-type)
+target_link_libraries(deviceprobe PRIVATE ${vulkan-lib} ${android-log})
