@@ -9,7 +9,7 @@ This roadmap is organized around meaningful engineering deliverables rather than
 - [x] Retain the APK as a workflow artifact.
 - Record that the artifact is only a bootstrap shell.
 
-**Exit criteria:** met for the research/bootstrap APK (GitHub Actions run #50 succeeded and uploaded the artifact); no playable-game claim.
+**Exit criteria:** met for the research/bootstrap APK (GitHub Actions runs #50 and #79 succeeded and uploaded the ARM64 artifact); no playable-game claim.
 
 ## Phase 2 — Android capability probe
 - Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.
