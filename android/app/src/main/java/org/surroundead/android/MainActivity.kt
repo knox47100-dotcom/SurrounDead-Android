@@ -137,7 +137,7 @@ class MainActivity : Activity() {
             appendLine("Vulkan hardware level: $vulkanLevel")
             appendLine()
             appendLine("LIMITATIONS")
-            appendLine("The native Vulkan section enumerates physical-device name, vendor, API/driver version, core limits, queue families and device extensions when a driver is available.")
+            appendLine("The native graphics section queries EGL/OpenGL ES vendor, renderer, version and extensions, plus Vulkan physical-device name, vendor, API/driver version, memory heaps, core limits, queue families and device extensions when drivers are available.")
             appendLine("The report does not measure frame rate, sustained thermals, or SurrounDead compatibility.")
             appendLine("This report is a capability snapshot, not proof that SurrounDead or Unreal Engine runs.")
         }
