@@ -17,12 +17,18 @@ import android.widget.Toast
 import java.util.Locale
 
 class MainActivity : Activity() {
+    companion object {
+        init {
+            System.loadLibrary("deviceprobe")
+        }
+    }
+
     private lateinit var report: String
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        report = buildDeviceReport()
+        report = buildDeviceReport() + "\n\n" + buildNativeVulkanReport()
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -68,6 +74,18 @@ class MainActivity : Activity() {
             addView(content)
         })
     }
+
+    private fun buildNativeVulkanReport(): String {
+        return try {
+            nativeVulkanReport()
+        } catch (error: UnsatisfiedLinkError) {
+            "VULKAN NATIVE ENUMERATION\nNative probe unavailable: " + error.message
+        } catch (error: Exception) {
+            "VULKAN NATIVE ENUMERATION\nProbe failed: " + error.message
+        }
+    }
+
+    private external fun nativeVulkanReport(): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
