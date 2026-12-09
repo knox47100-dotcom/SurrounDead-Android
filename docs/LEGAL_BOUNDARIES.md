@@ -28,3 +28,11 @@ References:
 - https://store.steampowered.com/subscriber_agreement/
 
 This document is an engineering policy, not legal advice. Before distributing a derivative or modified game build, obtain permission from the relevant rights holders and review the current license terms.
+
+## Third-party compatibility runtime
+
+A Windows compatibility stack may include Wine, Box64, Mesa/Vortek/PanVK, DXVK, VKD3D-Proton, WineD3D and a Linux userland. Each component has its own license and provenance. A frontend repository's license does not automatically cover the components it bundles.
+
+Do not bundle, copy or redistribute runtime binaries until the exact versions, transitive dependencies, notices, source-code obligations and trademark restrictions have been audited. See `docs/THIRD_PARTY_RUNTIME_AUDIT.md`.
+
+The current project uses community configuration documentation as technical research only; it does not copy Winlator runtime binaries or game files.
