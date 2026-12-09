@@ -20,7 +20,7 @@ The repository preserves a minimal Android app and adds a device capability repo
 
 ## Repository contents
 
-- `android/`: Kotlin Android ARM64 bootstrap, JNI/C++ EGL/OpenGL ES renderer probe, Vulkan physical-device enumerator and capability report.
+- `android/`: Kotlin Android ARM64 bootstrap, JNI/C++ EGL/OpenGL ES renderer probe, Vulkan physical-device enumerator, shader-feature and compressed-texture-format checks.
 - `.github/workflows/android.yml`: GitHub Actions build and debug APK artifact.
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
