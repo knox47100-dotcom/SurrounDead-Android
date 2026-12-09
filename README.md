@@ -15,7 +15,9 @@ The repository preserves a native Android app and adds a device capability repor
 - Public release information identifies SurrounDead as an Unreal Engine 5.6 title after its 0.8 engine update.
 - POCO's official C71 specification lists UNISOC T7250, 64-bit CPU, Mali-G57 GPU, 3 GB/4 GB LPDDR4X configurations, and Android 15 Go Edition.
 - A public POCO C71 Vulkan validation record identifies the stock Mali-G57 driver as r49p1. It is a baseline graphics validation, not a game benchmark.
-- A public Winlator Mali fork documents Vortek configurations for Mali-G57 / Mali-G52 with 49.x drivers, including DXVK and WineD3D. This creates a specific compatibility experiment for the C71; it does not prove SurrounDead will work.
+- FristOneRR PanVK 3.7.0 explicitly targets Mali-G57 Valhall GPUs and documents DXVK 2.7–3.x with FristOneRR Wrapper 3.1.0 for Direct3D 11. The exact POCO C71 firmware is not on its supported-device list, so this is a promising but unverified candidate.
+- A separate Winlator Mali fork documents Vortek configurations for Mali-G57 / driver 49.x with DXVK and WineD3D.
+- Winlator Mali 1.2.1 is its final release; the developer says work has moved to DXML, a separate Mali-focused Direct3D project that is not yet a verified dependency for this project.
 - Epic's UE 5.6 Android documentation lists SDK 34, NDK r27c, Build-tools 34.0.0 and OpenJDK 21.0.3 as its Android toolchain baseline.
 - Epic's documented Android GPU family list does not explicitly name Mali-G57. Actual device-driver/API compatibility is an open gate.
 - Steam lists 8 GB RAM as SurrounDead's minimum PC memory requirement. This is not a direct Android requirement, but it is a serious warning for a 3 GB device.
@@ -26,13 +28,11 @@ The repository preserves a native Android app and adds a device capability repor
 - `.github/workflows/android.yml`: GitHub Actions build and debug APK artifact.
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
-- `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material.
+- `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material, plus runtime dependency licensing.
 - `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.
 - `docs/PRODUCT_EXPERIENCE.md`: beginner-first product experience, navigation, accessibility and competitor comparison.
 - `docs/PERFORMANCE_STRATEGY.md`: low-memory optimization strategy, profiles, measurement plan and quality gates.
-- `docs/COMPATIBILITY_TEST_MATRIX.md`: ordered Windows/Vulkan/DX11/DX12 test matrix.
-- `docs/MALI_G57_COMPATIBILITY_PATH.md`: exact Mali-G57 r49.x / Vortek / DXVK experiment plan.
-- `docs/THIRD_PARTY_RUNTIME_AUDIT.md`: dependency, license and runtime integration audit before bundling any Windows compatibility stack.
+- `docs/COMPATIBILITY_TEST_MATRIX.md`: PanVK, Vortek, DXVK, WineD3D, Vulkan and D3D12 test matrix.
 - `docs/PORTING_PLAN.md`: original staged porting plan.
 - `android/app/src/main/res/`: original adaptive launcher icon, monochrome variant and dark/amber theme.
 
@@ -50,7 +50,7 @@ The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ EGL/Ope
 
 A native Android build of this exact game requires a lawful Android-capable project/build path for SurrounDead, plus compatible game code, plugins, middleware, platform services and assets. A Windows executable cannot be turned into a native Android port by changing its manifest or copying it into an APK.
 
-If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment. SurrounDead exposes experimental `-force -d3d11` and `-force -vulkan` launch modes. The POCO C71's public Mali-G57 r49p1 record and Mali-focused Vortek/DXVK community configuration make D3D11 + Vortek + DXVK our first compatibility experiment, with WineD3D and Unreal Vulkan as separate fallbacks. None is confirmed to run this game on the C71, and the 3 GB RAM constraint remains severe.
+If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment. SurrounDead exposes experimental `-force -d3d11` and `-force -vulkan` launch modes. The POCO C71's Mali-G57 r49p1 record and PanVK's Mali-G57-specific DXVK path make D3D11 + PanVK + FristOneRR Wrapper + DXVK the first experiment, with Vortek/WineD3D and Unreal Vulkan as separate fallbacks. None is confirmed to run this game on the C71, and the 3 GB RAM constraint remains severe.
 
 ## Milestones
 
@@ -58,7 +58,7 @@ If the original developer cannot provide an authorized Android-capable UE projec
 2. **Device probe:** collect Android API, ABI, memory and graphics feature information without privileged access.
 3. **UE 5.6 gate:** validate toolchain and actual Mali-G57 driver compatibility with a minimal legitimate UE Android project.
 4. **Game-specific gate:** obtain an authorized Android-capable SurrounDead project/build path and resolve dependencies.
-5. **Compatibility fallback:** evaluate D3D11/Vortek/DXVK, WineD3D and Vulkan on the target device.
+5. **Compatibility fallback:** evaluate D3D11/PanVK/DXVK, Vortek/WineD3D and Unreal Vulkan on the target device.
 6. **Optimization:** only after game startup, profile memory, rendering, CPU/GPU load and thermal behavior.
 7. **Device validation:** record reproducible sustained gameplay tests.
 
