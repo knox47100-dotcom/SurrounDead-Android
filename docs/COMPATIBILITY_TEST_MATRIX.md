@@ -115,6 +115,26 @@ Sources:
 - https://github.com/GunaCharanTeja/WinlatorMali
 - https://github.com/GunaCharanTeja/WinlatorMali/releases
 
+## First SurrounDead shortcut profile to test
+
+This is a **test hypothesis**, not a known-working configuration. PanPlay's shortcut model can represent it directly:
+
+| Field | First test value | Why |
+|---|---|---|
+| Game name | SurrounDead | Dedicated per-game profile |
+| Executable | `SurrounDead.exe` | SteamDB launch executable; main shipping binary is under `SurrounDead/Binaries/Win64/` |
+| Arguments | `-force -d3d11` | Use the game's experimental D3D11 route |
+| Render API | DXVK | Translate D3D11 to Vulkan |
+| Driver | PanPlay bundled PanVK | Driver is documented for Mali-G57 Valhall; exact C71 firmware remains unverified |
+| FEX preset | Intermediate | PanPlay's default; avoid aggressive TSO-off presets until multithreaded UE behavior is stable |
+| FPS cap | 30 | Initial thermal/frame-pacing target, not a measured result |
+| Resolution | Launcher default / 1280×720 display | Keep the initial test within the phone's 720p display; reduce further only through a supported render-scale/game setting |
+| Audio | Launcher default | Change only if audio initialization fails |
+
+Important unknown: SteamOS Proton Playable status is tested with Steam's own runtime integration. PanPlay does not ship the Steam desktop client. The game may or may not initialize Steamworks features when launched directly from its folder. Do not bypass Steam DRM or replace Steamworks components; if a legitimate installation requires a Steam client service that PanPlay cannot provide, record that as a blocker.
+
+SteamDB says the title is single-player and does not require internet for single-player play, but that does not prove it has no Steam client dependency.
+
 ## Controlled test sequence
 
 1. Keep the stock Android system driver intact. Do not flash or replace the device's system GPU driver.
