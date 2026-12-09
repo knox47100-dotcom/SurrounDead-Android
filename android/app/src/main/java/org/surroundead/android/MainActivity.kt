@@ -18,8 +18,11 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     companion object {
-        init {
+        private val nativeProbeAvailable: Boolean = try {
             System.loadLibrary("deviceprobe")
+            true
+        } catch (_: UnsatisfiedLinkError) {
+            false
         }
     }
 
@@ -76,6 +79,9 @@ class MainActivity : Activity() {
     }
 
     private fun buildNativeVulkanReport(): String {
+        if (!nativeProbeAvailable) {
+            return "VULKAN NATIVE ENUMERATION\\nNative Vulkan library was not loaded."
+        }
         return try {
             nativeVulkanReport()
         } catch (error: UnsatisfiedLinkError) {
