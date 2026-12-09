@@ -75,11 +75,30 @@ Reference:
 6. Only then attempt a 3 GB configuration with reduced content budgets.
 
 ### Track B — Windows compatibility experiment (fallback, not a port)
-1. Research current Android x86/ARM translation stacks and DXVK/Vulkan dependencies.
+1. Research current Android x86_64 translation stacks and DXVK/Vulkan dependencies.
 2. Check whether the phone exposes the necessary Vulkan extensions and driver behavior.
 3. Establish whether the game's anti-cheat, launcher, middleware and file system assumptions allow startup.
 4. Treat a boot-to-menu result as an experiment only; assess stability and sustained gameplay separately.
 5. Do not redistribute game binaries or modified proprietary files.
+
+#### Specific risk for SurrounDead
+The Steam store lists DirectX 12 in the game's minimum PC requirements. Winlator uses Wine with Box86/Box64 to run Windows applications on Android; Direct3D 12 translation generally depends on VKD3D-Proton rather than DXVK alone. Community-maintained Mali variants document GPU-specific workarounds, but reports are inconsistent and some explicitly warn that Direct3D 12/VKD3D titles do not work on their Mali configurations. A Mali-G57-specific community fork is not proof that this particular UE 5.6/D3D12 game will run.
+
+The Windows compatibility path therefore has several simultaneous risks:
+- x86_64 CPU translation on the T7250;
+- D3D12-to-Vulkan translation and Mali driver compatibility;
+- UE 5.6 desktop renderer requirements;
+- only 3 GB physical RAM versus the game's published 8 GB PC minimum;
+- sustained heat and memory pressure.
+
+No reliable public test confirming SurrounDead running in Winlator on Mali-G57 was found. This path remains a research fallback with low confidence, not a promised workaround.
+
+References:
+- https://store.steampowered.com/app/1645820/SurrounDead/
+- https://www.winlator.org/
+- https://github.com/GunaCharanTeja/WinlatorMali
+- https://github.com/seanpatrickmantica/WinlatorMali
+- https://dxvk.dev/android/
 
 ### Track C — Android bootstrap and instrumentation (current repository scope)
 Continue improving the clean Android shell, CI, device capability reporting and test harness while Tracks A/B are investigated. Do not label this work as a playable port.
