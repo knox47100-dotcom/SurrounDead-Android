@@ -25,7 +25,7 @@ The repository preserves a minimal Android app and adds a device capability repo
 - `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
 - `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
 - `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material.
-- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.\n- `docs/PRODUCT_EXPERIENCE.md`: beginner-first premium interface, navigation, accessibility and competitor comparison.\n- `docs/PERFORMANCE_STRATEGY.md`: low-memory optimization strategy, performance profiles, measurement plan and quality gates.
+- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.\n- `docs/PRODUCT_EXPERIENCE.md`: beginner-first premium interface, navigation, accessibility and competitor comparison.\n- `docs/PERFORMANCE_STRATEGY.md`: low-memory optimization strategy, performance profiles, measurement plan and quality gates.\n- Original adaptive Android launcher icon with a monochrome Android 13+ variant and a unified dark/amber application theme.
 - `docs/COMPATIBILITY_TEST_MATRIX.md`: prioritized Windows/Vulkan/DX11/DX12 test matrix for the original game.
 - `docs/PORTING_PLAN.md`: original staged porting plan.
 
