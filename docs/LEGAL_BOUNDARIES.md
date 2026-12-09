@@ -27,12 +27,26 @@ References:
 - https://www.unrealengine.com/en-US/eula/unreal
 - https://store.steampowered.com/subscriber_agreement/
 
-This document is an engineering policy, not legal advice. Before distributing a derivative or modified game build, obtain permission from the relevant rights holders and review the current license terms.
-
 ## Third-party compatibility runtime
 
-A Windows compatibility stack may include Wine, Box64, Mesa/Vortek/PanVK, DXVK, VKD3D-Proton, WineD3D and a Linux userland. Each component has its own license and provenance. A frontend repository's license does not automatically cover the components it bundles.
+A Windows compatibility stack may include Wine, Box64, Mesa/PanVK/Vortek, DXVK, VKD3D-Proton, WineD3D, a wrapper and a Linux userland. Each component has its own license and provenance. A frontend repository's license does not automatically cover the components it bundles.
 
-Do not bundle, copy or redistribute runtime binaries until the exact versions, transitive dependencies, notices, source-code obligations and trademark restrictions have been audited. See `docs/THIRD_PARTY_RUNTIME_AUDIT.md`.
+The Winlator Mali project lists component licenses including Wine/Proton (LGPL v2.1+), Box64 (MIT), FEX-Emu (MIT), Mesa (MIT/LGPL), DXVK (zlib/libpng), VKD3D (LGPL v2.1), ZeroFG (Apache 2.0 / BSD 3-Clause), and AOSP (Apache 2.0). PanVK's repository identifies its driver project and Mesa base as MIT-licensed. These are project-level descriptions, not a substitute for auditing the exact versions and transitive packages we would ship.
+
+Before bundling any runtime:
+1. Pin each dependency to an immutable version or commit.
+2. Record upstream URL, author, exact license text, modifications and build instructions.
+3. Identify transitive dependencies and all notices.
+4. Confirm source-code distribution / written-offer obligations where applicable.
+5. Confirm trademark and branding permissions; do not reuse Winlator branding or logos.
+6. Build from source in a reproducible pipeline where feasible.
+7. Generate an SBOM and include third-party notices in the app.
+8. Establish a security update policy for Wine, graphics drivers and container packages.
+9. Keep proprietary SurrounDead game files outside the runtime package.
+10. Have the final distribution model reviewed before publishing an APK.
+
+The Mali-focused Winlator projects are currently technical references, not binary dependencies. Winlator Mali 1.2.1 is marked as its final release; DXML is a separate developing project and is not yet treated as a stable dependency.
 
 The current project uses community configuration documentation as technical research only; it does not copy Winlator runtime binaries or game files.
+
+This document is an engineering policy, not legal advice. Before distributing a derivative or modified game build, obtain permission from the relevant rights holders and review the current license terms.
