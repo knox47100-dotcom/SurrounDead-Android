@@ -52,6 +52,17 @@ The Steam store page currently lists SurrounDead's minimum PC requirements as Wi
 Reference:
 - https://store.steampowered.com/app/1645820/SurrounDead/
 
+## New compatibility evidence: SteamOS and Proton
+
+SteamDB currently marks SurrounDead as Playable on SteamOS and recommends Proton 11.0-2. The same configuration page identifies the Windows install folder (`SurrounDead`), launch executable (`SurrounDead.exe`), and experimental `-force -d3d11` / `-force -vulkan` options. The depot contains the main x64 executable at `SurrounDead/Binaries/Win64/SurrounDead-Win64-Shipping.exe` and is about 1.87 GiB installed.
+
+PanPlay 1.3.1 bundles Proton 11.0-2 arm64ec, so the Proton version is a useful match. SteamOS compatibility is still an x86-64 Linux / different GPU result; it does not prove the ARM64EC/FEX/PanVK stack will run the game on Mali-G57. The game depot also contains NVIDIA/DirectML/Streamline plugin binaries, which are another game-specific compatibility risk on Mali.
+
+References:
+- https://steamdb.info/app/1645820/config/
+- https://steamdb.info/depot/1645821/apps/
+- https://steamdb.info/app/1645820/depots/
+
 ## Repository instrumentation added
 
 The Android research app now probes the graphics stack through native EGL/OpenGL ES and Vulkan calls using the NDK. Its refresh action also captures OS-reported available RAM, low-RAM-device classification, Android thermal status and battery temperature; these are snapshots, not sustained-load measurements. It records EGL and GL vendor/renderer/version strings, GL/EGL extension lists, Vulkan loader version, enumerated physical-device names/vendor IDs, device API and raw driver versions, memory heaps, queue-family capabilities, selected hardware limits, device-extension lists, core shader-feature flags and ASTC/ETC2/BC3/BC7 texture-format support. The Android PackageManager feature flags remain as a second, independent capability signal. This is useful for identifying the actual Mali implementation and driver, but it does not prove UE 5.6 compatibility or game performance.
@@ -129,7 +140,7 @@ The Windows compatibility path therefore has several simultaneous risks:
 - only 3 GB physical RAM versus the game's published 8 GB PC minimum;
 - sustained heat and memory pressure.
 
-No reliable public test confirming SurrounDead running in PanPlay/Winlator on Mali-G57 was found. PanPlay's built-in PanVK tests on another Mali-G57 device and its D3D11 feature-level tests make it the strongest reusable runtime foundation found so far. The POCO C71's exact firmware, PanVK kbase compatibility and 3 GB memory budget remain unverified. Test D3D11 + DXVK first, the game's Vulkan RHI separately, and D3D12 last. This is not a promised workaround.
+No reliable public test confirming SurrounDead running in PanPlay/Winlator on Mali-G57 was found. SteamOS Proton Playable status and the matching Proton 11.0-2 version improve the Windows compatibility rationale, but do not validate ARM64/FEX or Mali graphics. PanPlay's built-in PanVK tests on another Mali-G57 device and its D3D11 feature-level tests make it the strongest reusable runtime foundation found so far. The POCO C71's exact firmware, PanVK kbase compatibility and 3 GB memory budget remain unverified. Test D3D11 + DXVK first, the game's Vulkan RHI separately, and D3D12 last. This is not a promised workaround.
 
 References:
 - https://store.steampowered.com/app/1645820/SurrounDead/
