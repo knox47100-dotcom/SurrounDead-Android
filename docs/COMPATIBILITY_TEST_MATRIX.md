@@ -33,6 +33,16 @@ Sources:
 - https://steamdb.info/depot/1645821/apps/
 - https://steamdb.info/app/1645820/depots/
 
+Additional SteamOS/Proton observations:
+- SteamDB says the game runs successfully on SteamOS, marks it Playable, reports no internet requirement for single-player, and notes H.264 support is required.
+- Steam Deck's default controller setup is not fully functional for every action and some text is small; this supports our plan for a custom touch/controller layout and readable UI.
+- ProtonDB has community reports of missing textures on some Proton builds when effects are set to Low/Medium. These are not universal or current-device results, but they warn us not to force every graphics option to its minimum without visual checks.
+- Steam Deck performance reports use a very different APU and much more memory than the POCO C71; they cannot be used as an FPS estimate for Android.
+
+Sources:
+- https://steamdb.info/app/1645820/config/
+- https://www.protondb.com/app/1645820
+
 ## Strongest current runtime foundation candidate: PanPlay
 
 PanPlay v1.3.1 is an open-source Android launcher that already combines Wine/Proton, FEX, DXVK, VKD3D-Proton, a built-in X server and a bundled PanVK driver. It provides per-game render API selection (DXVK, VKD3D, WineD3D, OpenGL/Zink or Vulkan), Direct3D feature-level tests, MangoHud and session logs. Its release notes report D3D11 feature-level and D3D12 test scenarios on a Mali-G57 Lenovo TB336FU.
