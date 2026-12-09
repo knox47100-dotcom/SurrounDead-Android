@@ -280,7 +280,7 @@ std::string collectVulkanReport() {
 }  // namespace
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_org_surroundead_android_MainActivity_nativeVulkanReport(JNIEnv* env, jobject) {
+Java_org_surroundead_android_probe_MainActivity_nativeVulkanReport(JNIEnv* env, jobject) {
     const std::string report = collectOpenGlReport() + "\n\n" + collectVulkanReport();
     return env->NewStringUTF(report.c_str());
 }
