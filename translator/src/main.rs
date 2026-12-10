@@ -176,15 +176,17 @@ fn run() -> Result<(), String> {
             entries: Vec::new(),
             records_examined: 0,
             invalid_records: 0,
+            overlapping_records: 0,
             truncated: false,
             trailing_bytes: 0,
         }
     };
     let runtime_functions = &runtime_function_table.entries;
-    println!("Tabla .pdata: {} registros válidos de {}; inválidos={}; truncada={}; bytes sobrantes={}",
+    println!("Tabla .pdata: {} registros válidos de {}; inválidos={}; solapados={}; truncada={}; bytes sobrantes={}",
         runtime_functions.len(),
         runtime_function_table.records_examined,
         runtime_function_table.invalid_records,
+        runtime_function_table.overlapping_records,
         runtime_function_table.truncated,
         runtime_function_table.trailing_bytes);
     if runtime_function_table.truncated {
