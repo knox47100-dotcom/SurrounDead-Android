@@ -425,3 +425,13 @@ Only after the real game starts:
 - The Rust PAK regression test helper and new trailing-bytes test were reviewed in source. This is not a substitute for executing the test suite.
 - Environment check: the available local shell has Git but no `cargo`, `rustc`, or `rustfmt`; therefore no local substitute build/test can be run here. Do not claim the Rust formatting or tests pass.
 - Next action remains to obtain an actual CI runner or a machine with Rust/Android build toolchains. Source work can continue, but Gate A is still blocked and there is no playable APK.
+
+
+## 32. First-beta readiness review — 2026-12-10
+
+- Added `docs/FIRST_BETA_READINESS.md` (commit `36d30f10ecf333d7e6d8c7b98a6b1c5574575e16`) defining the real first-beta acceptance criteria and separating a genuine Android Unreal build from a game-specific Windows compatibility runtime.
+- Rechecked current branch tip `984980a19d3dba4ac67e40fd0be52afc91663e28` and PR #2. Latest inspected native CI run `48620830599` failed before exposing logs or steps. Jobs `149418316529` and `149418317949` both have `logs_url: null` and `steps: null`; no compiler command is evidenced as having run.
+- Local environment still has no Cargo/Rust toolchain, rustfmt or Gradle. Consequently this continuation cannot truthfully resolve or verify compiler errors; none are exposed by the failed runner startup.
+- Static source review reconfirmed the core Unreal blocker: no Unreal project/source or Android-cooked game binaries were present in the supplied inventory. Current repository code is research/diagnostics and does not implement a runtime, renderer, full translator, Pak VFS or game startup.
+- No speculative code edits were made merely to create an appearance of progress. No APK was built. PR #2 remains draft/unmerged.
+- Immediate priority: restore an Actions runner that executes steps, obtain actual Rust/Android test output, and verify both real Pak files. A playable beta additionally requires a viable Android Unreal source build path or a proven game-specific compatibility runtime; see `docs/FIRST_BETA_READINESS.md`.
