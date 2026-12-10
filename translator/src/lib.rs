@@ -1,3 +1,4 @@
+#[rustfmt::skip]
 pub mod arm64;
 pub mod base_reloc;
 #[rustfmt::skip]
