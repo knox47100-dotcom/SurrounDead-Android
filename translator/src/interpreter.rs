@@ -347,7 +347,7 @@ fn step_inner(
                 if width != dst_width {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 write_memory_value(memory, address, width, value)?;
             }
@@ -385,7 +385,7 @@ fn step_inner(
                 if width != src_width {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 let rhs = read_memory_value(memory, address, width)?;
                 if ins.mnemonic() == Mnemonic::Add {
@@ -400,7 +400,7 @@ fn step_inner(
                 if width != dst_width {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 let lhs = read_memory_value(memory, address, width)?;
                 let mut flags = X64Flags::from_bits(thread.rflags);
@@ -435,7 +435,7 @@ fn step_inner(
                 if memory_width(ins.memory_size()) != Some(width) {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 (lhs, read_memory_value(memory, address, width)?, width)
             }
@@ -444,7 +444,7 @@ fn step_inner(
                 if memory_width(ins.memory_size()) != Some(width) {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 (read_memory_value(memory, address, width)?, rhs, width)
             }
@@ -476,7 +476,7 @@ fn step_inner(
                 if memory_width(ins.memory_size()) != Some(width) {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 (lhs, read_memory_value(memory, address, width)?, width, Some((dst, width)))
             }
@@ -485,7 +485,7 @@ fn step_inner(
                 if memory_width(ins.memory_size()) != Some(width) {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 (read_memory_value(memory, address, width)?, rhs, width, None)
             }
@@ -503,7 +503,7 @@ fn step_inner(
             if let Some((dst, dst_width)) = destination {
                 write_register(thread, dst, dst_width, result)?;
             } else {
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 write_memory_value(memory, address, width, result)?;
             }
@@ -555,7 +555,7 @@ fn step_inner(
             let index = gpr64(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
             thread.gpr[index]
         } else {
-            let address = effective_address(thread, &ins)?;
+            let address = effective_address(thread, &ins, gs_base)?;
             let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
             read_memory_value(memory, address, 64)?
         };
@@ -613,7 +613,7 @@ fn step_inner(
             let index = gpr64(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
             thread.gpr[index]
         } else {
-            let address = effective_address(thread, &ins)?;
+            let address = effective_address(thread, &ins, gs_base)?;
             let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
             read_memory_value(memory, address, 64)?
         };
