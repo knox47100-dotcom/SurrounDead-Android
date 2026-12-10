@@ -476,3 +476,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added `load_pe_into_guest_with_dlls`: normal and delay imports are resolved first against the bounded Win32 service allowlist, then against exports of caller-registered guest DLL modules. The combined binding plan is validated and applied before guest pages are mapped; unresolved imports fail before page mapping.
 - Added a synthetic loader test proving a guest DLL export resolves to its guest base + RVA and is written into the main image's IAT.
 - The dependency DLLs still must be mapped and registered by the caller. API-set contracts, full DLL search order, LoadLibrary/GetProcAddress dynamic loading, DllMain notifications and unload reference counts remain missing.
+
+
+## 80. End-to-end TLS callback dispatch test (2026-12-10)
+
+- Added an integration test that registers a module TLS template, attaches a guest thread, registers the callback's guest code region, invokes the THREAD_ATTACH callback through `GuestTlsManager::invoke_callbacks`, and verifies sentinel return plus restoration of caller RIP/RSP.
+- This proves the callback path connects the TLS manager and dispatcher for a synthetic RET-only callback. It does not establish that actual SurrounDead DLL callbacks can execute, that their imports are available, or that all Windows loader notification ordering is correct.
