@@ -1,3 +1,4 @@
+pub mod pe_image;
 pub mod arm64;
 pub mod base_reloc;
 
