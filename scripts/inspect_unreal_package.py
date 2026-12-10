@@ -78,6 +78,11 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
     ]
     source_dirs = [p for p in directories if p.name.lower() == "source"]
     source_code_files = [p for p in files if p.suffix.lower() in SOURCE_CODE_SUFFIXES]
+    source_code_ancestors = {
+        parent
+        for source_file in source_code_files
+        for parent in source_file.parents
+    }
     source_tree_markers = (
         [rel(p) for p in projects]
         + [rel(p) for p in plugin_descriptors]
@@ -85,12 +90,7 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
         + [
             rel(directory)
             for directory in source_dirs
-            if any(
-                candidate.is_file()
-                and candidate.suffix.lower() in SOURCE_CODE_SUFFIXES
-                for candidate in files
-                if directory in candidate.parents
-            )
+            if directory in source_code_ancestors
         ]
     )
     # A Source directory counts only when it actually contains source files.
