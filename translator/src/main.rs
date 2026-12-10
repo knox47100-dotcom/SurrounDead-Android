@@ -1,5 +1,5 @@
 use object::{Object, ObjectSection, SectionKind};
-use std::{collections::BTreeMap, env, fs, process};
+use std::{collections::BTreeMap, env, fs, io::{Read, Seek, SeekFrom}, process};
 
 const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 128 * 1024 * 1024;
@@ -52,10 +52,60 @@ fn merge_semantics(
     total.flag_write_instruction_count += next.flag_write_instruction_count;
 }
 
+
+fn run_pak_probe(path: &str) -> Result<(), String> {
+    let metadata = fs::metadata(path).map_err(|e| format!("no se pudo consultar el PAK: {e}"))?;
+    let file_size = metadata.len();
+    let tail_len = file_size.min(surroundead_x64_inspector::pak_probe::MAX_TAIL_SCAN_BYTES as u64) as usize;
+    let tail_offset = file_size - tail_len as u64;
+    let mut file = fs::File::open(path).map_err(|e| format!("no se pudo abrir el PAK: {e}"))?;
+    file.seek(SeekFrom::Start(tail_offset))
+        .map_err(|e| format!("no se pudo posicionar al final del PAK: {e}"))?;
+    let mut tail = vec![0u8; tail_len];
+    file.read_exact(&mut tail)
+        .map_err(|e| format!("no se pudo leer el footer del PAK: {e}"))?;
+
+    let footer = surroundead_x64_inspector::pak_probe::probe_pak_footer(
+        file_size,
+        tail_offset,
+        &tail,
+    )
+    .map_err(|error| format!("footer Pak no reconocido o inválido: {error:?}"))?;
+
+    let hash = footer.index_hash_sha1.iter().map(|byte| format!("{byte:02X}")).collect::<String>();
+    let guid = footer.encryption_key_guid.map(|bytes| {
+        bytes.iter().map(|byte| format!("{byte:02X}")).collect::<String>()
+    }).unwrap_or_else(|| "no presente".to_string());
+
+    println!("PAK FOOTER — SOLO LECTURA");
+    println!("Archivo: {path}");
+    println!("Tamaño: {file_size} bytes");
+    println!("Versión: {}", footer.version);
+    println!("Inicio del footer: {}", footer.footer_offset);
+    println!("Índice: offset={} tamaño={}", footer.index_offset, footer.index_size);
+    println!("SHA-1 declarado del índice: {hash}");
+    println!("Índice cifrado: {:?}", footer.encrypted_index);
+    println!("GUID de clave: {guid}");
+    println!("Índice congelado: {:?}", footer.frozen_index);
+    println!("Métodos declarados: {}", footer.compression_methods.join(", "));
+    println!("No se leyó el índice; no se descifró, descomprimió ni extrajo ningún recurso.");
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
-    let path = env::args().nth(1).ok_or_else(|| {
-        "uso: surroundead-x64-inspector <SurrounDead-Win64-Shipping.exe>".to_string()
-    })?;
+    let args: Vec<String> = env::args().skip(1).collect();
+    let path = match args.as_slice() {
+        [command, pak_path] if command == "pak-probe" => {
+            return run_pak_probe(pak_path);
+        }
+        [executable] => executable,
+        _ => {
+            return Err(
+                "uso: surroundead-x64-inspector <SurrounDead-Win64-Shipping.exe> | pak-probe <archivo.pak>"
+                    .to_string(),
+            );
+        }
+    };
     let metadata = fs::metadata(&path).map_err(|e| format!("no se pudo abrir archivo: {e}"))?;
     if metadata.len() > MAX_IMAGE_BYTES {
         return Err("ejecutable supera el límite de lectura de 2 GiB".into());
