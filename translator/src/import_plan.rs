@@ -144,7 +144,8 @@ pub fn apply_import_bindings(image: &mut [u8], plan: &ImportBindingPlan) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pe_image::{PeSection, BaseRelocationReport};
+    use crate::base_reloc::BaseRelocationReport;
+    use crate::pe_image::PeSection;
 
     fn image() -> PeImage {
         PeImage {
