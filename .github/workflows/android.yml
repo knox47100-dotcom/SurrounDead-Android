@@ -59,5 +59,16 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Run Android unit tests only
+      - name: Run Android unit tests
         run: gradle --no-daemon :android:app:testDebugUnitTest
+
+      - name: Build experimental APK
+        run: gradle --no-daemon :android:app:assembleDebug
+
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SurrounDead-Android-Experimental-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
