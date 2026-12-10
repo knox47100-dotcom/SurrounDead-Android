@@ -54,7 +54,13 @@ object GamePackageInspector {
                     val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                     val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
                     val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
-                    while (cursor.moveToNext() && visited < MAX_DOCUMENTS) {
+                    while (cursor.moveToNext()) {
+                        if (visited >= MAX_DOCUMENTS) {
+                            // A further row exists in this directory, so the inventory
+                            // is definitely truncated even if the BFS queue is empty.
+                            documentLimitReached = true
+                            break
+                        }
                         visited++
                         val id = cursor.getString(idCol) ?: continue
                         val name = cursor.getString(nameCol) ?: ""
