@@ -35,6 +35,7 @@ pub struct GuestAllocation {
     pub requested_size: usize,
     pub mapped_size: usize,
     pub access: GuestMemoryAccess,
+    pub allocation_access: GuestMemoryAccess,
 }
 
 #[derive(Debug)]
@@ -63,6 +64,13 @@ impl GuestVirtualMemory {
 
     pub fn allocation(&self, base: u64) -> Option<GuestAllocation> {
         self.allocations.get(&base).copied()
+    }
+
+    /// Find the committed allocation containing an arbitrary guest address.
+    pub fn allocation_containing(&self, address: u64) -> Option<GuestAllocation> {
+        let (_, allocation) = self.allocations.range(..=address).next_back()?;
+        let end = allocation.base.checked_add(allocation.mapped_size as u64)?;
+        (address < end).then_some(*allocation)
     }
 
     pub fn allocate(
@@ -126,6 +134,7 @@ impl GuestVirtualMemory {
                 requested_size: size,
                 mapped_size: mapped_size_usize,
                 access,
+                allocation_access: access,
             },
         );
         Ok(base)
@@ -203,6 +212,17 @@ fn align_up(value: u64, alignment: u64) -> Result<u64, GuestVirtualMemoryError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_allocation_for_interior_addresses_but_not_gaps() {
+        let mut memory = GuestMemory::new();
+        let mut vm = GuestVirtualMemory::new(0x10000);
+        let base = vm.allocate(&mut memory, None, 0x1800, GuestMemoryAccess::READ_WRITE).unwrap();
+        assert_eq!(vm.allocation_containing(base + 0x1000).unwrap().base, base);
+        assert_eq!(vm.allocation_containing(base + 0x1FFF).unwrap().base, base);
+        assert_eq!(vm.allocation_containing(base + 0x2000), None);
+        assert_eq!(vm.allocation_containing(base - 1), None);
+    }
 
     #[test]
     fn allocates_page_rounded_regions_and_releases_exact_base() {
