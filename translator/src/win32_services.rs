@@ -1,0 +1,269 @@
+//! Small, checked Win32 memory-service bridge for interpreter CALL targets.
+//!
+//! The registry maps explicit guest-visible bridge addresses to known service
+//! implementations. It never casts an address to a host function pointer.
+
+use crate::guest_memory::{GuestMemory, GuestMemoryError};
+use crate::guest_stack::GuestStackError;
+use crate::guest_thread::GuestThreadContext;
+use std::collections::BTreeMap;
+
+pub const MAX_MEMORY_SERVICE_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Win32MemoryService {
+    Memcpy,
+    Memmove,
+    Memset,
+    RtlCopyMemory,
+    RtlMoveMemory,
+    RtlZeroMemory,
+    RtlFillMemory,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceError {
+    NullBridgeAddress,
+    DuplicateBridgeAddress,
+    UnknownBridgeAddress,
+    LengthLimitExceeded,
+    StackPointerMismatch,
+    GuestMemory(GuestMemoryError),
+    GuestStack(GuestStackError),
+}
+
+impl From<GuestMemoryError> for ServiceError {
+    fn from(value: GuestMemoryError) -> Self {
+        Self::GuestMemory(value)
+    }
+}
+
+impl From<GuestStackError> for ServiceError {
+    fn from(value: GuestStackError) -> Self {
+        Self::GuestStack(value)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Win32MemoryServices {
+    bridges: BTreeMap<u64, Win32MemoryService>,
+}
+
+impl Win32MemoryServices {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn register(
+        &mut self,
+        bridge_address: u64,
+        service: Win32MemoryService,
+    ) -> Result<(), ServiceError> {
+        if bridge_address == 0 {
+            return Err(ServiceError::NullBridgeAddress);
+        }
+        if self.bridges.contains_key(&bridge_address) {
+            return Err(ServiceError::DuplicateBridgeAddress);
+        }
+        self.bridges.insert(bridge_address, service);
+        Ok(())
+    }
+
+    pub fn contains(&self, bridge_address: u64) -> bool {
+        self.bridges.contains_key(&bridge_address)
+    }
+
+    pub fn dispatch_call(
+        &self,
+        bridge_address: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+    ) -> Result<(), ServiceError> {
+        let service = *self
+            .bridges
+            .get(&bridge_address)
+            .ok_or(ServiceError::UnknownBridgeAddress)?;
+        if thread.gpr[4] != thread.stack.rsp {
+            return Err(ServiceError::StackPointerMismatch);
+        }
+
+        // Validate the guest return edge before doing any service side effects.
+        let return_address = memory.read_u64(thread.stack.rsp)?;
+        let mut next_stack = thread.stack;
+        next_stack.release(8)?;
+
+        let destination = thread.gpr[1]; // RCX
+        let second = thread.gpr[2]; // RDX
+        let third = thread.gpr[8]; // R8
+        let return_value = match service {
+            Win32MemoryService::Memset => {
+                let length = checked_length(third)?;
+                if length != 0 {
+                    let fill = second as u8;
+                    let bytes = vec![fill; length];
+                    memory.write(destination, &bytes)?;
+                }
+                Some(destination)
+            }
+            Win32MemoryService::Memcpy | Win32MemoryService::Memmove => {
+                let length = checked_length(third)?;
+                if length != 0 {
+                    let bytes = memory.read(second, length)?;
+                    memory.write(destination, &bytes)?;
+                }
+                Some(destination)
+            }
+            Win32MemoryService::RtlCopyMemory | Win32MemoryService::RtlMoveMemory => {
+                let length = checked_length(third)?;
+                if length != 0 {
+                    let bytes = memory.read(second, length)?;
+                    memory.write(destination, &bytes)?;
+                }
+                None
+            }
+            Win32MemoryService::RtlZeroMemory => {
+                let length = checked_length(second)?;
+                if length != 0 {
+                    memory.write(destination, &vec![0; length])?;
+                }
+                None
+            }
+            Win32MemoryService::RtlFillMemory => {
+                let length = checked_length(second)?;
+                if length != 0 {
+                    let fill = third as u8;
+                    memory.write(destination, &vec![fill; length])?;
+                }
+                None
+            }
+        };
+
+        thread.stack = next_stack;
+        thread.gpr[4] = next_stack.rsp;
+        thread.rip = return_address;
+        if let Some(value) = return_value {
+            thread.gpr[0] = value;
+        }
+        Ok(())
+    }
+}
+
+fn checked_length(value: u64) -> Result<usize, ServiceError> {
+    let length = usize::try_from(value).map_err(|_| ServiceError::LengthLimitExceeded)?;
+    if length > MAX_MEMORY_SERVICE_BYTES {
+        return Err(ServiceError::LengthLimitExceeded);
+    }
+    Ok(length)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guest_memory::GuestMemoryAccess;
+    use crate::guest_stack::GuestStack;
+    use crate::guest_thread::ThreadState;
+
+    const BRIDGE: u64 = 0xFFFF_0000_0000_0100;
+
+    fn thread() -> GuestThreadContext {
+        let mut gpr = [0; 16];
+        gpr[4] = 0x8000;
+        gpr[1] = 0x9000;
+        GuestThreadContext {
+            gpr,
+            rip: 0x2000,
+            rflags: 2,
+            stack: GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(),
+            state: ThreadState::Running,
+            exit_code: None,
+        }
+    }
+
+    fn stack_memory() -> GuestMemory {
+        let mut memory = GuestMemory::new();
+        let mut stack = vec![0u8; 0x1000];
+        stack[0xff8..0x1000].copy_from_slice(&0x1234u64.to_le_bytes());
+        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &stack).unwrap();
+        memory
+    }
+
+    #[test]
+    fn memset_writes_guest_memory_and_completes_guest_call() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::Memset).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, &[0; 8]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[2] = 0xAB;
+        cpu.gpr[8] = 4;
+        cpu.rip = 0xFFFF_0000_0000_0100;
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9000, 4), Ok(vec![0xAB; 4]));
+        assert_eq!(cpu.gpr[0], 0x9000);
+        assert_eq!(cpu.rip, 0x1234);
+        assert_eq!(cpu.gpr[4], 0x8000);
+        assert_eq!(cpu.stack.rsp, 0x8000);
+    }
+
+    #[test]
+    fn memmove_handles_overlapping_guest_ranges() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::Memmove).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, &[1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0x9002; // destination RCX
+        cpu.gpr[2] = 0x9000; // source RDX
+        cpu.gpr[8] = 4;
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9000, 8), Ok(vec![1, 2, 1, 2, 3, 4, 7, 8]));
+        assert_eq!(cpu.gpr[0], 0x9002);
+    }
+
+    #[test]
+    fn rtl_zero_memory_uses_two_argument_signature_and_preserves_rax() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::RtlZeroMemory).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, &[0xAA; 8]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[0] = 0x55;
+        cpu.gpr[2] = 4;
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9000, 8), Ok(vec![0, 0, 0, 0, 0xAA, 0xAA, 0xAA, 0xAA]));
+        assert_eq!(cpu.gpr[0], 0x55);
+    }
+
+    #[test]
+    fn service_faults_leave_thread_state_unchanged() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::Memset).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_ONLY, &[0; 8]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[2] = 0xCC;
+        cpu.gpr[8] = 4;
+        let before = cpu.clone();
+        assert_eq!(
+            services.dispatch_call(BRIDGE, &mut cpu, &mut memory),
+            Err(ServiceError::GuestMemory(GuestMemoryError::AccessDenied))
+        );
+        assert_eq!(cpu, before);
+    }
+
+    #[test]
+    fn service_length_and_bridge_registry_are_bounded() {
+        let mut services = Win32MemoryServices::new();
+        assert_eq!(
+            services.register(0, Win32MemoryService::Memset),
+            Err(ServiceError::NullBridgeAddress)
+        );
+        services.register(BRIDGE, Win32MemoryService::Memset).unwrap();
+        assert_eq!(
+            services.register(BRIDGE, Win32MemoryService::Memcpy),
+            Err(ServiceError::DuplicateBridgeAddress)
+        );
+        assert_eq!(checked_length(MAX_MEMORY_SERVICE_BYTES as u64 + 1), Err(ServiceError::LengthLimitExceeded));
+        assert_eq!(services.dispatch_call(0xDEAD, &mut thread(), &mut stack_memory()), Err(ServiceError::UnknownBridgeAddress));
+    }
+}
