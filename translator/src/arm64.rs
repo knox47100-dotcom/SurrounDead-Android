@@ -367,17 +367,13 @@ fn emit_logical_registers(
         offset,
         reason: "logical source must be a supported GPR",
     })?;
-    // ANDS/ORRS/EORS set NZCV in a way compatible with the supported x86
-    // ZF/SF/CF/OF consumers: logical x86 ops clear CF and OF, as do these
-    // AArch64 flag-setting logical instructions. PF/AF-dependent branches
-    // remain unsupported and are rejected by arm64_condition().
     let base = match (mnemonic, is_64) {
-        (Mnemonic::And, true) => 0xEA000000u32,
-        (Mnemonic::And, false) => 0x6A000000u32,
-        (Mnemonic::Or, true) => 0xAA200000u32,
-        (Mnemonic::Or, false) => 0x2A200000u32,
-        (Mnemonic::Xor, true) => 0xCA200000u32,
-        (Mnemonic::Xor, false) => 0x4A200000u32,
+        (Mnemonic::And, true) => 0xEA000000u32, // ANDS Xd, Xn, Xm
+        (Mnemonic::And, false) => 0x6A000000u32, // ANDS Wd, Wn, Wm
+        (Mnemonic::Or, true) => 0xAA000000u32, // ORR Xd, Xn, Xm
+        (Mnemonic::Or, false) => 0x2A000000u32, // ORR Wd, Wn, Wm
+        (Mnemonic::Xor, true) => 0xCA000000u32, // EOR Xd, Xn, Xm
+        (Mnemonic::Xor, false) => 0x4A000000u32, // EOR Wd, Wn, Wm
         _ => {
             return Err(TranslationError {
                 offset,
@@ -386,6 +382,14 @@ fn emit_logical_registers(
         }
     };
     emit_word(out, base | (rm << 16) | (rn << 5) | rd);
+
+    // x86 logical instructions clear CF/OF and set ZF/SF from the result.
+    // ANDS does this directly for AND. ORR/EOR do not set flags on AArch64,
+    // so follow them with TST (ANDS XZR/WZR, result, result).
+    if mnemonic != Mnemonic::And {
+        let tst_base = if is_64 { 0xEA00001Fu32 } else { 0x6A00001Fu32 };
+        emit_word(out, tst_base | (rd << 16) | (rd << 5));
+    }
     Ok(())
 }
 
@@ -616,14 +620,23 @@ mod tests {
         );
         assert_eq!(
             u32::from_le_bytes(or_result.code[..4].try_into().unwrap()),
-            0x2A210000
+            0x2A010000
+        );
+        assert_eq!(
+            u32::from_le_bytes(or_result.code[4..8].try_into().unwrap()),
+            0x6A21001F
         );
         assert_eq!(
             u32::from_le_bytes(xor_result.code[..4].try_into().unwrap()),
-            0xCA210000
+            0xCA010000
+        );
+        assert_eq!(
+            u32::from_le_bytes(xor_result.code[4..8].try_into().unwrap()),
+            0xEA21001F
         );
 
-        // xor eax,eax clears x86 CF/OF and sets ZF; EORS has matching NZCV.
+        // XOR itself does not set AArch64 flags: TST result,result recreates
+        // x86 logical ZF/SF and cleared CF/OF before the conditional branch.
         let branch =
             translate_x64_function_subset(&[0x31, 0xC0, 0x75, 0x00, 0xC3], 0xA300).unwrap();
         let words: Vec<u32> = branch
@@ -631,7 +644,7 @@ mod tests {
             .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(words, [0x4A000000, 0x54000001, 0xD65F03C0]);
+        assert_eq!(words, [0x4A000000, 0x6A00001F, 0x54000001, 0xD65F03C0]);
     }
 
     #[test]
