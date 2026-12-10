@@ -79,7 +79,6 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
     report
 }
 
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BasicBlock {
     pub start_ip: u64,
@@ -115,7 +114,10 @@ pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
         }
         let flow = instruction.flow_control();
         let direct_target = match flow {
-            FlowControl::Call | FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch | FlowControl::XbeginXabortXend => {
+            FlowControl::Call
+            | FlowControl::ConditionalBranch
+            | FlowControl::UnconditionalBranch
+            | FlowControl::XbeginXabortXend => {
                 Some(instruction.near_branch_target())
             }
             _ => None,
@@ -128,13 +130,18 @@ pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
         if !matches!(flow, FlowControl::Next) && next < end {
             boundaries.insert(next);
         }
-        spans.push(DecodedSpan { ip: start, next_ip: next, flow, direct_target });
+        spans.push(DecodedSpan {
+            ip: start,
+            next_ip: next,
+            flow,
+            direct_target,
+        });
     }
 
     let mut blocks: Vec<BasicBlock> = Vec::new();
     for span in &spans {
-        let starts_new = boundaries.contains(&span.ip)
-            || blocks.last().map_or(true, |b| b.end_ip != span.ip);
+        let starts_new =
+            boundaries.contains(&span.ip) || blocks.last().map_or(true, |b| b.end_ip != span.ip);
         if starts_new {
             blocks.push(BasicBlock {
                 start_ip: span.ip,
