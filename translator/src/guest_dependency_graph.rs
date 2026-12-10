@@ -79,7 +79,16 @@ impl GuestDependencyGraph {
     pub fn plan<I, S>(&self, roots: I) -> Result<DependencyPlan, DependencyGraphError>
     where I: IntoIterator<Item = S>, S: AsRef<str> {
         let mut normalized_roots = BTreeSet::new();
-        for root in roots { normalized_roots.insert(normalize_name(root.as_ref())?); }
+        for root in roots {
+            let raw = root.as_ref().trim();
+            let explicit_extension = raw.rsplit_once('.').map_or(false, |(_, ext)| ext.eq_ignore_ascii_case("dll") || ext.eq_ignore_ascii_case("exe"));
+            let normalized = normalize_name(raw)?;
+            let resolved = if !explicit_extension {
+                let exe = format!("{}.exe", raw.to_ascii_lowercase());
+                if self.modules.contains_key(&exe) { exe } else { normalized }
+            } else { normalized };
+            normalized_roots.insert(resolved);
+        }
         if normalized_roots.is_empty() { return Err(DependencyGraphError::EmptyRoots); }
 
         let mut state = BTreeMap::<String, u8>::new(); // 1 = visiting, 2 = complete
@@ -194,7 +203,7 @@ mod tests {
         graph.insert("GAME", ["Kernel32", "KERNEL32.dll", "USER32.DLL"]).unwrap();
         graph.insert("kernel32.dll", std::iter::empty::<&str>()).unwrap();
         graph.insert("user32.dll", std::iter::empty::<&str>()).unwrap();
-        let plan = graph.plan(["game.exe"]).unwrap();
+        let plan = graph.plan(["game"]).unwrap();
         assert_eq!(plan.reachable_modules.len(), 3);
         assert!(plan.missing_modules.is_empty());
     }
