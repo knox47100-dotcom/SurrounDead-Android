@@ -564,6 +564,22 @@ pub fn translate_x64_function_subset(
                     reason: "logical register width is unsupported",
                 });
             }
+        } else if ins.mnemonic() == Mnemonic::Movsxd
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            // MOVSXD r64, r/m32: this deliberately supports only the
+            // register-source form. AArch64 SXTW sign-extends Wn into Xd.
+            let rd = gpr64(ins.op0_register()).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "MOVSXD destination must be a 64-bit GPR",
+            })?;
+            let rn = gpr32(ins.op1_register()).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "MOVSXD source must be a 32-bit GPR",
+            })?;
+            emit_word(&mut out, 0x93407C00 | (rn << 5) | rd);
         } else if ins.mnemonic() == Mnemonic::Test
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -922,6 +938,35 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1, 0x17FFFFFE]);
+    }
+
+    #[test]
+    fn translates_register_movsxd_with_sign_extension() {
+        // movsxd rax, ecx -> SXTW X0, W1
+        let result = translate_x64_function_subset(
+            &[0x48, 0x63, 0xC1, 0xC3],
+            0x9F00,
+        ).unwrap();
+        let words: Vec<u32> = result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0x93407C20, 0xD65F03C0]);
+
+        // Extended registers: movsxd r9, r8d -> SXTW X9, W8.
+        let extended = translate_x64_function_subset(
+            &[0x4D, 0x63, 0xC8, 0xC3],
+            0x9F10,
+        ).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(extended.code[..4].try_into().unwrap()),
+            0x93407D09
+        );
+
+        // Memory-source MOVSXD remains outside this bounded subset.
+        assert!(translate_x64_function_subset(
+            &[0x48, 0x63, 0x01, 0xC3],
+            0x9F20,
+        ).is_err());
     }
 
     #[test]
