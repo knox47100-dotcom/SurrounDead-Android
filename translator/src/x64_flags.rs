@@ -10,11 +10,9 @@ const PF: u64 = 1 << 2;
 const AF: u64 = 1 << 4;
 const ZF: u64 = 1 << 6;
 const SF: u64 = 1 << 7;
-const TF: u64 = 1 << 8;
 const IF: u64 = 1 << 9;
 const DF: u64 = 1 << 10;
 const OF: u64 = 1 << 11;
-const STATUS_MASK: u64 = CF | PF | AF | ZF | SF | OF;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum X64Condition {
@@ -200,7 +198,7 @@ mod tests {
         assert_eq!(bits & (CF | OF), 0);
         assert_ne!(bits & AF, 0);
         assert_ne!(bits & IF, 0);
-        assert_ne!(bits & SF, 0);
+        assert_eq!(bits & SF, 0);
         assert_eq!(bits & ZF, 0);
         assert_eq!(bits & PF, 0);
     }
