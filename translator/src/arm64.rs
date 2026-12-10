@@ -567,19 +567,42 @@ pub fn translate_x64_function_subset(
         } else if ins.mnemonic() == Mnemonic::Movsxd
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
-            && ins.op1_kind() == OpKind::Register
+            && matches!(ins.op1_kind(), OpKind::Register | OpKind::Memory)
         {
-            // MOVSXD r64, r/m32: this deliberately supports only the
-            // register-source form. AArch64 SXTW sign-extends Wn into Xd.
+            // MOVSXD r64, r/m32. Register sources use SXTW; the bounded
+            // base-plus-positive-displacement memory form uses LDRSW.
             let rd = gpr64(ins.op0_register()).ok_or(TranslationError {
                 offset: source_offset,
                 reason: "MOVSXD destination must be a 64-bit GPR",
             })?;
-            let rn = gpr32(ins.op1_register()).ok_or(TranslationError {
-                offset: source_offset,
-                reason: "MOVSXD source must be a 32-bit GPR",
-            })?;
-            emit_word(&mut out, 0x93407C00 | (rn << 5) | rd);
+            match ins.op1_kind() {
+                OpKind::Register => {
+                    let rn = gpr32(ins.op1_register()).ok_or(TranslationError {
+                        offset: source_offset,
+                        reason: "MOVSXD source must be a 32-bit GPR",
+                    })?;
+                    emit_word(&mut out, 0x93407C00 | (rn << 5) | rd);
+                }
+                OpKind::Memory
+                    if ins.memory_size() == MemorySize::Int32
+                        && ins.memory_index() == Register::None
+                        && ins.memory_displacement64() <= 16380
+                        && ins.memory_displacement64() % 4 == 0 =>
+                {
+                    let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                        offset: source_offset,
+                        reason: "MOVSXD memory base must be a 64-bit GPR without index",
+                    })?;
+                    let scaled_offset = (ins.memory_displacement64() as u32 / 4) << 10;
+                    emit_word(&mut out, 0xB9800000 | scaled_offset | (rn << 5) | rd);
+                }
+                _ => {
+                    return Err(TranslationError {
+                        offset: source_offset,
+                        reason: "unsupported MOVSXD source addressing form",
+                    });
+                }
+            }
         } else if ins.mnemonic() == Mnemonic::Test
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -962,10 +985,24 @@ mod tests {
             0x93407D09
         );
 
-        // Memory-source MOVSXD remains outside this bounded subset.
-        assert!(translate_x64_function_subset(
-            &[0x48, 0x63, 0x01, 0xC3],
+        // movsxd rax, dword ptr [rcx+4] -> LDRSW X0, [X1, #4].
+        let memory = translate_x64_function_subset(
+            &[0x48, 0x63, 0x41, 0x04, 0xC3],
             0x9F20,
+        ).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(memory.code[..4].try_into().unwrap()),
+            0xB9800420
+        );
+
+        // Indexed addressing and negative displacement remain rejected.
+        assert!(translate_x64_function_subset(
+            &[0x48, 0x63, 0x04, 0x51, 0xC3],
+            0x9F30,
+        ).is_err());
+        assert!(translate_x64_function_subset(
+            &[0x48, 0x63, 0x41, 0xFC, 0xC3],
+            0x9F40,
         ).is_err());
     }
 
