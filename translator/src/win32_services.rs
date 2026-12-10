@@ -354,6 +354,9 @@ mod tests {
 
         services.register(BRIDGE + 1, Win32MemoryService::VirtualProtect).unwrap();
         memory.map(0x9000, 4, GuestMemoryAccess::READ_WRITE, &[0; 4]).unwrap();
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
         cpu.rip = 0x2000;
         cpu.gpr[1] = base;
         cpu.gpr[2] = 0x1800;
@@ -365,6 +368,9 @@ mod tests {
         assert_eq!(memory.write_u32(base, 1), Err(GuestMemoryError::AccessDenied));
 
         services.register(BRIDGE + 2, Win32MemoryService::VirtualFree).unwrap();
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x3456).unwrap();
         cpu.rip = 0x3000;
         cpu.gpr[1] = base;
         cpu.gpr[2] = 0;
