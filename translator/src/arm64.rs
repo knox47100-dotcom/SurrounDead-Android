@@ -1005,7 +1005,7 @@ mod tests {
         assert_eq!(words, [
             0xB1001400, // ADDS X0, X0, #5
             0x71000C00, // SUBS W0, W0, #3
-            0xD2801FD0, // MOVZ X16, #0x00FE
+            0xD29FFFD0, // MOVZ X16, #0xFFFE
             0xF2BFFFD0, // MOVK X16, #0xFFFF, LSL #48
             0xF2DFFFD0, // MOVK X16, #0xFFFF, LSL #32
             0xF2FFFFD0, // MOVK X16, #0xFFFF, LSL #16
