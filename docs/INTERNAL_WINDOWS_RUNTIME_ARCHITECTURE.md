@@ -83,3 +83,15 @@ The earlier under-300-MB APK target is provisional and may conflict with bundlin
 ## Current conclusion
 
 This is the only currently identified practical route worth a bounded proof-of-concept investigation with the supplied Windows-only game package. It is not yet implemented. No engine, Windows API runtime, D3D12 renderer or playable SurrounDead APK is claimed by this document.
+
+## Box64 Android build proof started
+
+Upstream Box64's current CMake project explicitly exposes an Android target and an ARM64 dynamic recompiler configuration. Its own Wine guide confirms the architectural boundary: x86-64 Wine runs Windows x64 applications, while Box64 translates the x86-64 Linux Wine process; Box64 is not itself a Windows PE loader.
+
+A pinned-source CI workflow has now been added at `.github/workflows/box64-android.yml`:
+- Upstream Box64 commit: `f95d1e60230879be8e02d018d09b8f169208ff2e`.
+- Target: Android `arm64-v8a`, API 26+, NDK 27.2.12479018.
+- Intended output: ARM64 Box64 executable plus its MIT license and exact source commit.
+- Run: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48642733704
+
+**Current status at this update:** the workflow has passed runner setup and is installing Android NDK/CMake. Box64 has not yet compiled; no artifact or device execution is claimed. Even a successful Box64 build is only the CPU translation component. Wine, a compatible userspace, D3D12/Vulkan, and Unreal/game integration remain outstanding.
