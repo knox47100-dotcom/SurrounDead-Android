@@ -34,4 +34,25 @@ class GameFolderPathTest {
     fun rejectsOversizedSegments() {
         validatedRelativeSegments("a".repeat(256))
     }
+
+    @Test
+    fun acceptsReadAtZeroLengthAndMaximumBoundedRange() {
+        validateReadRange(0L, 0)
+        validateReadRange(1024L, 1024, 1024)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsNegativeReadOffset() {
+        validateReadRange(-1L, 1)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsReadLargerThanLimit() {
+        validateReadRange(0L, 1025, 1024)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsReadRangeOverflow() {
+        validateReadRange(Long.MAX_VALUE, 1)
+    }
 }
