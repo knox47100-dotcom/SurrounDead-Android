@@ -290,3 +290,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `a963b445149ee446c8360adf0b9f874a180e6230`: increased the bounded VirtualAlloc request limit to 1 GiB per region and added a 64 MiB sparse allocation test. The 16 MiB cap remains for copy/fill operations.
 - This makes large reserved guest regions cheap until touched; it does not increase the POCO C71's physical RAM or make an 8 GB-minimum game fit in 3 GB. Aggregate resident-memory budgeting and page eviction are not implemented.
 - CI for sparse backing and large VirtualAlloc has not yet been checked. Run host tests and ARM64 compilation before treating this as validated.
+
+
+### 2026-12-10 — sparse memory and transactional VirtualProtect
+
+- Commit `920aded7e7117d01f72835d26b4dffde34c724c3`: GuestMemory now stores lazy 4 KiB pages; a 1 GiB zero-filled reservation consumes no resident pages until written. Added cross-page access and resident-page tests.
+- Commit `a963b445149ee446c8360adf0b9f874a180e6230`: VirtualAlloc per-region cap raised to 1 GiB, with a 64 MiB reservation test. Copy/fill cap remains 16 MiB.
+- Commits `2d91fa5fd867ffa6160a71798756cbcfbfa1b5d8`, `707bcf4b91cb75d111b5dbd00b5ef4fcea789383`, `0bfaf77ca15e8b772fae4197cdb3d057b5a41a18`, `9f0010ea8074dd93ab861beffacc6fba51279ad3`, `892e0f53ed158efe5306746890b529ad9eeb8bb7`: added transactional VirtualProtect old-protection output. It preflights both target and output, writes the old value before applying new permissions, and supports the output pointer aliasing the protected allocation. VirtualProtect now accepts the same 1 GiB cap as allocation.
+- These are memory model changes; latest CI has not yet been checked. Aggregate resident-memory budgeting, page eviction, reserve-only/partial commit and partial-page protection remain missing.
