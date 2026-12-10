@@ -8,7 +8,7 @@ The single source of truth for repository paths, device/game findings, implement
 
 ## Current truth
 
-There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory and bounded Pak footer inspection. The footer parser understands known serialized layouts for Pak versions 1–11, but has only been tested with synthetic fixtures; the user's actual Pak files have not yet been verified. An earlier Android CI run built an ARM64 diagnostics APK, not the game. Current runs on the active research branch are failing before a hosted runner is assigned, so the latest source changes are not yet verified by CI. See [the build checklist](docs/BUILD_AND_VALIDATION_CHECKLIST.md).
+There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory and bounded Pak footer inspection. The footer parser understands known serialized layouts for Pak versions 1–11, but has only been tested with synthetic fixtures; the user's actual Pak files have not yet been verified. An earlier Android CI run built an ARM64 diagnostics APK, not the game. Recent checks on the active research branch passed for the Android shell, native-port research tests and x64 decoder tests; these validate research code and the diagnostics shell only, not SurrounDead gameplay. See [the build checklist](docs/BUILD_AND_VALIDATION_CHECKLIST.md).
 
 The original PC game files must remain untouched. Do not contact the developer/rightsholder, send emails, or make external requests on the user's behalf. Do not put proprietary game binaries/assets or extracted game code in this repository.
 
@@ -16,8 +16,9 @@ The original PC game files must remain untouched. Do not contact the developer/r
 
 The requested product is a dedicated, self-contained APK. There are two technically different ways such a product could be made:
 
-1. **Native Android port:** the game itself is built for Android ARM64. This normally needs the game's Android-capable Unreal project/build path, source, plugins, middleware and Android-cooked assets.
-2. **Self-contained compatibility port:** the Windows x64 game remains a Windows binary, while a game-specific APK bundles the CPU/API translation and support runtime. The user would not install a separate launcher or download components, but the app would still contain a compatibility runtime internally. This must not be misrepresented as native Android.
+1. **Native Unreal Android build:** compile the game from its Android-capable Unreal project/source, plugins and Android-cooked assets. Those inputs are not in the supplied PC package.
+2. **Game-specific static recompilation:** translate the game's own AMD64 code to ARM64 and replace the required Windows/Unreal platform interfaces with native Android code. This is not a general Windows emulator, but it is a major unproven reverse-engineering project.
+3. **General Windows compatibility runtime:** explicitly rejected as the product architecture; do not build or package Winlator/Wine/Box64 as the core solution.
 
 The user has rejected a generic Windows emulator/launcher. Do not silently substitute one or implement a bundled compatibility stack while calling it a native port. Any such architecture must be clearly disclosed and approved first.
 
@@ -25,7 +26,7 @@ The user has rejected a generic Windows emulator/launcher. Do not silently subst
 
 SurrounDead is a packaged Windows Unreal Engine 5.6 Shipping build. The EXE and Pak/IoStore files are cooked runtime outputs, not an editable Unreal project or Android build environment. Putting them in an APK, changing extensions, or changing Gradle settings does not convert Windows x64 machine code into Android ARM64.
 
-With the currently identified files, a native Android build path is not established. A compatibility-based one-APK path is a separate, unproven investigation with major CPU, Windows API, DirectX/Vulkan, licensing, memory and GPU-driver requirements.
+With the currently identified files, a normal native Unreal build path is not established. The active no-source candidate is game-specific static recompilation to ARM64. The existing Rust tool is only a PE/code-analysis prototype with a tiny fail-closed instruction subset; it is nowhere near a complete recompiler or runtime.
 
 ## Project rules
 
