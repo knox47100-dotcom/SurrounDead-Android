@@ -372,7 +372,7 @@ fn emit_logical_registers(
         (Mnemonic::And, false) => 0x6A000000u32, // ANDS Wd, Wn, Wm
         (Mnemonic::Or, true) => 0xAA000000u32,   // ORR Xd, Xn, Xm
         (Mnemonic::Or, false) => 0x2A000000u32,  // ORR Wd, Wn, Wm
-        (Mnemonic::Xor, true) => 0xCA000000u32,   // EOR Xd, Xn, Xm
+        (Mnemonic::Xor, true) => 0xCA000000u32,  // EOR Xd, Xn, Xm
         (Mnemonic::Xor, false) => 0x4A000000u32, // EOR Wd, Wn, Wm
         _ => {
             return Err(TranslationError {
