@@ -637,3 +637,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Source commits: `6c3956fcafc0dbe057b2a4256f83a06ddf7207a4` (implementation), `233b9fc6555decba703d42f32bfe78cb74d4c5da` (module registration).
 - Scope is intentionally limited: this is a dependency planner over already-discovered dependency names. It does not read DLLs from SAF, recursively parse their PE imports, map images, bind IATs, or perform transactional rollback. Stage 1 gate 1 remains OPEN.
 - CI was not triggered for this push commit in the workflow-run lookup; the new tests are authored but are not yet verified by a CI run.
+
+
+## 102. PE-backed dependency discovery
+
+- Extended `GuestDependencyGraph` with `insert_pe_file(module, bytes)`.
+- It validates the AMD64 PE32+ header, maps the image only into a temporary metadata buffer at its preferred base, extracts both normal and delay-import DLL names, and inserts the normalized dependency set.
+- This removes the previous manual-only boundary: dependency discovery can now consume actual EXE/DLL bytes supplied by the caller.
+- Added a fail-closed test proving malformed PE input does not mutate the graph.
+- Source commits: `5a3b5768c2a177fbb70275c1ecf9aefb28d4ef05` and `f73f421c61e68c08418b75c61ecb0c085ec5202b`.
+- Still not a complete recursive loader: a caller must supply each reachable file's bytes; SAF file enumeration/opening, Windows DLL search policy, API-set host resolution, image mapping transactions, IAT binding, refcounts, and rollback remain to be implemented.
+- The three CI workflows for the first commit are queued; no pass is claimed yet.
