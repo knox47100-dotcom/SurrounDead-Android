@@ -265,3 +265,14 @@ Only after the real game starts:
 - These changes preserve read-only access to game data. They do not copy, modify, execute or extract the user's files.
 - Current Android push runs 48612484397 and 48612503001 still fail before runner assignment. Both jobs report runner_id 0, empty runner name and zero steps. This is not a Kotlin compile result; current branch remains unverified.
 - Next: restore actual build execution, then test SAF persistence, rescan, permission revocation, short reads and provider errors on Android. Do not start a Pak index parser until real footer reports are available.
+
+
+## 16. Latest continuation — SAF lifecycle and truthful inventory limits (2026-12-10)
+
+- `GameFolderAccess.forget(context)` now revokes the persisted read grant where possible and removes the saved tree URI. It tolerates an already-revoked provider permission.
+- The diagnostics screen now offers one-tap rescan of the remembered folder and an explicit "Desvincular carpeta guardada" action. The rescan reuses the persisted SAF URI and runs through the existing background scan executor.
+- `GamePackageInspector` now reports when traversal hits its 40,000-document cap or maximum folder depth, so a partial scan is not silently presented as complete.
+- `docs/BUILD_AND_VALIDATION_CHECKLIST.md`, `docs/IMPLEMENTATION_ROADMAP.md` and `docs/PRODUCT_EXPERIENCE.md` now include the saved-folder lifecycle behavior and required device checks.
+- Changes are source-only. Android/Rust compilation and on-device behavior remain unverified.
+- Latest sampled Actions jobs (runs 48612484397 and 48612503001) each failed within about two seconds with runner_id 0, empty runner name and zero steps. No Kotlin/Gradle task started.
+- Next: restore a real CI runner; compile/test the current branch; install the diagnostics APK; test persisted permission, rescan, revoke, provider short reads and traversal-limit warnings. Only after Gate A/B/C pass can the real Pak index format be selected.
