@@ -37,6 +37,8 @@ class GameFolderAccess private constructor(
 ) {
     data class Entry(val name: String, val isDirectory: Boolean, val sizeBytes: Long?)
 
+    internal fun selectedTreeUri(): Uri = treeUri
+
     fun list(relativeDirectory: String = ""): List<Entry> {
         val parentId = resolveDocumentId(relativeDirectory, allowDirectory = true)
         val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
