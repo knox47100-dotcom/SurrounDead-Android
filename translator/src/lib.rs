@@ -20,6 +20,8 @@ pub mod guest_memory;
 pub mod guest_pe_loader;
 /// Per-module, per-thread guest static-TLS block allocation and detach lifecycle.
 pub mod guest_tls;
+/// Per-thread guest Windows x64 TEB and TLS-vector memory model.
+pub mod guest_teb;
 /// Guest virtual stack bounds and exact architectural RSP updates.
 pub mod guest_stack;
 /// Per-thread guest registers, stack pointer, LastError and identity state.
