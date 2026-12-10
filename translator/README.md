@@ -50,3 +50,10 @@ The new report should be run locally against the user's own `SurrounDead-Win64-S
 
 
 The analysis crate also exposes `collect_rip_relative_references`, which records each RIP-relative instruction's byte offset, length, mnemonic and original x64 target virtual address. `ImageAddressMap` now provides checked preferred-VA to mapped-VA calculations and computes a relocated signed disp32 from a translated instruction's next address, with image-bound and overflow checks. This is relocation groundwork only: it does not map PE sections, apply base relocations, validate page permissions, rewrite RIP-relative instructions, or make the current translator accept RIP-relative memory.
+
+
+## PE base-relocation engine
+
+The `base_reloc` module applies a bounded PE base-relocation directory to an already-laid-out, flat image buffer indexed by RVA. It supports `ABSOLUTE` padding entries, `HIGHLOW` 32-bit fixups and `DIR64` 64-bit fixups, including positive and negative image-base deltas. It validates block sizes, directory bounds, target RVAs, supported relocation types and arithmetic overflow before changing any image bytes; malformed directories therefore fail closed without a partial patch.
+
+This is deliberately not a PE image mapper: a future loader must still map headers and sections into the flat RVA layout, parse the optional-header data-directory entry safely, establish memory protections, resolve imports, and handle TLS, unwind metadata and architecture-specific runtime requirements. The relocation engine has not yet been run against the user's game executable, and it does not make the existing x64-to-ARM64 subset executable.
