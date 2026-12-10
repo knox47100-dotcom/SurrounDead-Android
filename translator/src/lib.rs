@@ -127,7 +127,11 @@ mod tests {
     #[test]
     fn parses_bounded_runtime_function_records() {
         let mut bytes = Vec::new();
-        for (begin, end, unwind) in [(0x1000u32, 0x1020u32, 0x2000u32), (0x1100, 0x10ff, 0x2010), (0x1200, 0x1240, 0x2020)] {
+        for (begin, end, unwind) in [
+            (0x1000u32, 0x1020u32, 0x2000u32),
+            (0x1100, 0x10ff, 0x2010),
+            (0x1200, 0x1240, 0x2020),
+        ] {
             bytes.extend_from_slice(&begin.to_le_bytes());
             bytes.extend_from_slice(&end.to_le_bytes());
             bytes.extend_from_slice(&unwind.to_le_bytes());
