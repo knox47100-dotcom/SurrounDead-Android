@@ -128,13 +128,10 @@ fn run_imports_tsv(path: &str) -> Result<(), String> {
         &mapped.imports,
         &mapped.delay_imports,
     );
-    println!("kind\tdll_symbol\tfamily\treadiness\tiat_rva");
-    for item in requirements {
-        println!(
-            "{:?}\t{}\t{:?}\t{:?}\t0x{:08X}",
-            item.kind, item.key, item.family, item.readiness, item.iat_rva
-        );
-    }
+    print!(
+        "{}",
+        surroundead_x64_inspector::api_requirements::format_import_requirements_tsv(&requirements)
+    );
     Ok(())
 }
 
@@ -276,17 +273,13 @@ fn run() -> Result<(), String> {
                 "Símbolos clasificados: {}. Ninguno se considera implementado por este informe.",
                 requirements.len()
             );
-            println!("Inventario completo de símbolos (TSV: tipo\tDLL!símbolo\tfamilia\testado\tIAT_RVA):");
-            for requirement in &requirements {
-                println!(
-                    "{:?}\t{}\t{:?}\t{:?}\t0x{:08X}",
-                    requirement.kind,
-                    requirement.key,
-                    requirement.family,
-                    requirement.readiness,
-                    requirement.iat_rva
-                );
-            }
+            println!("Inventario completo de símbolos (TSV):");
+            print!(
+                "{}",
+                surroundead_x64_inspector::api_requirements::format_import_requirements_tsv(
+                    &requirements
+                )
+            );
         }
         Err(error) => {
             println!("\nMapeo PE64 no completado: {error:?}");
