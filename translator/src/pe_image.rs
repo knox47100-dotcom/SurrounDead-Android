@@ -325,7 +325,7 @@ mod tests {
         p32(&mut b, opt + 112 + 12, 40);
         // .rdata raw offset 0x400 corresponds to RVA 0x2000.
         p32(&mut b, 0x400, 0x2040); // OriginalFirstThunk
-        p32(&mut b, 0x40c, 0x2020); // DLL name
+        p32(&mut b, 0x40c, 0x2080); // DLL name
         p32(&mut b, 0x410, 0x2050); // FirstThunk
         b[0x420..0x42d].copy_from_slice(b"KERNEL32.dll\0");
         p64(&mut b, 0x440, 0x2060);
@@ -339,6 +339,25 @@ mod tests {
         assert_eq!(mapped.imports[0].symbol,
             ImportedSymbol::Name { hint: 7, name: "VirtualAlloc".into() });
         assert_eq!(classify_import(&mapped.imports[0].dll, &mapped.imports[0].symbol), ImportCategory::Memory);
+    }
+
+    #[test]
+    fn applies_relocations_after_mapping_sections() {
+        let mut b = fixture();
+        // A DIR64 relocation in .rdata points to an absolute VA stored in .text.
+        p64(&mut b, 0x280, 0x140001234);
+        p32(&mut b, 0x98 + 112 + 5 * 8, 0x2100);
+        p32(&mut b, 0x98 + 112 + 5 * 8 + 4, 12);
+        p32(&mut b, 0x500, 0x1000);
+        p32(&mut b, 0x504, 12);
+        p16(&mut b, 0x508, 0xA080);
+        p16(&mut b, 0x50a, 0);
+        let mapped = map_pe64_image(&b, 0x140010000).unwrap();
+        assert_eq!(
+            u64::from_le_bytes(mapped.image[0x1080..0x1088].try_into().unwrap()),
+            0x140011234
+        );
+        assert_eq!(mapped.relocation_report.dir64_applied, 1);
     }
 
     #[test]
