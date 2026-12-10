@@ -423,4 +423,54 @@ mod tests {
         assert_eq!(thread.gpr[4], 0x8000);
     }
 
+    #[test]
+    fn registers_static_tls_directly_from_a_mapped_pe_file() {
+        use crate::guest_memory::GuestMemoryAccess;
+        fn put16(bytes: &mut [u8], at: usize, value: u16) { bytes[at..at+2].copy_from_slice(&value.to_le_bytes()); }
+        fn put32(bytes: &mut [u8], at: usize, value: u32) { bytes[at..at+4].copy_from_slice(&value.to_le_bytes()); }
+        fn put64(bytes: &mut [u8], at: usize, value: u64) { bytes[at..at+8].copy_from_slice(&value.to_le_bytes()); }
+        let mut file = vec![0u8; 0x1200];
+        file[0..2].copy_from_slice(b"MZ");
+        put32(&mut file, 0x3C, 0x80);
+        file[0x80..0x84].copy_from_slice(b"PE\0\0");
+        put16(&mut file, 0x84, 0x8664);
+        put16(&mut file, 0x86, 1);
+        put16(&mut file, 0x94, 240);
+        let opt = 0x98;
+        put16(&mut file, opt, 0x20B);
+        put64(&mut file, opt + 24, 0x1400_0000_0);
+        put32(&mut file, opt + 32, 0x1000);
+        put32(&mut file, opt + 36, 0x200);
+        put32(&mut file, opt + 56, 0x2000);
+        put32(&mut file, opt + 60, 0x200);
+        put32(&mut file, opt + 108, 16);
+        put32(&mut file, opt + 112 + 9 * 8, 0x1100);
+        put32(&mut file, opt + 116 + 9 * 8, 40);
+        let section = opt + 240;
+        file[section..section+5].copy_from_slice(b".data");
+        put32(&mut file, section + 8, 0x1000);
+        put32(&mut file, section + 12, 0x1000);
+        put32(&mut file, section + 16, 0x1000);
+        put32(&mut file, section + 20, 0x200);
+        put32(&mut file, section + 36, 0xC000_0040);
+        // IMAGE_TLS_DIRECTORY64 at RVA 0x1100.
+        put64(&mut file, 0x300, 0x1400_0000_0 + 0x1200);
+        put64(&mut file, 0x308, 0x1400_0000_0 + 0x1204);
+        put64(&mut file, 0x310, 0x1400_0000_0 + 0x1210);
+        put64(&mut file, 0x318, 0x1400_0000_0 + 0x1220);
+        put32(&mut file, 0x320, 2);
+        file[0x400..0x404].copy_from_slice(&[1, 2, 3, 4]);
+        put64(&mut file, 0x420, 0x1400_0000_0 + 0x1300);
+        put64(&mut file, 0x428, 0);
+        let base = 0x1400_0000_0;
+        let mut memory = GuestMemory::new();
+        memory.map(base, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut tls = GuestTlsManager::default();
+        assert_eq!(tls.register_pe_file_module(90, &file, base, 7, 8, 64, &mut memory), Ok(true));
+        assert_eq!(memory.read_u32(base + 0x1210), Ok(7));
+        let attached = tls.attach_thread(90, 3, &mut memory).unwrap();
+        assert_eq!(memory.read(attached.block_base, 6), Ok(vec![1, 2, 3, 4, 0, 0]));
+        assert_eq!(attached.callback_addresses, vec![base + 0x1300]);
+    }
+
 }
