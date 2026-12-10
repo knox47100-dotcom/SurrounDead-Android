@@ -52,3 +52,16 @@ Winlator Mali 1.2.1 is marked as its final release; DXML is a separate developin
 The current project uses community configuration documentation as technical research only; it does not copy Winlator runtime binaries or game files.
 
 This document is an engineering policy, not legal advice. Before distributing a derivative or modified game build, obtain permission from the relevant rights holders and review the current license terms.
+
+
+## Current PanPlay component packaging policy
+
+The runtime-fork CI pipeline is designed to:
+- Download the official PanPlay 1.3.1 release APK and verify its published SHA-256 before extracting anything.
+- Extract only the eight runtime component archives listed in the pinned PanPlay component manifest: FEX, DXVK, VKD3D-Proton, Box64, PulseAudio, ALSA, Mesa-Zink and MangoHud.
+- Verify every extracted archive against the exact SHA-256 in `bundled-components.json`.
+- Preserve the upstream `components-NOTICE.txt` in the app and retain source/license references for each component.
+- Exclude the mixed-license Bionic rootfs and the Proton archive from our APK. Those remain on-demand downloads from the upstream URLs and are separately checksum-verified by the app.
+- Exclude all SurrounDead game files and assets.
+
+This narrows the redistribution scope but does not eliminate license obligations. Before a public release we still need an SBOM, complete license texts/source offers for the exact bundled versions, a review of the PanPlay/LGPL X-server modifications, and a security/update policy. The Bionic rootfs remains an unresolved third-party licensing dependency even when downloaded separately; the app must clearly disclose its source and the user must choose to install it.
