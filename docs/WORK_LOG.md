@@ -657,3 +657,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added synthetic tests for ANSI/UTF-16 module lookup and reference-count transitions.
 - Source commit: 2513f5ab801e10591278510fc60591ea6aed17bc.
 - These are callable Rust registry primitives, not yet guest-callable Win32 thunks. LoadLibraryA/W, LoadLibraryExA/W, FreeLibrary dispatch, recursive file acquisition/mapping, dependency reference propagation, and lifecycle-safe unload remain open. Stage 1 is not closed.
+
+
+## 104. Dependency-root normalization and test-fixture corrections
+
+- CI exposed two planner fixture/normalization defects: extensionless roots were always treated as DLLs even when an executable node existed, and one normalization test named a DLL node but requested a different explicit EXE node. The planner now prefers an existing .exe for an extensionless root and otherwise uses the normalized .dll name; the DLL-only fixture now requests its extensionless root.
+- Corrected the ANSI GetModuleHandle fixture to contain an actual NUL terminator rather than the two printable characters backslash and zero.
+- The first CI run on commit 2513f5ab exposed these issues (280 passed, 3 failed). Follow-up source commits: d2eb78460aa7f6f99e4063f3645202727eb77813 and b9fa96382f1af6957fbe0a58387d2e4202a621df. Validation of the corrected HEAD is pending; do not treat earlier failures as passing.
