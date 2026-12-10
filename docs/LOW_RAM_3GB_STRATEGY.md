@@ -67,3 +67,8 @@ work; the current fallback deliberately avoids BC formats.
 The Rust resource planner now selects `largeMemoryClass` only when the Android app explicitly opts into `android:largeHeap`. Otherwise it uses the normal `memoryClass`. Both values are Java-heap guidance, not hard limits for native allocations, total process PSS, Vulkan allocations or driver memory. The resulting `process_cap_bytes` is therefore a conservative policy ceiling for internal budgeting only; it is not an OS-enforced process cap and must not be treated as a guarantee that a UE5.6 game fits. The diagnostics manifest does not currently request `largeHeap`, so the normal class is the applicable input for this app.
 
 A regression test covers normal-vs-large-heap selection. This source change still requires a successful Cargo test run before it can be called verified.
+
+
+## Device-limit edge-case correction (2026-12-10)
+
+The graphics planner now aligns render extents downward to 8 pixels only when the extent is at least 8, and clamps the result to the reported device maximum. This prevents rounding a small valid Vulkan image limit upward beyond the device's maximum. A regression test covers a synthetic 7-pixel device limit. This remains a pure policy test until Cargo CI runs successfully.
