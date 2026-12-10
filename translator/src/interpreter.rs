@@ -197,6 +197,20 @@ fn write_memory_value(
     Ok(())
 }
 
+fn immediate_value(
+    ins: &iced_x86::Instruction,
+    width: u32,
+) -> Option<u64> {
+    match (ins.op1_kind(), width) {
+        (OpKind::Immediate8to32, 32) => Some(ins.immediate8() as i8 as i32 as u32 as u64),
+        (OpKind::Immediate8to64, 64) => Some(ins.immediate8() as i8 as i64 as u64),
+        (OpKind::Immediate32, 32) => Some(ins.immediate32() as u64),
+        (OpKind::Immediate32to64, 64) => Some(ins.immediate32() as i32 as i64 as u64),
+        (OpKind::Immediate64, 64) => Some(ins.immediate64()),
+        _ => None,
+    }
+}
+
 fn condition(mnemonic: Mnemonic) -> Option<X64Condition> {
     Some(match mnemonic {
         Mnemonic::Jo => X64Condition::Overflow,
@@ -316,10 +330,31 @@ fn step_inner(
             _ => return Err(InterpreterError::UnsupportedInstruction),
         }
         thread.rip = next_ip;
+    } else if ins.mnemonic() == Mnemonic::Mov
+        && ins.op_count() == 2
+        && ins.op0_kind() == OpKind::Register
+        && matches!(
+            ins.op1_kind(),
+            OpKind::Immediate32 | OpKind::Immediate32to64 | OpKind::Immediate64
+        )
+    {
+        let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+        let value = immediate_value(&ins, width).ok_or(InterpreterError::UnsupportedInstruction)?;
+        write_register(thread, dst, width, value)?;
+        thread.rip = next_ip;
     } else if matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub)
         && ins.op_count() == 2
     {
         match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Immediate8to32 | OpKind::Immediate8to64 | OpKind::Immediate32 | OpKind::Immediate32to64) => {
+                let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+                let rhs = immediate_value(&ins, width).ok_or(InterpreterError::UnsupportedInstruction)?;
+                if ins.mnemonic() == Mnemonic::Add {
+                    thread.add_gpr(dst, rhs, width)?;
+                } else {
+                    thread.sub_gpr(dst, rhs, width)?;
+                }
+            }
             (OpKind::Register, OpKind::Register) => {
                 let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
                 let (_, src_width, rhs) = read_register(thread, ins.op1_register())?;
@@ -370,6 +405,11 @@ fn step_inner(
         thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Cmp && ins.op_count() == 2 {
         let (lhs, rhs, width) = match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Immediate8to32 | OpKind::Immediate8to64 | OpKind::Immediate32 | OpKind::Immediate32to64) => {
+                let (_, width, lhs) = read_register(thread, ins.op0_register())?;
+                let rhs = immediate_value(&ins, width).ok_or(InterpreterError::UnsupportedInstruction)?;
+                (lhs, rhs, width)
+            }
             (OpKind::Register, OpKind::Register) => {
                 let (_, lhs_width, lhs) = read_register(thread, ins.op0_register())?;
                 let (_, rhs_width, rhs) = read_register(thread, ins.op1_register())?;
@@ -406,6 +446,11 @@ fn step_inner(
         && ins.op_count() == 2
     {
         let (lhs, rhs, width, destination) = match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Immediate8to32 | OpKind::Immediate8to64 | OpKind::Immediate32 | OpKind::Immediate32to64) => {
+                let (dst, width, lhs) = read_register(thread, ins.op0_register())?;
+                let rhs = immediate_value(&ins, width).ok_or(InterpreterError::UnsupportedInstruction)?;
+                (lhs, rhs, width, Some((dst, width)))
+            }
             (OpKind::Register, OpKind::Register) => {
                 let (dst, width, lhs) = read_register(thread, ins.op0_register())?;
                 let (_, rhs_width, rhs) = read_register(thread, ins.op1_register())?;
@@ -720,6 +765,40 @@ mod tests {
         );
         assert_eq!(cpu.rip, 0x9000);
         assert_eq!(cpu.gpr[4], 0x8000);
+    }
+    #[test]
+    fn executes_register_immediates_with_x64_sign_extension_and_width_rules() {
+        let mut cpu = thread(0xD000);
+        let add_negative = [0x48, 0x83, 0xC0, 0xFF]; // add rax, -1
+        assert_eq!(step(&mut cpu, &add_negative, 0xD000), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], u64::MAX);
+
+        cpu.rip = 0xD100;
+        cpu.gpr[0] = 0;
+        let sub_one = [0x83, 0xE8, 0x01]; // sub eax, 1
+        assert_eq!(step(&mut cpu, &sub_one, 0xD100), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0xFFFF_FFFF);
+        assert_ne!(cpu.rflags & 1, 0);
+
+        cpu.rip = 0xD200;
+        let compare_max = [0x3D, 0xFF, 0xFF, 0xFF, 0xFF]; // cmp eax, -1 (imm32 bit pattern)
+        assert_eq!(step(&mut cpu, &compare_max, 0xD200), Ok(StepOutcome::CodeRangeEnd));
+        assert!(cpu.condition_holds(X64Condition::Equal));
+
+        cpu.rip = 0xD300;
+        let move_imm64 = [0x48, 0xB8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11];
+        assert_eq!(step(&mut cpu, &move_imm64, 0xD300), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x1122_3344_5566_7788);
+    }
+
+    #[test]
+    fn supports_sign_extended_imm32_for_64_bit_register_logic() {
+        let mut cpu = thread(0xE000);
+        cpu.gpr[0] = u64::MAX;
+        let and_imm8 = [0x48, 0x83, 0xE0, 0x0F]; // and rax, 0x0f
+        assert_eq!(step(&mut cpu, &and_imm8, 0xE000), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x0F);
+        assert!(!cpu.condition_holds(X64Condition::Sign));
     }
     #[test]
     fn loads_and_stores_register_values_through_checked_guest_memory() {
