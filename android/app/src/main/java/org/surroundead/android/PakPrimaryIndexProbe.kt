@@ -22,6 +22,7 @@ object PakPrimaryIndexProbe {
         val pathHashIndexSize: Long?,
         val fullDirectoryIndexOffset: Long?,
         val fullDirectoryIndexSize: Long?,
+        val fullDirectoryIndexSha1: ByteArray?,
         val encodedEntriesSize: Int,
         val nonEncodedFiles: Int,
         val bytesConsumed: Int
@@ -70,6 +71,11 @@ object PakPrimaryIndexProbe {
             return value
         }
 
+        fun byte(): Byte {
+            requireRemaining(1)
+            return bytes[position++]
+        }
+
         fun remaining(): Int = bytes.size - position
 
         private fun requireRemaining(length: Int) {
@@ -101,10 +107,12 @@ object PakPrimaryIndexProbe {
             val hasFullDirectory = readBool(reader)
             var directoryOffset: Long? = null
             var directorySize: Long? = null
+            var directoryHash: ByteArray? = null
             if (hasFullDirectory) {
                 directoryOffset = reader.int64()
                 directorySize = reader.int64()
-                reader.skip(20)
+                val directoryHash = ByteArray(20)
+                for (i in directoryHash.indices) directoryHash[i] = reader.byte()
                 validateRegion(directoryOffset, directorySize, fileSize, footerOffset)
             }
 
@@ -116,7 +124,7 @@ object PakPrimaryIndexProbe {
             require(reader.remaining() == 0) { "Trailing bytes in primary index." }
 
             Result(mountPoint, entryCount, seed, pathOffset, pathSize,
-                directoryOffset, directorySize, encodedSize, nonEncodedFiles, indexBytes.size)
+                directoryOffset, directorySize, directoryHash, encodedSize, nonEncodedFiles, indexBytes.size)
         } catch (_: Exception) {
             null
         }
@@ -163,7 +171,9 @@ object PakPrimaryIndexProbe {
             appendLine("Encoded entries: " + parsed.encodedEntriesSize + " bytes")
             appendLine("Non-encoded files: " + parsed.nonEncodedFiles)
             appendLine("Bytes consumidos: " + parsed.bytesConsumed + "/" + bytes.size)
-            append("No se decodificaron nombres ni registros de archivos; los índices secundarios no se leyeron.")
+            appendLine("Los índices secundarios aún no se leyeron.")
+            append(PakDirectoryIndexProbe.inspect(resolver, uri, footer,
+                parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1))
         }
     }
 
