@@ -31,6 +31,7 @@ pub mod interpreter;
 pub mod dispatcher;
 /// Checked guest-call service registry for bounded memory APIs; arbitrary host pointers are never invoked.
 pub mod win32_services;
+/// Guest VA allocation and protection bookkeeping for Windows virtual-memory APIs.
 pub mod guest_virtual_memory;
 
 use iced_x86::{
