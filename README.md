@@ -4,7 +4,7 @@
 
 ## Current truth
 
-There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. The current Android CI workflow builds that diagnostics APK, not the game.
+There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory: the user can select the extracted game directory and the app inventories filenames/extensions and Unreal build indicators without opening or changing file contents. The current Android CI workflow is intended to build that diagnostics APK, not the game.
 
 The original PC game files must remain untouched. Do not contact the developer/rightsholder, send emails, or make external requests on the user's behalf. Do not put proprietary game binaries/assets or extracted game code in this repository.
 
@@ -35,7 +35,7 @@ With the currently identified files, a native Android build path is not establis
 
 ## Immediate engineering gates
 
-1. Run the read-only package inspector on the user's local game folder.
+1. Use the in-app read-only folder inventory or Python package inspector on the user's local game folder.
 2. Establish the game's actual Windows graphics backend/API requirements.
 3. Decide and document a valid execution model before writing a game launcher.
 4. Verify CPU/API compatibility and asset loading with a minimal, lawful proof of concept.
