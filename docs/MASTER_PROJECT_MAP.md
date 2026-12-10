@@ -922,3 +922,11 @@ Additional implemented foundations: PE TLS directory index-9 parsing is connecte
 Validation at source revision `1b0e9260bd766084c7c55e376aea93868a6fc2b0`: Android ARM64 Rust compile passed; host translator tests passed; x64 instruction inspector tests passed; package inspector tests passed. Android Gradle unit tests are still running and have previously been blocked by Maven Central HTTP 429. A newer run is needed for changes after this revision.
 
 Still not complete: full dependency DLL search/load graph, API-set schema resolution, dynamic LoadLibrary/GetProcAddress as callable Win32 services, automatic Windows-correct process/thread DLL/TLS lifecycle and rollback, host GS context switching, chained unwind execution, complete SEH/VEH/language-specific exception dispatch, broad Win32 API coverage, and validation against the actual SurrounDead EXE/DLLs. Stage 1 remains OPEN. No game launch or APK.
+
+
+## Latest Stage 1 increment — API-set contract parsing (2026-12-10)
+
+- Added `translator/src/api_set_v6.rs`: bounded Windows API-set namespace v6 parser with validated namespace/table ranges, capped counts, UTF-16LE validation, contract normalization, importer-alias selection and default host fallback.
+- Synthetic parser tests cover host selection and malformed schema inputs. CI for revision `14ef6ce7966436b15a960f548ca1d4ef9f926bfa` is pending; do not count this increment as validated until the run completes.
+- This is not API-set runtime integration: the schema is not yet acquired from the guest PEB, v4/v5 are unsupported, PE import and forwarder resolution do not consult this map, and selected host DLLs are not loaded automatically.
+- Stage 1 remains OPEN. The next work stays within Stage 1: connect API-set contract resolution to the guest DLL dependency loader, then continue the callable dynamic loader services and Windows-correct module lifecycle. No game launch or APK.
