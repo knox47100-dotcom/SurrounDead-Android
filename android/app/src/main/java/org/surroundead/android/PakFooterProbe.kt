@@ -47,6 +47,9 @@ object PakFooterProbe {
     }
 
     internal fun parse(fileSize: Long, tailOffset: Long, tail: ByteArray): Result? {
+        // Validate the supplied window itself before trusting offsets found inside it.
+        if (fileSize < 0L || tailOffset < 0L || tailOffset > fileSize) return null
+        if (tail.size.toLong() > fileSize - tailOffset) return null
         if (tail.size < FOOTER_PREFIX_BYTES) return null
         for (position in tail.size - FOOTER_PREFIX_BYTES downTo 0) {
             val buffer = ByteBuffer.wrap(tail, position, FOOTER_PREFIX_BYTES)
