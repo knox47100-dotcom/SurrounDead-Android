@@ -120,3 +120,14 @@ Epic's current mobile documentation describes an Android Vulkan desktop renderer
 - https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine
 
 Accordingly, the graphics gate remains **not established**. A DX12-to-Vulkan translation layer or UE Android desktop renderer must not be selected on assumption alone.
+
+
+## Target GPU compatibility check (Mali-G57)
+
+The POCO C71 manufacturer specification identifies the Unisoc T7250 and Mali-G57 GPU. Epic's UE 5.6 Android support page lists Mali T8xx, G68, G71, G72, G76, G77, G78 and G7xx families, but does not explicitly list Mali-G57. A later UE 5.8 support page lists Mali G5x among compatible families, but that later list cannot be assumed to establish compatibility for this UE 5.6 packaged build.
+
+Therefore, the target GPU is an additional unresolved compatibility risk. Vulkan being exposed by the phone's driver does not by itself mean the game's UE 5.6 renderer, cooked shaders or a PC desktop-renderer translation path will work on it. The native device probe must record actual Vulkan API version, extensions, formats, limits and device name, then a real renderer test is required.
+
+References:
+- POCO C71 manufacturer FAQ: https://www.mi.com/my/support/faq/details/KA-559836/
+- Epic UE 5.6 Android support: https://dev.epicgames.com/documentation/en-us/unreal-engine/android-support-for-unreal-engine
