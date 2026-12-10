@@ -856,3 +856,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added an integrated loader entry point that resolves normal and delay imports through the explicit supported-API allowlist, patches guest IAT slots with intercepted thunk tokens, and only then maps the PE image into guest memory.
 - The service registry is returned with the loaded image and must remain alive while guest code can call those thunks. Unsupported imports fail before any guest page is mapped.
 - Tests cover successful IAT binding and fail-closed behavior for an unsupported import. This still does not load arbitrary Windows DLLs, execute TLS callbacks, establish a TEB, register runtime unwind data, or start the EXE. CI pending; actual SurrounDead import coverage is unknown. See [WORK_LOG.md](WORK_LOG.md).
+
+
+## 68. Guest TEB, TLS-vector wiring, and unwind metadata registry (2026-12-10)
+
+- Implemented a bounded guest-memory TEB representation with per-thread TLS vector, process/thread identity, stack bounds and LastErrorValue. Added explicit synchronization helpers with interpreter thread state.
+- Wired module static-TLS block attach/detach into the TEB TLS vector, including rollback when a module index exceeds the configured vector.
+- Added a per-module x64 unwind metadata registry that validates runtime-function tables, UNWIND_INFO and chained-record references and supports guest-IP lookup.
+- Not complete Windows semantics: no GS-base setup/GS-relative instruction execution, no TLS callback execution, no SEH dispatch, no actual stack unwind/register restoration, and no language-specific exception handling. CI previously caught and led to correction of a Copy-derive compile error; the corrected TEB/unwind build is pending. No APK.
