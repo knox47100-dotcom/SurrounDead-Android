@@ -47,3 +47,6 @@ The CI suite checks emitted AArch64 instruction words for the supported 32-bit a
 The PE CLI now attempts the current fail-closed ARM64 subset on each bounded `.pdata` function range and reports accepted functions, translated instruction counts, rejection reasons and the percentage of accepted function ranges. This is a coverage measurement only: an accepted function is **not** thereby proven ABI-correct or safe to execute in the game. `.pdata` can omit leaf functions, and the report does not include all reachable code, indirect targets or dynamically generated code. When no usable `.pdata` ranges exist, the CLI falls back to linear inventory and does not claim a translation-coverage percentage.
 
 The new report should be run locally against the user's own `SurrounDead-Win64-Shipping.exe`. It reads the executable only and does not patch it or write generated game code to disk.
+
+
+The analysis crate also exposes `collect_rip_relative_references`, which records each RIP-relative instruction's byte offset, length, mnemonic and original x64 target virtual address. The PE CLI prints a bounded sample for `.pdata` functions. This is relocation inventory only: the current translator still rejects RIP-relative memory, and no PE image mapper or runtime address resolver exists yet.
