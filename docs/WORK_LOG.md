@@ -253,3 +253,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Initial virtual-memory service integration commit `d6235aaf0fdcb852e5da8e9138b24813c5f90402` failed ARM64 compilation because `GuestMemoryAccess` was not imported into `win32_services.rs`. This was a source import error; the compiler identified the exact missing type.
 - Added the import in `35156873a177d8910cda91942aa0b83032239bd9`. The latest checks are running on `85265ee9438c359698b5a3c1b1156c3d64f49f50`: Android/translator run `48656786028`, x64 run `48656785988`, native run `48656786084` (queued at last check).
 - The service test fixture was also corrected in `fdf08fbcc05dee976071d07387525f6c811a4438` to place a fresh return address at RSP for each simulated imported call. Do not mark VirtualAlloc/Free/Protect validated until the latest runs finish.
+
+
+### CI checkpoint — virtual-memory service subset passed native checks
+
+- Latest code revision `85265ee9438c359698b5a3c1b1156c3d64f49f50`: native research run `48656786084` passed Android ARM64 Rust compilation and all host translator tests; x64 inspector run `48656785988` passed formatting/decoder tests.
+- Android/translator run `48656786028` had completed Rust tests and Android SDK setup and was at Gradle setup; Android unit tests had not started at last inspection.
+- This validates the new virtual-memory service code on host and ARM64 compile. Android/Kotlin source tests remain pending. No APK was built.
