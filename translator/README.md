@@ -138,3 +138,6 @@ Additional guest-call services include GetLastError/SetLastError, GetCurrentProc
 
 
 GuestMemory now uses sparse 4 KiB pages; large VirtualAlloc regions are zero-filled lazily instead of allocating their full reservation immediately. VirtualAlloc is capped at 1 GiB per region; copy/fill operations remain capped at 16 MiB.
+
+
+Guest memory uses sparse 4 KiB pages, so zero-filled VirtualAlloc reservations are lazy. VirtualAlloc/VirtualProtect support up to 1 GiB per allocation; VirtualProtect preflights and writes the old-protection output transactionally, including output pointers inside the target allocation.
