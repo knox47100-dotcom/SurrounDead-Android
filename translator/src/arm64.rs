@@ -172,6 +172,14 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                             emit_word(&mut out, 0xAA0003E0 | (rm << 16) | rd);
                         }
                         OpKind::Immediate64 => emit_mov_imm64(&mut out, rd, ins.immediate64()),
+                        // x86-64 C7 /0 sign-extends its imm32 to the 64-bit
+                        // destination. Materialize the exact two's-complement
+                        // result rather than accidentally zero-extending it.
+                        OpKind::Immediate32to64 => emit_mov_imm64(
+                            &mut out,
+                            rd,
+                            (ins.immediate32() as i32 as i64) as u64,
+                        ),
                         OpKind::Memory
                             if ins.memory_size() == MemorySize::UInt64
                                 && ins.memory_index() == Register::None
@@ -984,6 +992,29 @@ mod tests {
         let result = translate_x64_subset(&bytes, 0x1000).unwrap();
         assert_eq!(result.instruction_count, 1);
         assert_eq!(result.code.len(), 16);
+    }
+
+    #[test]
+    fn translates_sign_extended_32_bit_immediate_to_64_bit_register() {
+        // mov rax, -1 uses C7 /0 with a sign-extended imm32 in x86-64.
+        let negative = translate_x64_subset(
+            &[0x48, 0xC7, 0xC0, 0xFF, 0xFF, 0xFF, 0xFF],
+            0x1100,
+        ).unwrap();
+        let words: Vec<u32> = negative.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xD2800000, 0xF2BFFFE0, 0xF2DFFFE0, 0xF2FFFFE0]);
+
+        // A positive imm32 must remain zero-extended.
+        let positive = translate_x64_subset(
+            &[0x48, 0xC7, 0xC0, 0x78, 0x56, 0x34, 0x12],
+            0x1200,
+        ).unwrap();
+        let positive_words: Vec<u32> = positive.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(positive_words, [0xD282AF00, 0xF2A24680]);
     }
 
     #[test]
