@@ -160,7 +160,15 @@ object PeMetadataInspector {
                                 continue
                             }
 
-                            val thunkOffset = rvaToOffset(fallbackThunk)
+                            // IMAGE_DELAYLOAD_DESCRIPTOR stores VAs when grAttrs.RvaBased is clear.
+                            val thunkTableRva = if (isDelayTable && (fields[0] and 1L) == 0L) {
+                                fallbackThunk - imageBase
+                            } else fallbackThunk
+                            if (thunkTableRva <= 0L) {
+                                libraries.add(ImportedLibrary(libraryName, emptyList()))
+                                continue
+                            }
+                            val thunkOffset = rvaToOffset(thunkTableRva)
                             val symbols = ArrayList<String>()
                             for (thunkIndex in 0 until 4096) {
                                 val entryOffset = thunkOffset + thunkIndex * thunkSize
@@ -169,7 +177,11 @@ object PeMetadataInspector {
                                 if ((value and ordinalFlag) != 0L) {
                                     symbols.add("ordinal #${value and ordinalMask}")
                                 } else {
-                                    val importNameRva = value
+                                    // Delay-load INT entries are also VAs in non-RVA-based descriptors.
+                                    val importNameRva = if (isDelayTable && (fields[0] and 1L) == 0L) {
+                                        value - imageBase
+                                    } else value
+                                    if (importNameRva <= 0L) continue
                                     val importName = ascii(rvaToOffset(importNameRva) + 2, 180)
                                     if (importName.isNotBlank()) symbols.add(importName)
                                 }
