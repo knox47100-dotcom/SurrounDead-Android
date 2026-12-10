@@ -23,6 +23,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     companion object {
@@ -46,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var pageHost: LinearLayout
     private lateinit var report: String
     private var gameFolderReport: String? = null
+    private val scanExecutor = Executors.newSingleThreadExecutor()
+    @Volatile private var scanGeneration = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -246,12 +249,37 @@ class MainActivity : Activity() {
             val uri: Uri = data?.data ?: return
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                gameFolderReport = GamePackageInspector.inspect(contentResolver, uri)
+                startGameFolderScan(uri)
             } catch (error: Exception) {
-                gameFolderReport = "No se pudo analizar la carpeta: ${error.message}"
+                gameFolderReport = "No se pudo acceder a la carpeta: ${error.message}"
+                showDiagnostics()
             }
-            showDiagnostics()
         }
+    }
+
+    private fun startGameFolderScan(uri: Uri) {
+        val generation = ++scanGeneration
+        gameFolderReport = "ANÁLISIS EN CURSO\\n\\nLa carpeta se está examinando en segundo plano. Puedes dejar esta pantalla abierta; la interfaz no debería bloquearse.\\n\\nNo se ejecuta ni modifica ningún archivo."
+        showDiagnostics()
+        scanExecutor.execute {
+            val result = try {
+                GamePackageInspector.inspect(contentResolver, uri)
+            } catch (error: Exception) {
+                "No se pudo analizar la carpeta: ${error.message}"
+            }
+            runOnUiThread {
+                if (!isFinishing && generation == scanGeneration) {
+                    gameFolderReport = result
+                    showDiagnostics()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        scanGeneration++
+        scanExecutor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun panel() = LinearLayout(this).apply {
