@@ -401,3 +401,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a guest-thread teardown path that first validates the TEB and TLS-vector mappings and every attached module TLS block, clears the corresponding TLS vector slots, detaches all per-thread module TLS blocks, then releases the TEB and vector mappings.
 - Added lookup of the module TLS indices currently attached to a guest thread and a test covering complete cleanup of all guest TLS blocks plus TEB/vector memory.
 - Validation milestone: GitHub Actions run `48668325370` on source revision `a7fc71277690` completed successfully for Android ARM64 compilation, host translator tests, and package-inspector tests. That success includes the TEB/TLS-vector and unwind-registry implementation, but predates the latest coordinated-teardown additions. Current run for the latest source is pending; no APK was built.
+
+
+### 2026-12-10 — checked integer x64 frame unwind
+
+- Extended `guest_unwind.rs` from metadata registration/lookup to a transactional one-frame unwind for a bounded integer subset: PUSH_NONVOL, ALLOC_LARGE, ALLOC_SMALL, SET_FPREG, SAVE_NONVOL and SAVE_NONVOL_FAR.
+- Restores only valid Windows x64 nonvolatile integer registers, advances guest RSP through checked guest stack bounds, reads the caller return address from guest memory, and commits the cloned thread context only after the complete unwind succeeds.
+- Fails closed for XMM save operations, machine-frame unwind, chained unwind records, unsupported operations and missing guest stack memory. It does not dispatch SEH handlers or language-specific exception personalities; chained records currently register only when exact targets are present, but execution refuses them until recursive chained unwind is implemented.
+- Added success and rollback tests. CI for this newest source revision is pending. No APK was built.
