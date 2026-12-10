@@ -309,6 +309,27 @@ fn arm64_condition(mnemonic: Mnemonic) -> Option<u32> {
     })
 }
 
+fn emit_sub_registers(
+    out: &mut Vec<u8>,
+    dst: Register,
+    rhs: Register,
+    is_64: bool,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "SUB destination must be a supported GPR",
+    })?;
+    let rn = rd;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "SUB source must be a supported GPR",
+    })?;
+    let base = if is_64 { 0xEB000000u32 } else { 0x6B000000u32 };
+    emit_word(out, base | (rm << 16) | (rn << 5) | rd);
+    Ok(())
+}
+
 fn emit_cmp_registers(
     out: &mut Vec<u8>,
     lhs: Register,
@@ -378,6 +399,23 @@ pub fn translate_x64_function_subset(
                 source_offset,
                 Some(condition),
             ));
+        } else if ins.mnemonic() == Mnemonic::Sub
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let dst = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(dst).is_some() && gpr64(rhs).is_some() {
+                emit_sub_registers(&mut out, dst, rhs, true, source_offset)?;
+            } else if gpr32(dst).is_some() && gpr32(rhs).is_some() {
+                emit_sub_registers(&mut out, dst, rhs, false, source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "SUB register width is unsupported",
+                });
+            }
         } else if ins.mnemonic() == Mnemonic::Cmp
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -509,6 +547,27 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1]);
+    }
+
+    #[test]
+    fn translates_sub_registers_and_branches_on_sub_flags() {
+        // sub rax, rcx; jb +0; ret
+        let result =
+            translate_x64_function_subset(&[0x48, 0x29, 0xC8, 0x72, 0x00, 0xC3], 0x8000)
+                .unwrap();
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xEB010000, 0x54000023, 0xD65F03C0]);
+
+        // sub eax, ecx -> SUBS W0, W0, W1 (zero extends X0)
+        let word = translate_x64_function_subset(&[0x29, 0xC8], 0x9000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(word.code[..4].try_into().unwrap()),
+            0x6B010000
+        );
     }
 
     #[test]
