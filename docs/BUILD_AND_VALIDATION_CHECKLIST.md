@@ -130,3 +130,30 @@ This repeats the same pre-runner pattern already seen on earlier commits. It is 
 **External gate required:** the repository owner must open the failed run in GitHub Actions and inspect the banner/details for runner provisioning, then check repository Settings → Actions → General (whether Actions are enabled and allowed actions/runners), account billing/Actions minutes or spending limits, and any organization/repository policy restricting hosted runners. If GitHub displays a service-side runner error, wait for service recovery. Once a job actually receives a runner, rerun the affected workflow and capture the first real step failure, if any.
 
 Current result: task 2 has been investigated to the limit of the available repository connection, but cannot be declared complete until a hosted runner executes the workflows. There is no validated diagnostics APK and no playable game APK. Do not proceed to task 3 until Gate A has real test/build output.
+
+
+## Build recovery task 2 — Gate A restored and validated (2026-12-10)
+
+**Task 2 is complete for the current validated commit** d286ae94f22aca25d4f01e465e3270114d856b45. The repository was made public by its owner, after which hosted runners started and exposed real source errors instead of failing before the first step.
+
+Corrections made from actual CI output:
+- Fixed the UNWIND_INFO parser's extra-slot value width (u16 to u32).
+- Corrected the ADVAPI32 import-family classifier for Registry and Security symbols.
+- Corrected regression expectations and bounded-function fixtures for AArch64 branch offsets and terminal control flow.
+- Added Rust formatting normalization to the x64 workflow and committed the formatted Rust sources.
+- Replaced a direct Vulkan 1.1 symbol reference with a guarded instance-procedure lookup for vkGetPhysicalDeviceFeatures2, avoiding an unresolved Android loader symbol on the minimum supported API.
+
+Successful pull-request validation for the exact commit:
+- x64 formatting and host tests: run **48631763119**, job **149457291883** — success; **126 Rust tests passed**, 0 failed.
+- Native research checks: run **48631762918** — both jobs succeeded. Android ARM64 target compilation and host Cargo tests passed; **126 Rust tests passed**, 0 failed.
+- Python package-inspector checks: run **48631762918**, job **149457290815** — compile passed; **5 Python tests passed**.
+- Android diagnostics build: run **48631762904**, job **149457291431** — Gradle build succeeded, APK existence check passed, artifact upload succeeded.
+
+Diagnostics artifact:
+- Name: surroundead-android-diagnostics-only-not-the-game
+- Artifact ID: 16447433023
+- ZIP size: **1,160,943 bytes**
+- Uploaded ZIP SHA-256: 542a4a9d248691175cde0c5152f7b9e708b1b0c3fad03aeae6bfa994b6e102c6
+- Download: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48631762904/artifacts/16447433023
+
+This completes the CI/build recovery task and Gate A for the diagnostic/research foundation. **It does not produce a playable SurrounDead port.** The artifact is explicitly a diagnostics APK. Gate B still requires real-device SAF provider tests; Gate C still requires reading and validating the two actual game Pak files. No Pak index, VFS, game runtime, renderer or gameplay has been implemented.
