@@ -106,3 +106,8 @@ This is still only memory placement. It does not register unwind tables, run TLS
 
 
 `GuestThreadContext` now exposes bounded ADD/SUB helpers and x86 condition evaluation backed by `x64_flags.rs`. These are state-semantic building blocks only; the decode/dispatch loop and memory operand interpreter remain missing.
+
+
+### Bounded interpreter
+
+`interpreter::step` executes a small register-only subset against `GuestThreadContext`: NOP, register MOV/ADD/SUB/CMP/AND/OR/XOR/TEST, CDQE, register MOVSXD, direct JMP and direct Jcc. It rejects memory operands, immediates, calls/returns, SIMD, atomics and OS services. It is not a full CPU executor.
