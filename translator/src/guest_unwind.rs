@@ -15,6 +15,7 @@ pub enum GuestUnwindError {
     EmptyModule,
     DuplicateModule(u64),
     UnknownModule(u64),
+    NoFunctionForIp(u64),
     TruncatedTable,
     InvalidTable,
     OverlappingFunctions,
@@ -127,7 +128,7 @@ impl GuestUnwindRegistry {
         thread: &mut GuestThreadContext,
         memory: &GuestMemory,
     ) -> Result<u64, GuestUnwindError> {
-        let (module, entry) = self.lookup(thread.rip).ok_or(GuestUnwindError::UnknownModule(0))?;
+        let (module, entry) = self.lookup(thread.rip).ok_or(GuestUnwindError::NoFunctionForIp(thread.rip))?;
         if entry.info.chained_function.is_some() {
             return Err(GuestUnwindError::ChainedUnwindUnsupported);
         }
@@ -156,6 +157,7 @@ impl GuestUnwindRegistry {
                 }
                 2 => advance_rsp(&mut next, u64::from(code.info) * 8 + 8)?,
                 3 => {
+                    if entry.info.frame_register == 0 { return Err(GuestUnwindError::InvalidSavedRegister(0)); }
                     let reg = usize::from(entry.info.frame_register);
                     let frame = *next.gpr.get(reg).ok_or(GuestUnwindError::InvalidSavedRegister(entry.info.frame_register))?;
                     let displacement = u64::from(entry.info.frame_offset) * 16;
@@ -219,6 +221,62 @@ mod tests {
         assert_eq!(found.module_id, 4);
         assert_eq!(function.function.begin_rva, 0x20);
         assert_eq!(registry.lookup(0x1400_0060), None);
+    }
+
+    #[test]
+    fn unwinds_supported_push_nonvolatile_frame_and_restores_guest_rip() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::{GuestThreadContext, ThreadState};
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x88].copy_from_slice(&[1, 1, 1, 0, 1, 0x30, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(8, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x8000, 0xBEEF_BEEF_BEEF_BEEF).unwrap(); // saved RBX
+        memory.write_u64(0x8008, 0x1400_9000).unwrap(); // caller return address
+        let mut thread = GuestThreadContext::new(
+            0x1400_0030,
+            GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(),
+            8,
+            3,
+        );
+        assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_9000));
+        assert_eq!(thread.gpr[3], 0xBEEF_BEEF_BEEF_BEEF);
+        assert_eq!(thread.gpr[4], 0x8010);
+        assert_eq!(thread.rip, 0x1400_9000);
+        assert_eq!(thread.state, ThreadState::Running);
+    }
+
+    #[test]
+    fn failed_unwind_does_not_mutate_guest_thread_context() {
+        use crate::guest_memory::GuestMemory;
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x88].copy_from_slice(&[1, 1, 1, 0, 1, 0x30, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(9, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let memory = GuestMemory::new();
+        let mut thread = GuestThreadContext::new(
+            0x1400_0030,
+            GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(),
+            9,
+            4,
+        );
+        let before = thread.clone();
+        assert!(matches!(registry.unwind_one_frame(&mut thread, &memory), Err(GuestUnwindError::Memory(_))));
+        assert_eq!(thread, before);
     }
 
     #[test]
