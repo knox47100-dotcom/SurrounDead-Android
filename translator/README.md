@@ -27,6 +27,7 @@ The CLI now also reads x64 `.pdata` runtime-function records and, when ranges ma
 The `arm64` module is a deliberately fail-closed encoder prototype, not yet a usable recompiler. It currently translates only:
 - `NOP` and plain `RET`;
 - `MOVSXD r64, r/m32` for register sources (`SXTW`) and a bounded base-plus-positive-displacement memory form (`LDRSW`); indexed and negative-displacement forms remain rejected;
+- `CDQE` (`48 98`) as `SXTW X0, W0`; operand-size-default `CWDE` and `CDQ` remain unsupported and fail closed;
 - direct unconditional `JMP` within a bounded function;
 - register-to-register `CMP`, `SUB`, `AND`, `OR` and `XOR` (32/64-bit) plus a limited set of direct conditional branches (`JE/JNE`, unsigned/signed comparisons, sign and overflow), using two-pass internal-target fixups;
 - 64-bit register-to-register `MOV`;
