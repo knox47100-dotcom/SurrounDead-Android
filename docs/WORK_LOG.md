@@ -496,3 +496,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added `GuestProgram::run_dll_main`, which invokes a guest DLL entry point with the Windows x64 `(module, reason, reserved)` argument registers, shadow space, guest return sentinel and BOOL result capture. Caller architectural context is restored; LastError is preserved.
 - The PE DLL metadata registry now records the validated image entry point when parsing a PE file, allowing the caller to locate DllMain. It is still the caller's responsibility to sequence TLS callbacks, DllMain, dependency initialization, failure rollback and detach/unload notifications.
 - A TLS callback integration test initially failed because the synthetic guest stack had not been mapped into GuestMemory. The fixture was corrected; a fresh CI run is required. No actual DLL entry point has been executed.
+
+
+## 83. Language-specific exception handler metadata lookup (2026-12-10)
+
+- Added `language_handler_for_ip` to the guest unwind registry. It returns a validated guest handler address and distinguishes EHANDLER, UHANDLER and combined flags for the function containing the guest IP.
+- Added a synthetic metadata lookup test. This is only handler discovery: it does not construct complete EXCEPTION_RECORD/CONTEXT structures, invoke `__C_specific_handler` or C++ personalities, dispatch VEH/SEH, or implement exception continuation/search/unwind semantics.
