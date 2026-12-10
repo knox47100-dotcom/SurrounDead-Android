@@ -723,3 +723,12 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Tests cover cross-region JMP, CALL/RET, external target handoff, loop budget exhaustion and invalid region maps.
 - This is an interpreter dispatcher, not execution of cached ARM64 translated code; external targets are not invoked. The native translated-code dispatcher and Windows API bridge remain missing.
 - Commits: `75e1b731a0d85d7a5b6a565d80a3bed0a5111185`, `702255df3cd7f61bc35a95433953a1a6bdbd995b`. CI pending; see [WORK_LOG.md](WORK_LOG.md).
+
+
+## 56. Indirect calls and first Win32 memory-service bridge (2026-12-10)
+
+- Interpreter now distinguishes external CALL targets from external branches and supports indirect CALL/JMP via GPR or checked guest memory. This is needed for import-table call patterns.
+- Added `win32_services.rs` with a registry for selected memory APIs: memcpy, memmove, memset, RtlCopyMemory, RtlMoveMemory, RtlZeroMemory and RtlFillMemory. Calls use Windows x64 integer argument registers, validate the return address/stack, use GuestMemory permissions and cap operations at 16 MiB. No arbitrary host function pointer invocation is used.
+- `GuestProgram::run_with_services` can route an external indirect CALL target to a registered service, execute it and resume at the guest return address. This is a narrow initial bridge, not a complete Win32 API implementation.
+- Commits: `4c9256b357ceb610ee39b06e21409b3423f9bbf7`, `d2350e1f5b63a60e9358a09b4ba34916a67a3493`, `30fde7fb37cc31f8261243adf6f1c8292aafe81c`, `9cf45b07ddbce05c3659886494bb7ef2fadb6c6c`, `f89a68a192a0df872dc62fa7fa519db0ec071e8c`, `bd89d1302ef27b225a26e0df1ddc0e3507332384`. CI pending.
+- Next: validate, then implement virtual-memory/heap services; many other Windows and Unreal subsystems remain blockers.
