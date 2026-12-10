@@ -48,7 +48,7 @@ The Android diagnostics app now has an additional PeMetadataInspector component.
 - names of DLLs and imported symbol names from the normal PE import table;
 - names of DLLs and imported symbol names from the delay-load import table.
 
-It reads only bounded executable headers and import-name strings. It does not execute, unpack, patch, hash, rename, delete or write to the game files. Some Android document providers expose non-seekable descriptors; in that case the probe reports a read failure rather than copying the executable elsewhere.
+It reads only bounded executable headers and import-name strings. The delay-load parser handles both RVA-based descriptors and the legacy VA-based form by checking the descriptor attribute bit and converting addresses relative to ImageBase. It does not execute, unpack, patch, hash, rename, delete or write to the game files. Some Android document providers expose non-seekable descriptors; in that case the probe reports a read failure rather than copying the executable elsewhere.
 
 This is an initial dependency inventory only. PE import tables do not reveal every dynamically loaded module, function lookup, Unreal plugin or runtime dependency.
 
@@ -108,7 +108,7 @@ The MIT license permits reuse subject to preserving its notice, but any future r
 5. Only then prototype one bounded function on ARM64 and verify its output against the original x64 function on a separate test host.
 6. Audit UE5.6 graphics, audio, threading, memory, file and IoStore boundaries before attempting a game boot.
 
-The PE inspector was expanded to report section metadata, image base/entry point, normal and delay-load DLL imports with bounded symbol names, and the .pdata exception-directory range count. This still does not detect every runtime-loaded DLL, every dynamically resolved function, or prove that any function can be recompiled.
+The PE inspector reports section metadata, image base/entry point, normal and delay-load DLL imports with bounded symbol names, and the .pdata exception-directory range count. Its delay-load path was corrected to distinguish RVA-based and legacy VA-based descriptors/thunk entries as specified by Microsoft. This still does not detect every runtime-loaded DLL, every dynamically resolved function, or prove that any function can be recompiled.
 
 
 ## Graphics backend finding
