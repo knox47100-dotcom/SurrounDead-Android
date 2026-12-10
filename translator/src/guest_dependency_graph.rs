@@ -5,11 +5,14 @@
 //! back-edges and must be handled by a future map-all-then-bind-all transaction.
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::pe_image::{map_pe64_image, preferred_image_base, PeImageError};
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DependencyGraphError {
     InvalidModuleName(String),
     DuplicateModule(String),
     EmptyRoots,
+    InvalidPe(PeImageError),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -47,6 +50,21 @@ impl GuestDependencyGraph {
         }
         self.modules.insert(key, deps.into_iter().collect());
         Ok(())
+    }
+
+    /// Parse a real AMD64 PE file and add its normal plus delay-import DLLs.
+    /// The preferred image base is used only for metadata parsing; no guest memory
+    /// is modified and no image is executed.
+    pub fn insert_pe_file(&mut self, module: &str, file: &[u8]) -> Result<(), DependencyGraphError> {
+        let preferred = preferred_image_base(file)
+            .map_err(DependencyGraphError::InvalidPe)?;
+        let image = map_pe64_image(file, preferred)
+            .map_err(DependencyGraphError::InvalidPe)?;
+        let dependencies = image.imports.iter()
+            .chain(image.delay_imports.iter())
+            .map(|import| import.dll.as_str())
+            .collect::<BTreeSet<_>>();
+        self.insert(module, dependencies)
     }
 
     pub fn contains(&self, module: &str) -> bool {
