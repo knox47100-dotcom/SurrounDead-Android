@@ -100,7 +100,7 @@ impl GuestUnwindRegistry {
 
     pub fn lookup(&self, instruction_pointer: u64) -> Option<(&GuestUnwindModule, &GuestUnwindFunction)> {
         for module in self.modules.values() {
-            let offset = instruction_pointer.checked_sub(module.image_base)?;
+            let Some(offset) = instruction_pointer.checked_sub(module.image_base) else { continue; };
             if offset >= module.image_size as u64 { continue; }
             let rva = u32::try_from(offset).ok()?;
             let index = module.functions.partition_point(|entry| entry.function.begin_rva <= rva);
@@ -160,7 +160,7 @@ mod tests {
     #[test]
     fn rejects_chained_unwind_records_that_do_not_resolve_inside_module() {
         let mut image = vec![0u8; 0x200];
-        image[0x80..0x8c].copy_from_slice(&[0x21, 1, 0, 0, 0x20, 0, 0, 0, 0x60, 0, 0, 0]);
+        image[0x80..0x90].copy_from_slice(&[0x21, 1, 0, 0, 0x20, 0, 0, 0, 0x60, 0, 0, 0, 0x90, 0, 0, 0]);
         let mut pdata = vec![0u8; 12];
         put_u32(&mut pdata, 0, 0x20);
         put_u32(&mut pdata, 4, 0x60);
