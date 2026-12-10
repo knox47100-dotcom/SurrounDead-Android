@@ -69,10 +69,7 @@ pub fn apply_base_relocations(
             u32::from_le_bytes(directory[cursor + 4..cursor + 8].try_into().unwrap()) as usize;
 
         // A zero-filled tail is directory padding, not a relocation block.
-        if page_rva == 0
-            && block_size == 0
-            && directory[cursor..].iter().all(|byte| *byte == 0)
-        {
+        if page_rva == 0 && block_size == 0 && directory[cursor..].iter().all(|byte| *byte == 0) {
             break;
         }
         if block_size < 8 || (block_size - 8) % 2 != 0 {
