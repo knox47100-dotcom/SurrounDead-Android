@@ -43,6 +43,17 @@ pub struct GuestXmmContext { pub xmm: [u128; 16] }
 
 impl Default for GuestXmmContext { fn default() -> Self { Self { xmm: [0; 16] } } }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestLanguageHandlerKind { Exception, Unwind, ExceptionAndUnwind }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestLanguageHandler {
+    pub module_id: u64,
+    pub function_begin_rva: u32,
+    pub handler_address: u64,
+    pub kind: GuestLanguageHandlerKind,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestUnwindModule {
     pub module_id: u64,
@@ -111,6 +122,25 @@ impl GuestUnwindRegistry {
         let module = GuestUnwindModule { module_id, image_base, image_size: image.len(), functions };
         self.modules.insert(module_id, module);
         Ok(self.modules.get(&module_id).expect("module inserted"))
+    }
+
+    /// Return validated EHANDLER/UHANDLER metadata for the function containing IP.
+    /// This identifies a guest handler address; it does not execute or emulate SEH.
+    pub fn language_handler_for_ip(&self, instruction_pointer: u64) -> Option<GuestLanguageHandler> {
+        let (module, entry) = self.lookup(instruction_pointer)?;
+        let rva = entry.info.handler_or_chain_rva?;
+        let kind = match entry.info.flags & 3 {
+            1 => GuestLanguageHandlerKind::Exception,
+            2 => GuestLanguageHandlerKind::Unwind,
+            3 => GuestLanguageHandlerKind::ExceptionAndUnwind,
+            _ => return None,
+        };
+        Some(GuestLanguageHandler {
+            module_id: module.module_id,
+            function_begin_rva: entry.function.begin_rva,
+            handler_address: module.image_base.checked_add(u64::from(rva))?,
+            kind,
+        })
     }
 
     pub fn lookup(&self, instruction_pointer: u64) -> Option<(&GuestUnwindModule, &GuestUnwindFunction)> {
@@ -405,6 +435,22 @@ mod tests {
         assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_A000));
         assert_eq!(thread.gpr[4], 0x8800);
         assert_eq!(thread.rip, 0x1400_A000);
+    }
+
+    #[test]
+    fn returns_validated_guest_language_handler_metadata_without_executing_it() {
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x88].copy_from_slice(&[9, 1, 0, 0, 0xA0, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(21, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        assert_eq!(registry.language_handler_for_ip(0x1400_0030), Some(GuestLanguageHandler {
+            module_id: 21,
+            function_begin_rva: 0x20,
+            handler_address: 0x1400_00A0,
+            kind: GuestLanguageHandlerKind::Exception,
+        }));
     }
 
 }
