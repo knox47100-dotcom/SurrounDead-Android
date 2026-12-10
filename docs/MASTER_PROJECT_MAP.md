@@ -368,3 +368,10 @@ Only after the real game starts:
 - The current Android manifest does not opt into `android:largeHeap`, so its applicable input remains the normal class.
 - The change is source-only and unverified until Cargo tests/build execute on a real runner. No playable APK or game runtime exists.
 - Next: restore actual CI execution; then continue with SAF device tests and real Pak footer verification. Do not implement the Pak index based on synthetic footer fixtures alone.
+
+
+## 25. Latest continuation — exact heap-budget regression expectations (2026-12-10)
+
+- Follow-up commit 32476ea23829746a46afc08d82f562db81c58f56 corrects the new test's expected values to compare exact byte arithmetic. The policy multiplies the byte count by 7,000 basis points before integer division; comparing against rounded whole-MiB values would have made a valid implementation fail.
+- A repository source check found no additional `MemorySnapshot` construction sites in `translator/src/lib.rs`; the visible struct literals are in the resource planner's own tests. Full repository compilation is still required to prove there are no other call sites.
+- No build or test has been claimed. The branch needs an actual Cargo test run and Android build before this change is considered verified.
