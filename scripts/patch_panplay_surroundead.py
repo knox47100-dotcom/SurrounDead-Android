@@ -227,7 +227,7 @@ contents = next((app / "src/main/java").rglob("Contents.kt"))
 contents_text = contents.read_text()
 for old, new in {
     'title = "Rootfs"': 'title = "Sistema base (Bionic)"',
-    'note = "Android bionic userland for Wine"': 'note = "Sistema base que permite ejecutar Wine en Android"',
+    'note = "Android bionic userland for Wine"': 'note = "Sistema base Bionic de GameNative; licencia no verificada por este proyecto"',
     'title = "Wine (Proton)"': 'title = "Compatibilidad Windows (Proton)"',
     'note = "Proton Wine, ARM64EC build"': 'note = "Compatibilidad Windows adaptada a ARM64"',
     'title = "FEX"': 'title = "Traductor de CPU (FEX)"',
@@ -458,7 +458,7 @@ main_text = main_text.replace(
 )
 main_text = main_text.replace(
     "                onLaunch = { runShortcut(it) }\n            )",
-    "                onLaunch = { runShortcut(it) },\n                containerReady = isContainerSetup && !isSettingUp,\n                onOpenComponents = { selectedTab = AppTab.Components }\n            )",
+    "                onLaunch = { runShortcut(it) },\n                containerReady = isContainerSetup || isSettingUp,\n                onOpenComponents = { selectedTab = AppTab.Components }\n            )",
     1
 )
 run_anchor = "                GameSession.set(sc, exePath)"
@@ -585,7 +585,6 @@ object SurrounDeadGraphics {
             gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "FrameRateLimit", "30.000000")
             gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "bUseVSync", "False")
             gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "bUseDynamicResolution", "False")
-            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "FullscreenMode", "0")
             gameText = setIniValue(gameText, "ScalabilityGroups", "sg.ViewDistanceQuality", preset.sgView.toString())
             gameText = setIniValue(gameText, "ScalabilityGroups", "sg.ShadowQuality", preset.sgShadow.toString())
             gameText = setIniValue(gameText, "ScalabilityGroups", "sg.PostProcessQuality", preset.sgPost.toString())
