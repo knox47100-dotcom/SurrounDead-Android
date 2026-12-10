@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::import_plan::{import_key, ImportPlanError};
-use crate::pe_exports::{ExportTarget, PeExportTable};
-use crate::pe_image::PeImport;
+use crate::pe_exports::{parse_pe_exports, ExportTarget, PeExportError, PeExportTable};
+use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError, PeImport};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestDllModule {
@@ -28,11 +28,13 @@ pub enum GuestDllError {
     ForwarderDepthExceeded,
     AddressOverflow,
     Import(ImportPlanError),
+    PeImage(PeImageError),
+    PeExport(PeExportError),
 }
 
-impl From<ImportPlanError> for GuestDllError {
-    fn from(value: ImportPlanError) -> Self { Self::Import(value) }
-}
+impl From<ImportPlanError> for GuestDllError { fn from(value: ImportPlanError) -> Self { Self::Import(value) } }
+impl From<PeImageError> for GuestDllError { fn from(value: PeImageError) -> Self { Self::PeImage(value) } }
+impl From<PeExportError> for GuestDllError { fn from(value: PeExportError) -> Self { Self::PeExport(value) } }
 
 #[derive(Debug, Default)]
 pub struct GuestDllRegistry {
@@ -46,6 +48,23 @@ impl GuestDllRegistry {
     }
 
     pub fn module_count(&self) -> usize { self.modules.len() }
+
+    /// Parse and register a PE DLL's exports for its chosen guest base.
+    /// The caller must separately map this DLL into GuestMemory before executing
+    /// code or publishing its addresses to another image's IAT.
+    pub fn register_pe_file_exports(
+        &mut self,
+        name: &str,
+        file: &[u8],
+        guest_base: u64,
+        max_exports: usize,
+    ) -> Result<(), GuestDllError> {
+        let image = map_pe64_image(file, guest_base)?;
+        let (export_rva, export_size) = read_pe_data_directory(file, 0)?;
+        let exports = parse_pe_exports(&image.image, export_rva, export_size, max_exports)?;
+        self.register_module(name, guest_base, u64::from(image.size_of_image), exports)
+    }
+
 
     pub fn register_module(
         &mut self,
