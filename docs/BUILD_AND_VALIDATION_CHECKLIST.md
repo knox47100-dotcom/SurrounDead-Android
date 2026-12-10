@@ -85,3 +85,5 @@ Synthetic tests cover both encodings, case-insensitive matching, empty input and
 ## Latest CI observation (2026-12-10, after API audit work)
 
 Runs 48613948860 (Android push), 48613942233 (native PR), 48613942220 (decoder PR), 48613942219 (Android PR), and the newest PR runs 48613964482 / 48613964429 / 48613964348 all failed before any job step. Raw job metadata still reports `runner_id: 0`, an empty runner name and `steps: []`. No compiler or test command ran, so these runs do not indicate whether the new source compiles. Do not retry blindly or infer a source failure from this startup state.
+
+Additional CI recheck after delay-load import work: runs 48614175252 (Android push), 48614152119 (native push), 48614168051 (native PR), 48614168008 (decoder PR), and 48614168036 (Android PR) also ended before the first step. The Android job reports runner_id 0, empty runner name and zero steps; native/decoder jobs show the same startup pattern. No source validation has occurred.
