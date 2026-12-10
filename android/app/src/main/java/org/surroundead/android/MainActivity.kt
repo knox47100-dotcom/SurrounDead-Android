@@ -292,7 +292,12 @@ class MainActivity : Activity() {
             val uri: Uri = data?.data ?: return
             try {
                 GameFolderAccess.remember(this, uri)
-                if (launchRequested) {\n                    launchRequested = false\n                    startExperimentalLaunch(GameFolderAccess.remembered(this)!!)\n                } else {\n                    startGameFolderScan(uri)\n                }
+                if (launchRequested) {
+                    launchRequested = false
+                    startExperimentalLaunch(GameFolderAccess.remembered(this)!!)
+                } else {
+                    startGameFolderScan(uri)
+                }
             } catch (error: Exception) {
                 gameFolderReport = "No se pudo acceder a la carpeta: ${error.message}"
                 showDiagnostics()
@@ -421,7 +426,8 @@ class MainActivity : Activity() {
         }
     }
 
-    private external fun nativeVulkanReport(): String\n    private external fun nativeAttemptLoadPe(fd: Int, fileSize: Long): String
+    private external fun nativeVulkanReport(): String
+    private external fun nativeAttemptLoadPe(fd: Int, fileSize: Long): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
