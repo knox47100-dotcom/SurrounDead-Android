@@ -417,3 +417,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - `UWOP_SET_FPREG` now validates the frame register against the Windows x64 nonvolatile GPR set before reading it. This prevents invalid volatile/RSP frame-register values from changing guest RSP.
 - CI was rerun by the branch workflow after this commit. Until that run passes, the change is not marked validated.
 - Stage 1 remains OPEN: TLS callbacks are only returned as work items, GS-base/GS-relative execution is absent, DLL loading and export forwarding are not implemented, and unwind chaining/XMM/machine-frame/SEH language handlers remain unsupported. No APK or real SurrounDead launch.
+
+
+## 72. GS-relative guest access and TLS callback dispatch (2026-12-10)
+
+- Added an interpreter entry point that accepts an explicit guest GS base and applies it to GS-prefixed memory operands. Non-GS segment overrides remain rejected; GS access without a supplied base fails closed. Includes absolute GS-relative memory tests.
+- `GuestTebManager::gs_base(thread_id)` now exposes the guest TEB base for that explicit interpreter entry point. This is guest-address emulation only: no host GS register installation or scheduler context switch exists.
+- Added a guest TLS callback invocation path in `GuestProgram`: Windows x64 arguments are marshalled as RCX=module base, RDX=reason, R8=reserved; it reserves the 32-byte shadow area and return slot, uses a guest sentinel return address, executes through the existing bounded dispatcher, and restores the caller's architectural context after a normal return. A callback that does not return to the sentinel fails closed. Synthetic tests cover normal RET and non-returning budget exhaustion.
+- Callback invocation is now possible only for callback code already registered in `GuestProgram` and only within the currently implemented interpreter instruction subset. It is not yet a complete loader-managed process/thread attach-detach lifecycle, does not handle callback failures/SEH, and does not prove compatibility with the game's TLS callbacks.
+- Latest Android test run: Rust translator suite reported 243 passed, 0 failed; Kotlin unit-test compilation could not resolve JUnit because Maven Central returned HTTP 429. New GS/TLS-callback changes require a fresh CI run before validation.
+- Stage 1 remains OPEN: no full DLL/export/forwarder/API-set loader, no host GS integration, no complete x64 SEH/language handler or chained/XMM/machine-frame unwind, and no real game executable validation. No APK or game launch.
