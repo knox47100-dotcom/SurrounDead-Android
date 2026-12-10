@@ -1,4 +1,4 @@
-name: Android diagnostics build
+name: Android compatibility tests (no APK artifacts)
 
 on:
   push:
@@ -27,8 +27,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build ARM64 diagnostics APK (not the game)
+  test:
+    name: Run native and Android unit tests only
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -37,7 +37,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Test x64-to-ARM64 inspector
+      - name: Test x64-to-ARM64 research components
         run: cargo test --manifest-path translator/Cargo.toml
 
       - name: Set up Java 17
@@ -59,19 +59,5 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Run Android unit tests
+      - name: Run Android unit tests only
         run: gradle --no-daemon :android:app:testDebugUnitTest
-
-      - name: Build debug diagnostics APK
-        run: gradle --no-daemon :android:app:assembleDebug
-
-      - name: Verify APK exists
-        run: test -s android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload diagnostics APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: surroundead-android-diagnostics-only-not-the-game
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
