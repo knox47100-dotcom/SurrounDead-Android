@@ -1,3 +1,5 @@
+> **SUPERSEDED — 2026-12-10:** This Box64/Wine Windows-compatibility route is not the requested product architecture. The user explicitly requires a native ARM64 Android game runtime, not a Winlator-like Windows execution environment. Keep this file only as historical research; do not make Box64/Wine the main project path or claim it satisfies the requirement.
+
 # Internal Windows x64 runtime — architecture decision record
 
 **Date:** 2026-12-10  
