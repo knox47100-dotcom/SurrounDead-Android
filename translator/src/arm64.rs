@@ -175,6 +175,30 @@ mod tests {
     }
 
     #[test]
+    fn translates_simple_64_bit_memory_load_and_store() {
+        // mov rax, [rcx]; mov [rdx], rax
+        let result = translate_x64_subset(
+            &[0x48, 0x8B, 0x01, 0x48, 0x89, 0x02],
+            0x1000,
+        )
+        .unwrap();
+        assert_eq!(result.instruction_count, 2);
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xF9400020, 0xF9000040]);
+    }
+
+    #[test]
+    fn rejects_indexed_or_displaced_memory_operands() {
+        // mov rax, [rcx+8]; mov rax, [rcx+rdx*2]
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x41, 0x08], 0x1000).is_err());
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x04, 0x51], 0x1000).is_err());
+    }
+
+    #[test]
     fn translates_full_width_immediate() {
         // mov rax, 0x1122334455667788
         let bytes = [0x48, 0xB8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11];
