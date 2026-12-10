@@ -117,9 +117,7 @@ pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
             FlowControl::Call
             | FlowControl::ConditionalBranch
             | FlowControl::UnconditionalBranch
-            | FlowControl::XbeginXabortXend => {
-                Some(instruction.near_branch_target())
-            }
+            | FlowControl::XbeginXabortXend => Some(instruction.near_branch_target()),
             _ => None,
         };
         if let Some(target) = direct_target {
