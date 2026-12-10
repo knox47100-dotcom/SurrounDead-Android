@@ -199,10 +199,20 @@ impl Win32MemoryServices {
             Win32MemoryService::VirtualProtect => {
                 let new_access = windows_page_access(third as u32)?;
                 let old_protection_address = thread.gpr[9];
-                memory.check_write(old_protection_address, 4)?;
                 let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
-                let old_access = vm.protect(memory, destination, checked_length(second)?, new_access)?;
-                memory.write_u32(old_protection_address, windows_page_protection(old_access)?)?;
+                let old_access = vm
+                    .allocation(destination)
+                    .ok_or(ServiceError::GuestVirtualMemory(GuestVirtualMemoryError::UnknownAllocation))?
+                    .access;
+                let old_protection = windows_page_protection(old_access)?;
+                vm.protect_with_output(
+                    memory,
+                    destination,
+                    checked_length(second)?,
+                    new_access,
+                    old_protection_address,
+                    old_protection,
+                )?;
                 Some(1)
             }
             Win32MemoryService::GetLastError => Some(u64::from(thread.last_error)),
