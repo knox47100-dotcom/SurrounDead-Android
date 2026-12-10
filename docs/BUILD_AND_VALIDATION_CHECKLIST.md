@@ -197,3 +197,17 @@ The user supplied the on-device inventory from the POCO C71: 272 documents exami
 - [ ] Demonstrate a translated engine function executing under a correct ARM64 ABI, TLS, unwind and API runtime.
 
 **Task 2 audit is complete; implementation feasibility is not.** The current translator is a small instruction subset, not a complete x64 recompiler. No playable build is produced by this milestone.
+
+
+## Task 3 — Windows API bridge scope (2026-12-10)
+
+- [x] Define subsystem mapping candidates for Windows imports (OS/runtime, memory, threads, graphics, audio, input, network, crypto and COM/shell).
+- [x] Define fail-closed symbol registry and explicit unsupported-symbol behavior.
+- [x] Define required exact import census, dynamic API discovery, guest ABI, handle/memory model and vertical-slice acceptance criteria.
+- [ ] Extract the complete symbol-level normal and delay-load import inventory from the actual Shipping EXE.
+- [ ] Identify dynamically resolved API targets and startup-critical call paths.
+- [ ] Implement and test the x64 guest ABI/call thunks and handle/memory model.
+- [ ] Implement only proven startup-critical Windows API replacements.
+- [ ] Demonstrate a real engine startup milestone on the Android device.
+
+**Task 3 status: scope documented; runtime and API bridge implementation not started.** See `docs/WINDOWS_API_BRIDGE_PLAN.md`. Do not interpret the subsystem table as implemented compatibility.
