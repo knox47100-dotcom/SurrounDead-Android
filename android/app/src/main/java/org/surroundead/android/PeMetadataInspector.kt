@@ -9,9 +9,9 @@ import java.nio.ByteOrder
 /**
  * Bounded, read-only PE metadata reader.
  *
- * Reads PE headers, section metadata, normal imports, delay-load imports and
- * the exception-directory entry count. It never maps, loads, executes,
- * extracts or writes the executable.
+ * Reads PE headers, sections, imported DLLs and imported symbols from the
+ * normal and delay-load tables. It never maps, loads, executes, extracts or
+ * writes the executable.
  */
 object PeMetadataInspector {
     private data class Section(
@@ -36,8 +36,8 @@ object PeMetadataInspector {
                         val buffer = ByteBuffer.allocate(size).order(ByteOrder.LITTLE_ENDIAN)
                         channel.position(offset)
                         while (buffer.hasRemaining()) {
-                            val read = channel.read(buffer)
-                            if (read <= 0) error("No se pudo leer el encabezado PE completo")
+                            val count = channel.read(buffer)
+                            if (count <= 0) error("No se pudo leer el encabezado PE completo")
                         }
                         buffer.flip()
                         return buffer
@@ -47,37 +47,39 @@ object PeMetadataInspector {
                     fun u32(offset: Long) = readAt(offset, 4).int.toLong() and 0xffffffffL
                     fun u64(offset: Long) = readAt(offset, 8).long
                     fun ascii(offset: Long, max: Int = 260): String {
-                        val out = StringBuilder()
-                        for (i in 0 until max) {
-                            val b = readAt(offset + i, 1).get().toInt() and 0xff
-                            if (b == 0) break
-                            if (b !in 32..126) break
-                            out.append(b.toChar())
+                        val result = StringBuilder()
+                        for (index in 0 until max) {
+                            val value = readAt(offset + index, 1).get().toInt() and 0xff
+                            if (value == 0) break
+                            if (value !in 32..126) break
+                            result.append(value.toChar())
                         }
-                        return out.toString()
+                        return result.toString()
                     }
 
                     require(u16(0) == 0x5a4d) { "No es un ejecutable MZ/PE" }
                     val peOffset = u32(0x3c)
                     require(peOffset < 16L * 1024 * 1024) { "Cabecera PE fuera del rango permitido" }
                     require(u32(peOffset) == 0x00004550L) { "Firma PE no encontrada" }
+
                     val coff = peOffset + 4
                     val machine = u16(coff)
                     val sectionCount = u16(coff + 2)
                     val optionalSize = u16(coff + 16)
                     require(sectionCount in 1..96) { "Número de secciones PE no válido" }
+
                     val optional = coff + 20
                     val magic = u16(optional)
                     require(magic == 0x20b || magic == 0x10b) { "Formato PE opcional no reconocido" }
                     val is64 = magic == 0x20b
                     val minimumOptional = if (is64) 112 else 96
                     require(optionalSize >= minimumOptional) { "Cabecera opcional PE truncada" }
+
                     val subsystem = u16(optional + 68)
                     val entryRva = u32(optional + 16)
                     val imageBase = if (is64) u64(optional + 24) else u32(optional + 28)
                     val directoryBase = optional + minimumOptional
-                    val numberOfDirectoriesOffset = optional + if (is64) 108 else 92
-                    val directoryCount = u32(numberOfDirectoriesOffset)
+                    val directoryCount = u32(optional + if (is64) 108 else 92)
 
                     fun directory(index: Int): Pair<Long, Long> {
                         val requiredSize = minimumOptional + (index + 1) * 8
@@ -97,13 +99,15 @@ object PeMetadataInspector {
                                 if (value != 0) append(value.toChar())
                             }
                         }
-                        sections.add(Section(
-                            name = name,
-                            virtualAddress = u32(base + 12),
-                            virtualSize = u32(base + 8),
-                            rawOffset = u32(base + 20),
-                            rawSize = u32(base + 16)
-                        ))
+                        sections.add(
+                            Section(
+                                name = name,
+                                virtualAddress = u32(base + 12),
+                                virtualSize = u32(base + 8),
+                                rawOffset = u32(base + 20),
+                                rawSize = u32(base + 16)
+                            )
+                        )
                     }
 
                     fun rvaToOffset(rva: Long): Long {
@@ -111,55 +115,81 @@ object PeMetadataInspector {
                         val section = sections.firstOrNull {
                             rva >= it.virtualAddress &&
                                 rva - it.virtualAddress < maxOf(it.virtualSize, it.rawSize)
-                        } ?: error("RVA no pertenece a ninguna sección")
+                        } ?: error("RVA 0x${rva.toString(16)} no pertenece a una sección")
                         val delta = rva - section.virtualAddress
-                        require(delta < section.rawSize) { "RVA no tiene datos en disco" }
+                        require(delta < section.rawSize) { "RVA sin datos en disco" }
                         return section.rawOffset + delta
                     }
 
-                    fun importNames(rva: Long, descriptorSize: Int, nameOffset: Long): List<String> {
-                        if (rva == 0L) return emptyList()
-                        val start = rvaToOffset(rva)
-                        val found = linkedSetOf<String>()
-                        for (index in 0 until 256) {
-                            val descriptor = start + index * descriptorSize
-                            val nameRva = u32(descriptor + nameOffset)
-                            val allZero = (0 until descriptorSize step 4).all { u32(descriptor + it) == 0L }
-                            if (allZero) break
-                            if (nameRva != 0L) {
-                                val name = ascii(rvaToOffset(nameRva))
-                                if (name.isNotBlank()) found.add(name)
-                            }
-                        }
-                        return found.toList()
-                    }
+                    data class ImportedLibrary(val name: String, val symbols: List<String>)
 
-                    val normalImports = importNames(directory(1).first, 20, 12)
-                    val delayDirectory = directory(13)
-                    val delayImports = if (delayDirectory.first == 0L) {
-                        emptyList()
-                    } else {
-                        val start = rvaToOffset(delayDirectory.first)
-                        val found = linkedSetOf<String>()
-                        for (index in 0 until 256) {
-                            val descriptor = start + index * 32L
-                            val fields = (0 until 8).map { u32(descriptor + it * 4L) }
+                    fun importTable(
+                        tableRva: Long,
+                        descriptorSize: Int,
+                        nameFieldOffset: Long,
+                        thunkFieldOffset: Long,
+                        isDelayTable: Boolean
+                    ): List<ImportedLibrary> {
+                        if (tableRva == 0L) return emptyList()
+                        val tableOffset = rvaToOffset(tableRva)
+                        val libraries = ArrayList<ImportedLibrary>()
+                        val thunkSize = if (is64) 8L else 4L
+                        val ordinalFlag = if (is64) Long.MIN_VALUE else 0x80000000L
+                        val ordinalMask = if (is64) 0x7fff_ffff_ffff_ffffL else 0x7fff_ffffL
+
+                        for (descriptorIndex in 0 until 256) {
+                            val descriptor = tableOffset + descriptorIndex * descriptorSize
+                            val fields = (0 until descriptorSize step 4).map { u32(descriptor + it) }
                             if (fields.all { it == 0L }) break
-                            val attrs = fields[0]
-                            val rawName = fields[1]
-                            val nameRva = if ((attrs and 1L) != 0L) rawName else rawName - imageBase
-                            if (nameRva > 0) {
-                                val name = ascii(rvaToOffset(nameRva))
-                                if (name.isNotBlank()) found.add(name)
+
+                            val rawName = u32(descriptor + nameFieldOffset)
+                            if (rawName == 0L) continue
+                            val nameRva = if (isDelayTable && (fields[0] and 1L) == 0L) {
+                                rawName - imageBase
+                            } else rawName
+                            if (nameRva <= 0) continue
+                            val libraryName = ascii(rvaToOffset(nameRva))
+                            if (libraryName.isBlank()) continue
+
+                            val rawThunk = u32(descriptor + thunkFieldOffset)
+                            val fallbackThunk = if (!isDelayTable && rawThunk == 0L) {
+                                u32(descriptor + 16)
+                            } else rawThunk
+                            if (fallbackThunk == 0L) {
+                                libraries.add(ImportedLibrary(libraryName, emptyList()))
+                                continue
                             }
+
+                            val thunkOffset = rvaToOffset(fallbackThunk)
+                            val symbols = ArrayList<String>()
+                            for (thunkIndex in 0 until 4096) {
+                                val entryOffset = thunkOffset + thunkIndex * thunkSize
+                                val value = if (is64) u64(entryOffset) else u32(entryOffset)
+                                if (value == 0L) break
+                                if ((value and ordinalFlag) != 0L) {
+                                    symbols.add("ordinal #${value and ordinalMask}")
+                                } else {
+                                    val importNameRva = value
+                                    val importName = ascii(rvaToOffset(importNameRva) + 2, 180)
+                                    if (importName.isNotBlank()) symbols.add(importName)
+                                }
+                            }
+                            libraries.add(ImportedLibrary(libraryName, symbols))
                         }
-                        found.toList()
+                        return libraries
                     }
 
+                    val normal = importTable(
+                        directory(1).first, 20, 12, 0, false
+                    )
+                    val delay = importTable(
+                        directory(13).first, 32, 4, 16, true
+                    )
                     val exceptionDirectory = directory(3)
                     val runtimeFunctionCount = if (exceptionDirectory.first != 0L) {
                         (exceptionDirectory.second / 12L).coerceAtMost(1_000_000L)
                     } else 0L
+
                     val machineName = when (machine) {
                         0x8664 -> "x86-64 (AMD64)"
                         0x14c -> "x86 (32-bit)"
@@ -173,6 +203,7 @@ object PeMetadataInspector {
                         1 -> "Native"
                         else -> "otro ($subsystem)"
                     }
+
                     buildString {
                         appendLine("PE: $machineName")
                         appendLine("Formato: ${if (is64) "PE32+" else "PE32"}")
@@ -183,14 +214,22 @@ object PeMetadataInspector {
                         sections.forEach {
                             appendLine("  ${it.name}: RVA=0x${it.virtualAddress.toString(16)}, virtual=${it.virtualSize}, raw=${it.rawSize}")
                         }
-                        appendLine("Entradas de excepción .pdata (estimación de rangos): $runtimeFunctionCount")
-                        appendLine("DLL importadas (tabla normal): ${normalImports.size}")
-                        if (normalImports.isEmpty()) appendLine("  No encontradas / tabla ausente.")
-                        normalImports.take(100).forEach { appendLine("  $it") }
-                        appendLine("DLL de carga retardada (delay-load): ${delayImports.size}")
-                        if (delayImports.isEmpty()) appendLine("  No encontradas / tabla ausente.")
-                        delayImports.take(100).forEach { appendLine("  $it") }
-                        append("Nota: esto no detecta todas las llamadas LoadLibrary/GetProcAddress ni prueba compatibilidad o ejecución.")
+                        appendLine("Entradas .pdata (rangos de funciones aproximados): $runtimeFunctionCount")
+                        appendLine("DLL importadas normalmente: ${normal.size}")
+                        if (normal.isEmpty()) appendLine("  No encontradas / tabla ausente.")
+                        normal.take(100).forEach { library ->
+                            appendLine("  ${library.name} (${library.symbols.size} símbolos)")
+                            library.symbols.take(80).forEach { appendLine("    $it") }
+                            if (library.symbols.size > 80) appendLine("    ...")
+                        }
+                        appendLine("DLL de carga retardada: ${delay.size}")
+                        if (delay.isEmpty()) appendLine("  No encontradas / tabla ausente.")
+                        delay.take(100).forEach { library ->
+                            appendLine("  ${library.name} (${library.symbols.size} símbolos)")
+                            library.symbols.take(80).forEach { appendLine("    $it") }
+                            if (library.symbols.size > 80) appendLine("    ...")
+                        }
+                        append("Nota: no detecta todas las llamadas LoadLibrary/GetProcAddress ni prueba compatibilidad o ejecución.")
                     }
                 }
             } ?: "No se pudo abrir el ejecutable para lectura."
