@@ -393,19 +393,28 @@ fn emit_logical_registers(
     Ok(())
 }
 
-/// Translate a bounded function containing the existing instruction subset and
-/// direct unconditional jumps whose destinations are instruction boundaries
-/// inside the same function. Branches are emitted as AArch64 B instructions and
-/// fixed up after all x64-to-AArch64 offsets are known.
+/// Translate a bounded, self-contained function containing the existing
+/// instruction subset and direct branches whose destinations are instruction
+/// boundaries inside the same function. The final instruction must terminate
+/// control flow (RET or an unconditional internal JMP); accepting fall-through
+/// would let execution run beyond the generated buffer. This is still a code
+/// translation primitive, not an executable x64 ABI or guest dispatcher.
 pub fn translate_x64_function_subset(
     bytes: &[u8],
     ip: u64,
 ) -> Result<Translation, TranslationError> {
+    if bytes.is_empty() {
+        return Err(TranslationError {
+            offset: 0,
+            reason: "bounded function is empty",
+        });
+    }
     let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
     let mut out = Vec::new();
     let mut source_to_dest = BTreeMap::<u64, usize>::new();
     let mut pending_branches = Vec::<(u64, usize, usize, Option<u32>)>::new();
     let mut count = 0usize;
+    let mut final_instruction_terminates = false;
 
     while decoder.can_decode() {
         let ins = decoder.decode();
@@ -417,6 +426,10 @@ pub fn translate_x64_function_subset(
             });
         }
         source_to_dest.insert(ins.ip(), out.len());
+        final_instruction_terminates = ins.mnemonic() == Mnemonic::Ret
+            && ins.op_count() == 0
+            || ins.mnemonic() == Mnemonic::Jmp
+                && ins.flow_control() == FlowControl::UnconditionalBranch;
 
         let is_direct_branch = matches!(
             ins.op0_kind(),
@@ -503,6 +516,13 @@ pub fn translate_x64_function_subset(
             out.extend_from_slice(&translated.code);
         }
         count += 1;
+    }
+
+    if !final_instruction_terminates {
+        return Err(TranslationError {
+            offset: bytes.len(),
+            reason: "bounded function falls through past the supplied byte range",
+        });
     }
 
     for (target_ip, branch_offset, source_offset, condition) in pending_branches {
