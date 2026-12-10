@@ -588,3 +588,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - API-set contract names in PE import descriptors are translated to the importer-specific host DLL (or the default host) before export lookup. Ordinary DLL names continue through the existing path.
 - Resolution remains fail-closed: the selected host DLL must already be mapped/registered and expose the requested name/ordinal. This bridge does not read the namespace from the guest PEB, load dependencies, resolve API-set forwarders, implement API-set schema v4/v5, or provide callable LoadLibrary/GetProcAddress Win32 thunks.
 - Source changed after CI run `48672708593`; a fresh CI run is required. Stage 1 remains OPEN and no original game binary has been executed.
+
+
+## 97. API-set forwarders and guest PEB integration (2026-12-10)
+
+- Extended recursive export-forwarder resolution so API-set contracts encountered inside forwarded exports are translated through the caller-supplied API_SET_NAMESPACE v6 map, using the module containing the forwarder as the importer alias.
+- Added `translator/src/guest_peb.rs`: bounded minimal x64 PEB mapping, read-only API-set namespace mapping, validation before mapping, rollback on partial map failure, and API-set namespace acquisition by reading PEB.ApiSetMap (offset 0x68) and its declared size.
+- Added the TEB ProcessEnvironmentBlock pointer field at x64 offset 0x60 and a method to link a guest thread TEB to its process PEB.
+- Added DLL-registry entry points that obtain the API-set namespace from guest PEB memory before resolving exports/imports.
+- Added synthetic tests for PEB namespace mapping/readback, TEB-to-PEB linkage, forwarder API-set resolution, and the PEB-backed resolution path.
+- Important scope limit: this is a minimal PEB subset and API-set schema v6 only. It is not a full Windows PEB/Ldr module list, API-set v4/v5 parser, dynamic dependency loader, or callable LoadLibrary/GetProcAddress implementation. PEB/namespace mapping is supplied by runtime setup; it is not yet initialized from a real Windows process environment. Stage 1 remains OPEN.
+- CI was triggered by source changes; record final status only after the latest revision completes. No original game executable has been run and no APK was produced.
