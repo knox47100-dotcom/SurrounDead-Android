@@ -1,5 +1,5 @@
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Mnemonic};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RuntimeFunction {
@@ -79,6 +79,106 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
     report
 }
 
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BasicBlock {
+    pub start_ip: u64,
+    pub end_ip: u64,
+    pub instruction_count: usize,
+    pub successors: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct DecodedSpan {
+    ip: u64,
+    next_ip: u64,
+    flow: FlowControl,
+    direct_target: Option<u64>,
+}
+
+/// Builds a conservative basic-block map for one bounded byte range.
+/// Indirect branches, jump tables, and code/data ambiguity remain unresolved.
+pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
+    let end = ip.saturating_add(bytes.len() as u64);
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut spans = Vec::new();
+    let mut boundaries = BTreeSet::new();
+    boundaries.insert(ip);
+
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        let start = instruction.ip();
+        let next = instruction.next_ip();
+        if instruction.is_invalid() {
+            boundaries.insert(next);
+            continue;
+        }
+        let flow = instruction.flow_control();
+        let direct_target = match flow {
+            FlowControl::Call | FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch => {
+                Some(instruction.near_branch_target())
+            }
+            _ => None,
+        };
+        if let Some(target) = direct_target {
+            if target >= ip && target < end {
+                boundaries.insert(target);
+            }
+        }
+        if !matches!(flow, FlowControl::Next) && next < end {
+            boundaries.insert(next);
+        }
+        spans.push(DecodedSpan { ip: start, next_ip: next, flow, direct_target });
+    }
+
+    let mut blocks: Vec<BasicBlock> = Vec::new();
+    for span in &spans {
+        let starts_new = boundaries.contains(&span.ip)
+            || blocks.last().map_or(true, |b| b.end_ip != span.ip);
+        if starts_new {
+            blocks.push(BasicBlock {
+                start_ip: span.ip,
+                end_ip: span.next_ip,
+                instruction_count: 1,
+                successors: Vec::new(),
+            });
+        } else if let Some(block) = blocks.last_mut() {
+            block.end_ip = span.next_ip;
+            block.instruction_count += 1;
+        }
+    }
+
+    for index in 0..blocks.len() {
+        let block_end = blocks[index].end_ip;
+        let Some(last) = spans.iter().find(|s| s.next_ip == block_end) else {
+            continue;
+        };
+        let mut successors = Vec::new();
+        if let Some(target) = last.direct_target {
+            if target >= ip && target < end {
+                successors.push(target);
+            }
+        }
+        let terminates = matches!(
+            last.flow,
+            FlowControl::UnconditionalBranch
+                | FlowControl::Return
+                | FlowControl::Interrupt
+                | FlowControl::Exception
+        );
+        if !terminates && index + 1 < blocks.len() {
+            let fallthrough = blocks[index + 1].start_ip;
+            if fallthrough == block_end {
+                successors.push(fallthrough);
+            }
+        }
+        successors.sort_unstable();
+        successors.dedup();
+        blocks[index].successors = successors;
+    }
+    blocks
+}
+
 pub fn is_control_flow(mnemonic: Mnemonic) -> bool {
     matches!(
         mnemonic,
@@ -152,6 +252,20 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn builds_blocks_and_successors_for_conditional_branch() {
+        // test eax,eax; jz +2; inc eax; ret
+        let bytes = [0x85, 0xc0, 0x74, 0x02, 0xff, 0xc0, 0xc3];
+        let blocks = build_basic_blocks(&bytes, 0x2000);
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0].start_ip, 0x2000);
+        assert_eq!(blocks[0].successors, vec![0x2004, 0x2006]);
+        assert_eq!(blocks[1].start_ip, 0x2004);
+        assert_eq!(blocks[1].successors, vec![0x2006]);
+        assert_eq!(blocks[2].start_ip, 0x2006);
+        assert!(blocks[2].successors.is_empty());
+    }
+
     fn parses_bounded_runtime_function_records() {
         let mut bytes = Vec::new();
         for (begin, end, unwind) in [
