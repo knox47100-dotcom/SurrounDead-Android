@@ -13,7 +13,7 @@ pub const WINDOWS_X64_TEB_CLIENT_ID_THREAD_OFFSET: u64 = 0x48;
 pub const WINDOWS_X64_TEB_TLS_VECTOR_OFFSET: u64 = 0x58;
 pub const WINDOWS_X64_TEB_LAST_ERROR_OFFSET: u64 = 0x68;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestTebError {
     Memory(GuestMemoryError),
     InvalidBase,
