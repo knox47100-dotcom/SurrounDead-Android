@@ -232,3 +232,7 @@ Only after the real game starts:
 
 
 - Follow-up retry: re-ran failed jobs for Android workflow run `48609627884` using GitHub Actions write access. GitHub accepted the retry and advanced it to attempt 2; at the last check it was still `queued`, with no new step results yet. Monitor this same run before concluding the runner is permanently unavailable.
+
+
+- Deeper metadata from the retry (attempt 2): GitHub's raw job record shows `runner_id: 0`, empty `runner_name`, empty `steps: []`, and a two-second job lifetime. The check-run record has one annotation but no title, summary or text in the supported response. This is stronger evidence that no hosted runner was assigned; it is not a Gradle, Kotlin or Rust compilation failure.
+- The retry did not fix the startup issue. Do not keep rerunning blindly. The available GitHub connection cannot read repository Actions administration/billing settings or the annotation endpoint, so it cannot apply the missing account/repository-level fix from this session.
