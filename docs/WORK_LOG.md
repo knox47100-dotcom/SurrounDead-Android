@@ -599,3 +599,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added synthetic tests for PEB namespace mapping/readback, TEB-to-PEB linkage, forwarder API-set resolution, and the PEB-backed resolution path.
 - Important scope limit: this is a minimal PEB subset and API-set schema v6 only. It is not a full Windows PEB/Ldr module list, API-set v4/v5 parser, dynamic dependency loader, or callable LoadLibrary/GetProcAddress implementation. PEB/namespace mapping is supplied by runtime setup; it is not yet initialized from a real Windows process environment. Stage 1 remains OPEN.
 - CI was triggered by source changes; record final status only after the latest revision completes. No original game executable has been run and no APK was produced.
+
+
+## 98. Process-to-thread PEB attachment (2026-12-10)
+
+- Added `GuestPebManager::attach_thread`: after a guest thread TEB exists, process setup can publish the process PEB pointer into TEB.ProcessEnvironmentBlock at offset 0x60.
+- Added a test covering process PEB creation, thread TEB creation, and the TEB-to-PEB pointer relationship.
+- This completes the minimal synthetic PEB → TEB → API_SET_MAP pointer chain for the implemented schema-v6 path. It does not implement native Windows process startup, PEB loader lists, module reference counts, or automatic DLL load/unload.
+- CI for source revision `31082810d071649deea24f7ccb563d91aee961f6` is queued/running; validation remains pending. Stage 1 stays OPEN.
