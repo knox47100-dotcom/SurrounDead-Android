@@ -564,3 +564,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 ## 93. PE data-directory reader signature fix (2026-12-10)
 
 - CI on the synthetic PE TLS integration test found that the new standalone data-directory reader compared against the four literal characters `PE\\0\\0` instead of the PE signature bytes. Corrected the signature check to the actual `PE\0\0` byte sequence. The underlying PE mapper already used the correct signature check.
+
+
+## 94. Stage 1 validation checkpoint (2026-12-10)
+
+- CI at source revision `1b0e9260bd766084c7c55e376aea93868a6fc2b0` passed: Android ARM64 Rust compilation, host translator tests, x64 instruction inspector tests, and package-inspector tests.
+- The passing host suite includes the guest PE TLS directory integration test, GetProcAddress pointer/ordinal decoding, DLL export/forwarder resolution, normal+delay IAT binding, DllMain callback dispatch, GS-aware callback dispatch, XMM/machine-frame unwind and multi-frame stack walk.
+- Android Gradle unit tests were still in progress at this checkpoint. This is not an actual game binary validation and does not close stage 1.
