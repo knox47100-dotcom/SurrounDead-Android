@@ -377,3 +377,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The tokens are intercepted by the existing guest dispatcher and route to checked Rust service handlers; they are never cast to host function pointers. Unknown DLLs/symbols, API-set DLL names, forwarded exports and ordinal imports fail closed rather than receiving guessed addresses.
 - Registry construction is deterministic, bounded by checked address arithmetic, and tested for stable distinct thunks and rejection paths. The registry is not yet wired into a one-call PE load/start sequence, and its allowlist is not asserted to cover the actual SurrounDead import table.
 - Commits: `10768c063e19319be9cb8ebaca6fa624888371c1`, `be80c8e961adb787987bdc8e29c9735a56bd2f41`, `d8b3c2f6acbba93700589291b3cc44c45d5a8114`. CI is running; no APK was built.
+
+
+### 2026-12-10 — PE mapping integrated with strict Win32 import resolution
+
+- Added `load_pe_into_guest_with_win32_imports` to the guest PE loader. It parses the AMD64 image, builds the explicit Win32 import allowlist from normal and delay imports, creates the guest thunk/service registry, validates and patches all IAT slots, then maps the image pages with the existing section-derived permissions.
+- The returned runtime object retains the service registry for as long as guest code can call its thunk tokens. Unsupported imports fail before any guest image page is mapped.
+- Added tests for a supported Kernel32 import being patched to an intercepted guest thunk and for an unsupported CreateFileW import failing without mapping pages.
+- This is now a connected PE-map + allowlisted-import path for a narrow service subset, not a complete Windows DLL loader or EXE startup: missing APIs, API-set/forwarded exports, TLS callback execution, TEB, unwind/exception runtime, DLL initialization and actual game imports remain unresolved. CI for commit `76c14ff3502dfca0aa4de07d3586beaa6498601f` is running. No APK was built.
