@@ -3,7 +3,6 @@ package org.surroundead.android.probe
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Debug
-import java.util.Locale
 
 /**
  * Read-only memory snapshot and a conservative first-playable target for low-RAM devices.
