@@ -941,3 +941,8 @@ The v6 API-set parser is now connected to PE import resolution: `GuestDllRegistr
 ## Stage 1 increment — PEB-backed API-set resolution (2026-12-10)
 
 The guest runtime now has a bounded minimal x64 PEB mapping with the API-set namespace pointer at PEB offset 0x68. It maps the supplied API-set v6 schema read-only, reads the pointer and size back from guest memory, and parses the namespace through that guest pointer. The TEB now exposes the PEB pointer at offset 0x60. DLL export resolution can use the PEB-backed namespace, including API-set contracts inside forwarded exports. Synthetic tests cover these paths. This is not a complete Windows PEB/Ldr implementation and does not dynamically load DLLs or provide callable LoadLibrary/GetProcAddress yet. Stage 1 remains OPEN; no game launch/APK.
+
+
+## Stage 1 increment — process PEB attachment to thread TEB (2026-12-10)
+
+`GuestPebManager::attach_thread` now links an already-created process PEB into a guest thread's TEB at the Windows x64 PEB pointer offset (0x60). Together with the PEB's API_SET_MAP pointer at 0x68, this creates a testable guest-memory chain for API-set lookup. This remains a minimal synthetic process-environment model, not Windows process creation or a complete loader. Validation is pending for the latest source revision; Stage 1 remains OPEN.
