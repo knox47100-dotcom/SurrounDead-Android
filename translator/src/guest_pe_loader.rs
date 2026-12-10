@@ -385,17 +385,26 @@ mod tests {
             symbol: ImportedSymbol::Name { hint: 0, name: "Run".into() },
             iat_rva: 0x2100,
         });
+        image.delay_imports.push(PeImport {
+            dll: "sample.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "RunDelay".into() },
+            iat_rva: 0x2108,
+        });
         let exports = PeExportTable {
             ordinal_base: 1,
-            by_name: BTreeMap::from([("Run".to_owned(), ExportTarget::ImageRva(0x1234))]),
-            by_ordinal: BTreeMap::from([(1, ExportTarget::ImageRva(0x1234))]),
+            by_name: BTreeMap::from([
+                ("Run".to_owned(), ExportTarget::ImageRva(0x1234)),
+                ("RunDelay".to_owned(), ExportTarget::ImageRva(0x2345)),
+            ]),
+            by_ordinal: BTreeMap::from([(1, ExportTarget::ImageRva(0x1234)), (2, ExportTarget::ImageRva(0x2345))]),
         };
         let mut dlls = GuestDllRegistry::new(8);
         dlls.register_module("sample.dll", 0x1_5000_0000, 0x4000, exports).unwrap();
         let mut memory = GuestMemory::new();
         let loaded = load_pe_image_with_dlls(image, 0x1_4000_0000, &mut memory, &dlls).unwrap();
-        assert_eq!(loaded.guest_dll_import_count, 1);
+        assert_eq!(loaded.guest_dll_import_count, 2);
         assert_eq!(memory.read_u64(0x1_4000_2100), Ok(0x1_5000_1234));
+        assert_eq!(memory.read_u64(0x1_4000_2108), Ok(0x1_5000_2345));
     }
 
 }
