@@ -190,7 +190,8 @@ mod tests {
         let (empty_host, empty_host_len) = put16s(&mut b, "kernel32.dll");
         let (empty_alias, _) = put16s(&mut b, "");
         // Rebuild table offsets and fill the one namespace entry.
-        put32(&mut b, 4, b.len() as u32);
+        let namespace_size = b.len() as u32;
+        put32(&mut b, 4, namespace_size);
         put32(&mut b, 32, contract);
         put32(&mut b, 36, contract_len);
         put32(&mut b, 40, contract_len);
