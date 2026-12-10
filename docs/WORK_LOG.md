@@ -362,3 +362,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Includes bounds for TLS block size, module count and attachment count; checked address arithmetic; duplicate-registration/attachment checks; and tests for independent per-thread blocks, index writes, detach isolation and failed-registration rollback.
 - This advances remaining stage 1 only. It does not finish TLS, import/DLL loading, unwind registration or exception dispatch. Actual SurrounDead TLS metadata has not been re-read from the original EXE in this environment.
 - CI validation is pending. No APK was built.
+
+
+### 2026-12-10 — guest TLS CI correction
+
+- CI on revision `b3d91f1618385821ab6b32a6d810368c439a78d4` found one failing TLS test: when the global attachment limit was already reached, an unknown module ID incorrectly returned the capacity error instead of `UnknownModule`.
+- Corrected validation order in `guest_tls.rs`: module identity is now checked before duplicate-attachment and global-capacity checks. This is a deterministic error-reporting fix; it does not expand Windows TLS semantics.
+- New revision: `e952cd3fbb2706c700b7dae0beff3a0fd6d8978d`. CI rerun is required before calling the TLS foundation validated. No APK was built.
