@@ -539,8 +539,7 @@ mod tests {
         assert_eq!(words[3], 0xD65F03C0);
 
         // cmp eax, ecx; jne -1 (to CMP)
-        let loop_result =
-            translate_x64_function_subset(&[0x39, 0xC8, 0x75, 0xFC], 0x6000).unwrap();
+        let loop_result = translate_x64_function_subset(&[0x39, 0xC8, 0x75, 0xFC], 0x6000).unwrap();
         let loop_words: Vec<u32> = loop_result
             .code
             .chunks_exact(4)
