@@ -120,3 +120,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tests cover 8-bit preservation, 32-bit zero-extension, arithmetic flags, condition evaluation, and invalid-input non-mutation. This is a small interpreter semantic primitive, not yet a decoder/dispatch loop, memory operand engine, or full instruction executor.
 - CI for this newest thread-context commit had not yet appeared at the time of writing. The preceding x64 flags commit `4c51980df5a3ae20ce002ab318eac2dd90066c14` has push/PR workflows running; their final outcomes still need inspection.
 - Next: connect decoded instruction operands to these state helpers through an explicit interpreter step interface, keeping memory access behind checked guest-memory APIs. Do not add more direct host-pointer memory lowering.
+
+
+### CI checkpoint — guest mapping and thread-context state
+
+- Guest mapping commit `427316d785aa4d9d8b797d8d578db0948bf2f26d`: push x64 run `48652614160` passed; push native run `48652614297` and PR native run `48652626705` passed, including Android ARM64 compilation and host translator tests. Android unit tests in push run `48652808255` and PR run `48652825842` were still running at last check.
+- Thread-context state commit `e96e5e44fc6fd02c1491ff1fbd0caa8ed4fddfca`: push x64 run `48652941214` passed; PR x64 run `48652959643` passed. Push native run `48652941232` had completed ARM64 compilation and host translator tests successfully. PR native run `48652959634` had ARM64 compilation passed and host translator tests still in progress. Android source tests `48652941323` (push) and `48652959756` (PR) were still running setup; Kotlin tests had not started at last check.
+- No APK was packaged by these workflows. Treat any still-running Android job as pending, not passed.
