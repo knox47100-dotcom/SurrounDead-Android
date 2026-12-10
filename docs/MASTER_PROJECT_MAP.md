@@ -643,3 +643,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - This is not yet integrated with a CPU interpreter, the translated branch emitter, or a dispatcher. Treat it as a reusable semantic primitive, not executable engine support. CI for these latest flags changes was not yet visible.
 - Guest address bridge CI for `427316d785aa4d9d8b797d8d578db0948bf2f26d`: x64 inspector push run `48652614160` passed; native ARM64 compile + host tests passed in push run `48652614297` and PR run `48652626705`. Android Kotlin unit-test runs `48652614047` and `48652626515` remained pending SDK installation at last inspection.
 - Next: connect existing thread context to a small dispatcher/interpreter boundary without confusing guest virtual addresses and host pointers. Detailed test evidence and the withdrawn PUSH/POP attempt are in [WORK_LOG.md](WORK_LOG.md).
+
+
+## 50. Guest-thread arithmetic state integration (2026-12-10)
+
+- Commit `e96e5e44fc6fd02c1491ff1fbd0caa8ed4fddfca` connects `x64_flags.rs` with `GuestThreadContext`: condition evaluation uses stored RFLAGS; bounded ADD/SUB update an architectural GPR slot and RFLAGS; 8/16-bit writes preserve upper bits, 32-bit writes zero-extend, 64-bit writes replace the register. Invalid indices/widths are rejected without state mutation.
+- Tests cover width semantics, flag conditions and error non-mutation. This is not yet an instruction decoder/dispatch loop, a memory operand interpreter, or a full CPU executor.
+- CI for this newest commit was not visible at the time of writing. See [WORK_LOG.md](WORK_LOG.md) for exact prior workflow states.
+- Next: define an explicit interpreter-step boundary from decoded operands into these state helpers and checked guest memory. Do not use host pointers as guest virtual addresses.
