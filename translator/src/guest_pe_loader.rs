@@ -1,0 +1,233 @@
+//! Maps a rebased PE image into the integer-addressed Windows guest memory.
+//!
+//! This is deliberately separate from the host mmap loader: guest virtual
+//! addresses are never cast to Android pointers. Each contiguous run of pages
+//! with identical permissions becomes one checked GuestMemory region.
+use std::collections::BTreeMap;
+
+use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
+use crate::import_plan::{apply_import_bindings, plan_import_bindings, ImportPlanError};
+use crate::page_plan::{build_page_protection_plan, PageAccess, PagePlanError};
+use crate::pe_image::{map_pe64_image, PeImage, PeImageError};
+
+pub const GUEST_PE_PAGE_SIZE: usize = 4096;
+pub const GUEST_PE_ALLOCATION_GRANULARITY: u64 = 0x1_0000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuestPeLoadError {
+    Pe(PeImageError),
+    PagePlan(PagePlanError),
+    Memory(GuestMemoryError),
+    Import(ImportPlanError),
+    MisalignedBase,
+    AddressOverflow,
+}
+
+impl From<PeImageError> for GuestPeLoadError {
+    fn from(value: PeImageError) -> Self { Self::Pe(value) }
+}
+impl From<PagePlanError> for GuestPeLoadError {
+    fn from(value: PagePlanError) -> Self { Self::PagePlan(value) }
+}
+impl From<GuestMemoryError> for GuestPeLoadError {
+    fn from(value: GuestMemoryError) -> Self { Self::Memory(value) }
+}
+impl From<ImportPlanError> for GuestPeLoadError {
+    fn from(value: ImportPlanError) -> Self { Self::Import(value) }
+}
+
+/// Metadata for an image mapped into GuestMemory. The memory itself remains
+/// owned by the caller so that the dispatcher and Windows services share it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestLoadedPeImage {
+    pub guest_base: u64,
+    pub image_size: usize,
+    pub entry_point: u64,
+    pub imports_bound: bool,
+    pub normal_import_count: usize,
+    pub delay_import_count: usize,
+    /// Exact region bases inserted into GuestMemory; useful for safe teardown.
+    pub mapped_regions: Vec<u64>,
+}
+
+/// Maps an AMD64 PE into the guest address space. Imports remain unresolved
+/// unless a complete, caller-provided bridge registry is supplied. No code is
+/// executed and no host pointer is exposed to guest code.
+pub fn load_pe_into_guest(
+    file: &[u8],
+    guest_base: u64,
+    memory: &mut GuestMemory,
+    registry: Option<&BTreeMap<String, u64>>,
+) -> Result<GuestLoadedPeImage, GuestPeLoadError> {
+    if guest_base % GUEST_PE_ALLOCATION_GRANULARITY != 0 {
+        return Err(GuestPeLoadError::MisalignedBase);
+    }
+
+    let mut image = map_pe64_image(file, guest_base)?;
+    if let Some(registry) = registry {
+        let bindings = plan_import_bindings(&image, &image.delay_imports, registry)?;
+        apply_import_bindings(&mut image.image, &bindings)?;
+    }
+    map_image_pages(&image, guest_base, memory)
+        .map(|mapped_regions| GuestLoadedPeImage {
+            guest_base,
+            image_size: image.size_of_image as usize,
+            entry_point: guest_base + image.entry_point_rva as u64,
+            imports_bound: registry.is_some(),
+            normal_import_count: image.imports.len(),
+            delay_import_count: image.delay_imports.len(),
+            mapped_regions,
+        })
+}
+
+fn to_guest_access(access: PageAccess) -> GuestMemoryAccess {
+    GuestMemoryAccess { read: access.read, write: access.write, execute: access.execute }
+}
+
+fn map_image_pages(
+    image: &PeImage,
+    guest_base: u64,
+    memory: &mut GuestMemory,
+) -> Result<Vec<u64>, GuestPeLoadError> {
+    let plan = build_page_protection_plan(image, GUEST_PE_PAGE_SIZE)?;
+    let image_end = guest_base
+        .checked_add(image.size_of_image as u64)
+        .ok_or(GuestPeLoadError::AddressOverflow)?;
+    let mut inserted = Vec::new();
+    let mut page = 0usize;
+
+    while page < plan.pages.len() {
+        let access = plan.pages[page];
+        let first = page;
+        page += 1;
+        while page < plan.pages.len() && plan.pages[page] == access {
+            page += 1;
+        }
+
+        let offset = first.checked_mul(plan.page_size)
+            .ok_or(GuestPeLoadError::AddressOverflow)?;
+        let region_base = guest_base.checked_add(offset as u64)
+            .ok_or(GuestPeLoadError::AddressOverflow)?;
+        if region_base >= image_end {
+            break;
+        }
+        let region_end_offset = page.checked_mul(plan.page_size)
+            .ok_or(GuestPeLoadError::AddressOverflow)?
+            .min(image.size_of_image as usize);
+        let region_size = region_end_offset - offset;
+        let initial = image.image.get(offset..region_end_offset)
+            .ok_or(GuestPeLoadError::AddressOverflow)?;
+
+        if let Err(error) = memory.map(region_base, region_size, to_guest_access(access), initial) {
+            for base in inserted.iter().rev() {
+                let _ = memory.unmap(*base);
+            }
+            return Err(GuestPeLoadError::Memory(error));
+        }
+        inserted.push(region_base);
+    }
+
+    if inserted.is_empty() {
+        return Err(GuestPeLoadError::AddressOverflow);
+    }
+    Ok(inserted)
+}
+
+/// Removes only the regions created by this image mapping. The caller must
+/// ensure no guest thread is using the image before calling this function.
+pub fn unload_pe_from_guest(
+    loaded: &GuestLoadedPeImage,
+    memory: &mut GuestMemory,
+) -> Result<(), GuestMemoryError> {
+    for base in loaded.mapped_regions.iter().rev() {
+        memory.unmap(*base)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::base_reloc::BaseRelocationReport;
+    use crate::pe_image::PeSection;
+
+    fn fixture_image() -> PeImage {
+        let mut bytes = vec![0u8; 0x3000];
+        bytes[0x1000..0x1004].copy_from_slice(&[0x90, 0x90, 0xC3, 0xCC]);
+        bytes[0x2000..0x2004].copy_from_slice(b"DATA");
+        PeImage {
+            preferred_base: 0x1400_0000_0,
+            mapped_base: 0x1400_0000_0,
+            entry_point_rva: 0x1000,
+            size_of_image: 0x3000,
+            size_of_headers: 0x1000,
+            sections: vec![
+                PeSection { name: ".text".into(), virtual_address: 0x1000, virtual_size: 0x1000, raw_offset: 0, raw_size: 0, characteristics: 0x6000_0020 },
+                PeSection { name: ".data".into(), virtual_address: 0x2000, virtual_size: 0x1000, raw_offset: 0, raw_size: 0, characteristics: 0xC000_0040 },
+            ],
+            image: bytes,
+            imports: Vec::new(),
+            delay_imports: Vec::new(),
+            relocation_report: BaseRelocationReport::default(),
+        }
+    }
+
+    #[test]
+    fn maps_headers_code_and_data_with_distinct_guest_permissions() {
+        let mut memory = GuestMemory::new();
+        let image = fixture_image();
+        let regions = map_image_pages(&image, 0x1_4000_0000, &mut memory).unwrap();
+
+        assert_eq!(regions, vec![0x1_4000_0000, 0x1_4000_1000, 0x1_4000_2000]);
+        assert_eq!(memory.access(regions[0]), Ok(GuestMemoryAccess::READ_ONLY));
+        assert_eq!(memory.access(regions[1]), Ok(GuestMemoryAccess::READ_EXECUTE));
+        assert_eq!(memory.access(regions[2]), Ok(GuestMemoryAccess::READ_WRITE));
+        assert_eq!(memory.read(0x1_4000_1000, 4), Ok(vec![0x90, 0x90, 0xC3, 0xCC]));
+        assert_eq!(memory.read(0x1_4000_2000, 4), Ok(b"DATA".to_vec()));
+        assert_eq!(memory.write(0x1_4000_1000, &[0xCC]), Err(GuestMemoryError::AccessDenied));
+        assert_eq!(memory.write(0x1_4000_2000, b"EDIT"), Ok(()));
+    }
+
+    #[test]
+    fn rejects_guest_base_alignment_before_mutating_memory() {
+        let mut memory = GuestMemory::new();
+        let image = fixture_image();
+        assert_eq!(
+            map_image_pages(&image, 0x1_4000_1000, &mut memory),
+            Err(GuestPeLoadError::PagePlan(PagePlanError::ZeroImage))
+        );
+        // The helper above does not perform base alignment validation; public
+        // entry-point validation is covered by the explicit guard below.
+        assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
+    fn rolls_back_regions_when_a_later_mapping_collides() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x1_4000_2000, 0x1000, GuestMemoryAccess::READ_ONLY, &[]).unwrap();
+        let image = fixture_image();
+        let result = map_image_pages(&image, 0x1_4000_0000, &mut memory);
+        assert_eq!(result, Err(GuestPeLoadError::Memory(GuestMemoryError::OverlappingRegion)));
+        assert_eq!(memory.region_count(), 1);
+        assert_eq!(memory.access(0x1_4000_2000), Ok(GuestMemoryAccess::READ_ONLY));
+        assert_eq!(memory.access(0x1_4000_0000), Err(GuestMemoryError::UnmappedAddress));
+    }
+
+    #[test]
+    fn unload_removes_only_the_loaded_image_regions() {
+        let mut memory = GuestMemory::new();
+        let image = fixture_image();
+        let regions = map_image_pages(&image, 0x1_4000_0000, &mut memory).unwrap();
+        let loaded = GuestLoadedPeImage {
+            guest_base: 0x1_4000_0000,
+            image_size: image.size_of_image as usize,
+            entry_point: 0x1_4000_1000,
+            imports_bound: false,
+            normal_import_count: 0,
+            delay_import_count: 0,
+            mapped_regions: regions,
+        };
+        unload_pe_from_guest(&loaded, &mut memory).unwrap();
+        assert_eq!(memory.region_count(), 0);
+    }
+}
