@@ -88,8 +88,12 @@ pub fn parse_unwind_info(
     }
 
     let slots_len = count.checked_mul(2).ok_or(UnwindError::Truncated)?;
-    let slots_end = header_end.checked_add(slots_len).ok_or(UnwindError::Truncated)?;
-    let slots = image.get(header_end..slots_end).ok_or(UnwindError::Truncated)?;
+    let slots_end = header_end
+        .checked_add(slots_len)
+        .ok_or(UnwindError::Truncated)?;
+    let slots = image
+        .get(header_end..slots_end)
+        .ok_or(UnwindError::Truncated)?;
     let mut codes = Vec::new();
     let mut i = 0usize;
     let mut previous_offset = u8::MAX;
@@ -114,7 +118,7 @@ pub fn parse_unwind_info(
             1 => match info {
                 0 => {
                     i += 1;
-                    checked_slot(slots, i)?
+                    u32::from(checked_slot(slots, i)?)
                 }
                 1 => {
                     let low = checked_slot(slots, i + 1)? as u32;
@@ -143,7 +147,12 @@ pub fn parse_unwind_info(
             6 if version == 2 => 0, // UWOP_EPILOG
             _ => return Err(UnwindError::InvalidOperation),
         };
-        codes.push(UnwindCode { code_offset, operation, info, extra });
+        codes.push(UnwindCode {
+            code_offset,
+            operation,
+            info,
+            extra,
+        });
         i += 1;
     }
 
@@ -221,13 +230,13 @@ mod tests {
     fn parses_handler_and_chained_function_trailers() {
         let handler = [9, 0, 0, 0, 0x04, 0, 0, 0];
         assert_eq!(
-            parse_unwind_info(&handler, 0, 8).unwrap().handler_or_chain_rva,
+            parse_unwind_info(&handler, 0, 8)
+                .unwrap()
+                .handler_or_chain_rva,
             Some(4)
         );
 
-        let chain = [
-            0x21, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0,
-        ];
+        let chain = [0x21, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0];
         let parsed = parse_unwind_info(&chain, 0, 8).unwrap();
         assert_eq!(
             parsed.chained_function,
@@ -241,7 +250,10 @@ mod tests {
 
     #[test]
     fn rejects_truncated_unsupported_and_invalid_records() {
-        assert_eq!(parse_unwind_info(&[1, 0], 0, 8), Err(UnwindError::Truncated));
+        assert_eq!(
+            parse_unwind_info(&[1, 0], 0, 8),
+            Err(UnwindError::Truncated)
+        );
         assert_eq!(
             parse_unwind_info(&[7, 0, 0, 0], 0, 8),
             Err(UnwindError::UnsupportedVersion)
