@@ -174,7 +174,7 @@ mod preferred_base_tests {
         let mut b = vec![0u8; 0x200];
         b[..2].copy_from_slice(b"MZ");
         b[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
-        b[0x80..0x84].copy_from_slice(b"PE\\0\\0");
+        b[0x80..0x84].copy_from_slice(b"PE\0\0");
         b[0x84..0x86].copy_from_slice(&AMD64.to_le_bytes());
         b[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
         b[0x98..0x9a].copy_from_slice(&PE32_PLUS.to_le_bytes());
