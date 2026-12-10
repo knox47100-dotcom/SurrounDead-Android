@@ -90,3 +90,6 @@ Current branch source changes remain unverified because recent GitHub Actions jo
 
 
 The Rust resource planner was corrected to select Android `largeMemoryClass` only when `android:largeHeap` is explicitly enabled. Both heap classes are guidance for the Java heap, not hard caps on native process PSS or Vulkan memory. A regression test covers both configurations; the latest branch still needs a real Cargo/Android build run before verification.
+
+
+The Rust resource planner was corrected to select Android `largeMemoryClass` only when `android:largeHeap` is explicitly enabled. Both heap classes are guidance for the Java heap, not hard caps on native process PSS or Vulkan memory. A regression test covers both configurations; the latest branch still needs a real Cargo/Android build run before verification.
