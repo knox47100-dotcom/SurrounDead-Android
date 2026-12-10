@@ -328,3 +328,12 @@ Only after the real game starts:
 - Added synthetic test coverage that keeps the same symbol in a normal import and a delay-load import distinct when their IAT RVAs differ.
 - Not yet compiled or executed: CI continues to fail before runner assignment. The report still cannot discover every DLL/symbol requested dynamically at runtime.
 - Next: wait for a real CI execution; then run the PE inspector against the original Shipping executable and verify normal imports, delay-load imports and static loader-name hints together. No API bridge implementation is implied.
+
+
+## 22. Latest continuation — CI status after delay-load audit (2026-12-10)
+
+- Runs 48614175252 (Android push), 48614152119 (native push), 48614168051 (native PR), 48614168008 (decoder PR), and 48614168036 (Android PR) failed before the first workflow step.
+- Raw job records continue to show `runner_id: 0`, empty runner name and zero steps. No source compile/test logs exist; the latest code remains unverified.
+- Commit edbf447f6c262f4a88ca77217b1531d3ff04d837 records this evidence in the build checklist.
+- Do not continue blind reruns. The account/repository owner must inspect the GitHub Actions UI for runner provisioning, account quota/billing, policy or service errors. This session cannot change those administrative settings.
+- Current active branch remains `work/pe-api-bridge-audit`; PR #2 remains draft and must not be merged or marked ready.
