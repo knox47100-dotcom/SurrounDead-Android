@@ -44,7 +44,7 @@ object PeMetadataInspector {
                         return out.toString()
                     }
 
-                    require(readAt(0, 2).short.toInt() and 0xffff == 0x5a4d) { "No es un ejecutable MZ/PE" }
+                    require((readAt(0, 2).short.toInt() and 0xffff) == 0x5a4d) { "No es un ejecutable MZ/PE" }
                     val peOffset = u32(0x3c)
                     require(peOffset < 16L * 1024 * 1024) { "Cabecera PE fuera del rango permitido" }
                     require(u32(peOffset) == 0x00004550L) { "Firma PE no encontrada" }
