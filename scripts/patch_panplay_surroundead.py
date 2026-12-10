@@ -684,10 +684,15 @@ profile_note = '''                Text(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )'''
 profile_controls = profile_note + '''
-                DropdownField("Perfil gráfico", graphicsProfile, SurrounDeadGraphics.options) {
-                    graphicsProfile = it
-                    SurrounDeadGraphics.setProfile(ctx, game.id, it)
-                }
+                DropdownField(
+                    label = "Perfil gráfico",
+                    options = SurrounDeadGraphics.options.map { it to it },
+                    selected = graphicsProfile,
+                    onSelect = {
+                        graphicsProfile = it
+                        SurrounDeadGraphics.setProfile(ctx, game.id, it)
+                    }
+                )
                 Text(
                     SurrounDeadGraphics.description(graphicsProfile) + " Se aplica al iniciar el juego.",
                     style = MaterialTheme.typography.bodySmall,
