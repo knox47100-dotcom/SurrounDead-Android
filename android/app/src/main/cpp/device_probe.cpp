@@ -241,8 +241,13 @@ std::string collectVulkanReport() {
         const bool dynamicRenderingCore = VK_VERSION_MAJOR(properties.apiVersion) > 1 ||
             (VK_VERSION_MAJOR(properties.apiVersion) == 1 &&
              VK_VERSION_MINOR(properties.apiVersion) >= 3);
-        out << "  Dynamic rendering available: "
-            << ((dynamicRenderingCore || hasDynamicRenderingExtension) ? "yes" : "no")
+        VkPhysicalDeviceDynamicRenderingFeatures dynamicRenderingFeatures{
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
+        VkPhysicalDeviceFeatures2 features2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        features2.pNext = &dynamicRenderingFeatures;
+        vkGetPhysicalDeviceFeatures2(devices[i], &features2);
+        out << "  Dynamic rendering feature enabled by device: "
+            << (dynamicRenderingFeatures.dynamicRendering ? "yes" : "no")
             << " (core 1.3=" << (dynamicRenderingCore ? "yes" : "no")
             << ", KHR extension=" << (hasDynamicRenderingExtension ? "yes" : "no") << ")\n";
         out << "  Fragment stores and atomics: " << (deviceFeatures.fragmentStoresAndAtomics ? "yes" : "no") << "\n";
