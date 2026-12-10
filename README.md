@@ -1,3 +1,7 @@
+## Project map and fixed roadmap
+
+The single source of truth for repository paths, device/game findings, implemented foundations, missing runtime components, fixed project rules and the ordered engineering gates is [`docs/MASTER_PROJECT_MAP.md`](docs/MASTER_PROJECT_MAP.md). Work must follow that roadmap in order; update it after each meaningful milestone. The immediate task is to stabilize the current builds, then harden external-folder reads and inspect the Unreal Pak metadata. No playable port is claimed.
+
 # SurrounDead Android — dedicated APK port research
 
 **Product target:** one dedicated Android APK for the original SurrounDead PC game. The user wants to install it once, open it directly, and avoid Winlator/PanPlay, a separate Windows launcher, or downloads from inside the app.
