@@ -777,3 +777,8 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - GuestThreadContext now carries LastError, ProcessId and ThreadId.
 - Win32 service registry now includes GetLastError/SetLastError, GetCurrentProcessId/GetCurrentThreadId, and pseudo-handle GetCurrentProcess/GetCurrentThread.
 - This does not implement real host threads, process objects or synchronization. CI is pending on `dff6c8b`; see [WORK_LOG.md](WORK_LOG.md).
+
+
+### Guest thread metadata migration correction
+
+- Adding per-thread LastError/ProcessId/ThreadId exposed one additional test initializer in `abi_marshalling.rs`; corrected in `69d5593b34682be854b4c5c116c32799f10b8350`. Re-run CI before validating this increment.
