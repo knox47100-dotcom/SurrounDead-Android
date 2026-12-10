@@ -14,11 +14,19 @@ pub enum ApiFamily {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeReadiness { AndroidPrimitivePossible, RequiresSubsystem, UnsupportedOrUnsafe }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ImportKind {
+    Normal,
+    DelayLoad,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportRequirement {
     pub key: String,
     pub family: ApiFamily,
     pub readiness: BridgeReadiness,
+    pub kind: ImportKind,
+    pub iat_rva: u32,
 }
 
 fn name_of(symbol:&ImportedSymbol)->Option<&str>{
@@ -126,15 +134,36 @@ pub fn readiness(family:ApiFamily)->BridgeReadiness {
     }
 }
 
-pub fn build_import_requirements(imports:&[PeImport])->Vec<ImportRequirement>{
-    let mut out=BTreeMap::new();
-    for import in imports {
-        let key=match &import.symbol {
-            ImportedSymbol::Name{name,..}=>format!("{}!{}",import.dll.to_ascii_lowercase(),name),
-            ImportedSymbol::Ordinal(ord)=>format!("{}!#{}",import.dll.to_ascii_lowercase(),ord),
-        };
-        let family=classify_import(import);
-        out.insert(key.clone(),ImportRequirement{key,family,readiness:readiness(family)});
+pub fn build_import_requirements(
+    imports: &[PeImport],
+    delay_imports: &[PeImport],
+) -> Vec<ImportRequirement> {
+    let mut out = BTreeMap::new();
+    for (kind, entries) in [
+        (ImportKind::Normal, imports),
+        (ImportKind::DelayLoad, delay_imports),
+    ] {
+        for import in entries {
+            let key = match &import.symbol {
+                ImportedSymbol::Name { name, .. } => {
+                    format!("{}!{}", import.dll.to_ascii_lowercase(), name)
+                }
+                ImportedSymbol::Ordinal(ordinal) => {
+                    format!("{}!#{}", import.dll.to_ascii_lowercase(), ordinal)
+                }
+            };
+            let family = classify_import(import);
+            // Keep normal and delay-load records distinct, and retain IAT RVA
+            // so the report can be traced back to the exact PE descriptor.
+            let identity = format!("{kind:?}:{key}:{}", import.iat_rva);
+            out.insert(identity, ImportRequirement {
+                key,
+                family,
+                readiness: readiness(family),
+                kind,
+                iat_rva: import.iat_rva,
+            });
+        }
     }
     out.into_values().collect()
 }
@@ -165,10 +194,25 @@ mod tests{
   assert_eq!(classify_import(&mk("WINMM.dll", "waveOutOpen")), ApiFamily::Audio);
  }
 
+ #[test]
+ fn keeps_normal_and_delay_load_imports_distinct_with_iat_locations() {
+  let mk = |iat_rva| PeImport {
+   dll: "kernel32.dll".into(),
+   symbol: ImportedSymbol::Name { hint: 0, name: "LoadLibraryW".into() },
+   iat_rva,
+  };
+  let normal = [mk(0x1000)];
+  let delay = [mk(0x2000)];
+  let report = build_import_requirements(&normal, &delay);
+  assert_eq!(report.len(), 2);
+  assert!(report.iter().any(|item| item.kind == ImportKind::Normal && item.iat_rva == 0x1000));
+  assert!(report.iter().any(|item| item.kind == ImportKind::DelayLoad && item.iat_rva == 0x2000));
+ }
+
  #[test] fn requirement_report_deduplicates_keys_and_never_creates_addresses(){
   let a=PeImport{dll:"kernel32.dll".into(),symbol:ImportedSymbol::Name{hint:0,name:"Sleep".into()},iat_rva:1};
   let b=a.clone();
-  let report=build_import_requirements(&[a,b]);
+  let report=build_import_requirements(&[a,b], &[]);
   assert_eq!(report.len(),1);
   assert_eq!(report[0].readiness,BridgeReadiness::AndroidPrimitivePossible);
  }
