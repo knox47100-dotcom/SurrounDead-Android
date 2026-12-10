@@ -108,3 +108,14 @@ The MIT license permits reuse subject to preserving its notice, but any future r
 6. Audit UE5.6 graphics, audio, threading, memory, file and IoStore boundaries before attempting a game boot.
 
 The PE inspector was expanded to report section metadata, image base/entry point, normal imports, delay-load imports and the .pdata exception-directory range count. This still does not detect every runtime-loaded DLL or prove that any function can be recompiled.
+
+
+## Graphics backend finding
+
+Steam's published minimum lists DirectX 12, but that alone does not prove which Unreal RHI the shipped build selected at runtime or which shader formats are present in its cooked content. The actual executable and package must be inspected before choosing a graphics bridge.
+
+Epic's current mobile documentation describes an Android Vulkan desktop renderer as experimental and requiring project-level build configuration. This is useful evidence that UE's desktop rendering path can be brought to Vulkan on Android in some projects, but it is not a drop-in conversion for an already packaged Windows game. The project configuration, shader permutations, engine build and source-side packaging controls are absent from the currently identified PC package. See:
+- https://dev.epicgames.com/documentation/unreal-engine/using-the-desktop-renderer-on-mobile-in-unreal-engine
+- https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine
+
+Accordingly, the graphics gate remains **not established**. A DX12-to-Vulkan translation layer or UE Android desktop renderer must not be selected on assumption alone.
