@@ -820,4 +820,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - Added allocation lookup by any interior guest address and preserved both initial allocation protection and current protection.
 - Added a VirtualQuery bridge handler for the x64 48-byte MEMORY_BASIC_INFORMATION structure. It reports committed/private guest allocations and returns zero for unknown addresses or a buffer shorter than 48 bytes.
-- Tests cover an interior address, original versus current protection, region size and invalid query cases. Native host tests, ARM64 compilation, package-inspector tests and x64 decoder checks passed on the corrected commit; Android/Kotlin unit tests remain pending. See [WORK_LOG.md](WORK_LOG.md).
+- Tests cover an interior address, original versus current protection, region size and invalid query cases. Native host tests, ARM64 compilation, package-inspector tests, x64 decoder checks and Android/Kotlin unit tests passed on the corrected commit. See [WORK_LOG.md](WORK_LOG.md).
+
+
+## 63. Windows guest system information (2026-12-10)
+
+- Added a bounded GetSystemInfo bridge handler that writes the x64 48-byte SYSTEM_INFO structure into guest memory and reports AMD64 guest architecture, 4 KiB pages and 64 KiB allocation granularity.
+- Added a service-call test verifying guest architecture and key system fields. This deliberately reports the guest ABI rather than the ARM64 host.
+- CI for this increment pending. This is a conservative compatibility profile, not full Windows host discovery. See [WORK_LOG.md](WORK_LOG.md).
