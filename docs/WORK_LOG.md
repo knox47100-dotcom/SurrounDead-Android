@@ -268,3 +268,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `dff6c8b15fd39886aff8da46f5a7378b56dee56f`: added checked guest-call services for GetLastError, SetLastError, GetCurrentProcessId, GetCurrentThreadId, GetCurrentProcess and GetCurrentThread pseudo-handles. Tests cover state set/get and identity/pseudo-handle return values.
 - This is still a narrow system-service subset. Thread creation/scheduling, process handles, synchronization objects, timers, TLS, file I/O, loader APIs and exceptions are not implemented.
 - CI for `dff6c8b` is running: native `48657141443`, x64 `48657141367`, Android/translator `48657141486`. Do not mark this new service increment validated until all relevant tests finish.
+
+
+### CI checkpoint — guest thread metadata initializer correction
+
+- Win32 per-thread service commit `dff6c8b15fd39886aff8da46f5a7378b56dee56f` compiled for ARM64 but host tests failed because `abi_marshalling.rs` contained one additional GuestThreadContext test initializer that had not received the new `last_error/process_id/thread_id` fields.
+- Corrected that initializer in `69d5593b34682be854b4c5c116c32799f10b8350`. The exact compiler error and location are recorded here to prevent repeating this incomplete struct migration.
+- Re-run host tests and Android ARM64 compile on the corrected revision before marking the per-thread service increment validated.
