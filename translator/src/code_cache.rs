@@ -111,7 +111,10 @@ impl Default for CodeCache {
 
 impl CodeCache {
     pub fn new() -> Self {
-        Self { blocks: BTreeMap::new(), next_generation: 1 }
+        Self {
+            blocks: BTreeMap::new(),
+            next_generation: 1,
+        }
     }
 
     pub fn len(&self) -> usize {
@@ -167,7 +170,8 @@ impl CodeCache {
         if start >= end {
             return Err(CodeCacheError::EmptyGuestRange);
         }
-        let keys: Vec<u64> = self.blocks
+        let keys: Vec<u64> = self
+            .blocks
             .iter()
             .filter_map(|(key, block)| {
                 (block.guest_start < end && start < block.guest_end).then_some(*key)
@@ -270,10 +274,11 @@ mod tests {
             Err(CodeCacheError::EmptyGuestRange)
         );
     }
-}
+
     #[test]
     fn default_cache_starts_generations_at_one() {
         let mut cache = CodeCache::default();
         assert_eq!(cache.insert(block(0x2000, &[1], &[4])), Ok(1));
     }
+}
 
