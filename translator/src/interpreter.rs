@@ -1089,4 +1089,30 @@ mod tests {
         assert_eq!(step(&mut cpu, &[0x90], 0x5000), Err(InterpreterError::RipOutsideCode));
         assert_eq!(cpu, before);
     }
+    #[test]
+    fn resolves_gs_relative_absolute_memory_operand_from_explicit_guest_base() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x9068, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE,
+            &0x1122_3344_5566_7788u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0xA500);
+        let code = [0x65, 0x48, 0x8B, 0x04, 0x25, 0x68, 0x00, 0x00, 0x00]; // mov rax, gs:[0x68]
+        assert_eq!(
+            step_with_memory_and_gs_base(&mut cpu, &code, 0xA500, &mut memory, 0x9000),
+            Ok(StepOutcome::CodeRangeEnd)
+        );
+        assert_eq!(cpu.gpr[0], 0x1122_3344_5566_7788);
+    }
+
+    #[test]
+    fn rejects_gs_relative_operand_without_guest_gs_base() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x9068, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[0; 8]).unwrap();
+        let mut cpu = thread(0xA600);
+        let code = [0x65, 0x48, 0x8B, 0x04, 0x25, 0x68, 0x00, 0x00, 0x00];
+        assert_eq!(
+            step_with_memory(&mut cpu, &code, 0xA600, &mut memory),
+            Err(InterpreterError::UnsupportedInstruction)
+        );
+    }
+
 }
