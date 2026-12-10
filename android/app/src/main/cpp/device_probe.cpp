@@ -6,6 +6,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
+#include <cerrno>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -312,4 +316,102 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_org_surroundead_android_probe_MainActivity_nativeVulkanReport(JNIEnv* env, jobject) {
     const std::string report = collectOpenGlReport() + "\n\n" + collectVulkanReport();
     return env->NewStringUTF(report.c_str());
+}
+
+
+namespace {
+bool readExactAt(int fd, void* destination, size_t length, off_t offset) {
+    auto* out = static_cast<uint8_t*>(destination);
+    size_t done = 0;
+    while (done < length) {
+        const ssize_t count = pread(fd, out + done, length - done, offset + static_cast<off_t>(done));
+        if (count <= 0) return false;
+        done += static_cast<size_t>(count);
+    }
+    return true;
+}
+uint16_t u16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
+uint32_t u32(const uint8_t* p) {
+    return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
+           (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
+}
+std::string attemptPeImageLoad(int fd, jlong suppliedSize) {
+    struct stat st{};
+    if (fd < 0 || fstat(fd, &st) != 0) return "ERROR: no se pudo consultar el ejecutable.";
+    const uint64_t fileSize = suppliedSize > 0 ? static_cast<uint64_t>(suppliedSize) :
+                              static_cast<uint64_t>(st.st_size);
+    if (fileSize < 256 || fileSize > 8ULL * 1024 * 1024 * 1024)
+        return "ERROR: tamaño de ejecutable inválido o fuera del límite experimental.";
+    uint8_t dos[64]{};
+    if (!readExactAt(fd, dos, sizeof(dos), 0) || dos[0] != 'M' || dos[1] != 'Z')
+        return "ERROR: el archivo seleccionado no contiene una cabecera MZ válida.";
+    const uint32_t peOffset = u32(dos + 0x3c);
+    if (peOffset > fileSize || fileSize - peOffset < 24)
+        return "ERROR: desplazamiento de cabecera PE fuera del archivo.";
+    uint8_t nt[24]{};
+    if (!readExactAt(fd, nt, sizeof(nt), peOffset) ||
+        nt[0] != 'P' || nt[1] != 'E' || nt[2] != 0 || nt[3] != 0)
+        return "ERROR: firma PE inválida.";
+    const uint16_t machine = u16(nt + 4);
+    const uint16_t sectionCount = u16(nt + 6);
+    const uint16_t optionalSize = u16(nt + 20);
+    if (machine != 0x8664)
+        return "ERROR: el ejecutable no es AMD64 x64 (Machine distinto de 0x8664).";
+    if (sectionCount == 0 || sectionCount > 96 || optionalSize < 64)
+        return "ERROR: tabla de secciones o cabecera opcional no válida.";
+    std::vector<uint8_t> optional(optionalSize);
+    const uint64_t optionalOffset = static_cast<uint64_t>(peOffset) + 24;
+    if (optionalOffset + optionalSize > fileSize ||
+        !readExactAt(fd, optional.data(), optional.size(), static_cast<off_t>(optionalOffset)))
+        return "ERROR: no se pudo leer la cabecera opcional.";
+    if (u16(optional.data()) != 0x20b)
+        return "ERROR: el ejecutable no utiliza PE32+.";
+    const uint32_t imageSize = u32(optional.data() + 56);
+    const uint32_t headersSize = u32(optional.data() + 60);
+    if (imageSize == 0 || imageSize > 512U * 1024U * 1024U ||
+        headersSize == 0 || headersSize > imageSize || headersSize > fileSize)
+        return "ERROR: SizeOfImage/SizeOfHeaders fuera de los límites experimentales.";
+    const uint64_t sectionTable = optionalOffset + optionalSize;
+    const uint64_t tableBytes = static_cast<uint64_t>(sectionCount) * 40;
+    if (sectionTable + tableBytes > fileSize)
+        return "ERROR: tabla de secciones truncada.";
+    std::vector<uint8_t> headers(headersSize);
+    if (!readExactAt(fd, headers.data(), headers.size(), 0))
+        return "ERROR: lectura de cabeceras incompleta.";
+    std::vector<uint8_t> mapped(imageSize, 0);
+    std::memcpy(mapped.data(), headers.data(), headers.size());
+    uint32_t mappedSections = 0;
+    for (uint16_t i = 0; i < sectionCount; ++i) {
+        uint8_t sh[40]{};
+        const uint64_t shOffset = sectionTable + static_cast<uint64_t>(i) * 40;
+        if (!readExactAt(fd, sh, sizeof(sh), static_cast<off_t>(shOffset)))
+            return "ERROR: no se pudo leer una cabecera de sección.";
+        const uint32_t rawSize = u32(sh + 16);
+        const uint32_t rawOffset = u32(sh + 20);
+        const uint32_t virtualAddress = u32(sh + 12);
+        if (rawSize == 0) continue;
+        if (rawOffset > fileSize || rawSize > fileSize - rawOffset ||
+            virtualAddress > imageSize || rawSize > imageSize - virtualAddress)
+            return "ERROR: sección PE fuera de los límites del archivo o de la imagen.";
+        if (!readExactAt(fd, mapped.data() + virtualAddress, rawSize, rawOffset))
+            return "ERROR: lectura de datos de sección incompleta.";
+        ++mappedSections;
+    }
+    std::ostringstream out;
+    out << "INTENTO DE CARGA EXPERIMENTAL PE\\n"
+        << "Resultado: imagen PE32+ AMD64 preparada en memoria de análisis.\\n"
+        << "SizeOfImage: " << imageSize << " bytes\\n"
+        << "Secciones copiadas: " << mappedSections << " / " << sectionCount << "\\n"
+        << "Estado: DETENIDO ANTES DE EJECUTAR.\\n"
+        << "Bloqueo real: falta el traductor x64->ARM64 integrado y el runtime Windows/Unreal. "
+        << "No se ha ejecutado código del juego.";
+    return out.str();
+}
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_surroundead_android_probe_MainActivity_nativeAttemptLoadPe(
+    JNIEnv* env, jobject, jint fd, jlong fileSize) {
+    const std::string result = attemptPeImageLoad(fd, fileSize);
+    return env->NewStringUTF(result.c_str());
 }
