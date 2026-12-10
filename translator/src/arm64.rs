@@ -184,10 +184,12 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                             let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
                             emit_word(&mut out, 0xF9400000 | scaled_offset | (rn << 5) | rd);
                         }
-                        _ => return Err(TranslationError {
-                            offset,
-                            reason: "unsupported 64-bit MOV operand form",
-                        }),
+                        _ => {
+                            return Err(TranslationError {
+                                offset,
+                                reason: "unsupported 64-bit MOV operand form",
+                            })
+                        }
                     }
                 } else if let Some(rd) = gpr32(ins.op0_register()) {
                     match ins.op1_kind() {
@@ -212,10 +214,12 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                             let scaled_offset = (ins.memory_displacement64() as u32 / 4) << 10;
                             emit_word(&mut out, 0xB9400000 | scaled_offset | (rn << 5) | rd);
                         }
-                        _ => return Err(TranslationError {
-                            offset,
-                            reason: "unsupported 32-bit MOV operand form",
-                        }),
+                        _ => {
+                            return Err(TranslationError {
+                                offset,
+                                reason: "unsupported 32-bit MOV operand form",
+                            })
+                        }
                     }
                 } else {
                     return Err(TranslationError {
@@ -244,15 +248,19 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                         8u64,
                         0xF9000000u32,
                     ),
-                    MemorySize::UInt32 if ins.memory_displacement64() <= 16380
-                        && ins.memory_displacement64() % 4 == 0 => (
-                        gpr32(ins.op1_register()).ok_or(TranslationError {
-                            offset,
-                            reason: "source must be a 32-bit GPR",
-                        })?,
-                        4u64,
-                        0xB9000000u32,
-                    ),
+                    MemorySize::UInt32
+                        if ins.memory_displacement64() <= 16380
+                            && ins.memory_displacement64() % 4 == 0 =>
+                    {
+                        (
+                            gpr32(ins.op1_register()).ok_or(TranslationError {
+                                offset,
+                                reason: "source must be a 32-bit GPR",
+                            })?,
+                            4u64,
+                            0xB9000000u32,
+                        )
+                    }
                     _ => {
                         return Err(TranslationError {
                             offset,
