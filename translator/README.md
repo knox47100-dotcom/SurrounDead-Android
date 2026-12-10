@@ -111,3 +111,6 @@ This is still only memory placement. It does not register unwind tables, run TLS
 ### Bounded interpreter
 
 `interpreter::step` executes a small register-only subset against `GuestThreadContext`: NOP, register MOV/ADD/SUB/CMP/AND/OR/XOR/TEST, CDQE, register MOVSXD, direct JMP and direct Jcc. It rejects memory operands, immediates, calls/returns, SIMD, atomics and OS services. It is not a full CPU executor.
+
+
+`interpreter::step_with_memory` adds checked MOV loads/stores between 32/64-bit GPRs and `GuestMemory`, including base/index/displacement and RIP-relative addressing. It rejects unsupported segment/absolute forms and propagates memory permission/bounds errors. This is not yet general memory-operand support.
