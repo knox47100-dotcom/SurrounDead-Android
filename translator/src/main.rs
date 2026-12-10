@@ -54,7 +54,10 @@ fn run() -> Result<(), String> {
             report.instruction_count
         );
         println!("Decodificaciones inválidas: {}", report.invalid_count);
-        println!("Instrucciones de control de flujo: {}", report.control_flow_count);
+        println!(
+            "Instrucciones de control de flujo: {}",
+            report.control_flow_count
+        );
         println!("Mnemónicos más frecuentes (máx. 40):");
         let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
         counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
