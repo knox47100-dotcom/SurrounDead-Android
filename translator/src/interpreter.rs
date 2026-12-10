@@ -498,6 +498,39 @@ fn step_inner(
         }
         thread.rflags = flags.bits();
         thread.rip = next_ip;
+    } else if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop)
+        && ins.op_count() == 1
+        && ins.op0_kind() == OpKind::Register
+    {
+        if thread.gpr[4] != thread.stack.rsp {
+            return Err(InterpreterError::StackPointerMismatch);
+        }
+        let register = gpr64(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+        let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+        if ins.mnemonic() == Mnemonic::Push {
+            // x86 PUSH RSP stores the pre-decrement architectural RSP value.
+            let value = thread.gpr[register];
+            let mut stack = thread.stack;
+            let slot = stack.push(8)?;
+            memory.write_u64(slot, value)?;
+            thread.stack = stack;
+            thread.gpr[4] = stack.rsp;
+        } else {
+            let value = memory.read_u64(thread.stack.rsp)?;
+            let mut stack = thread.stack;
+            if register == 4 {
+                // POP RSP replaces RSP with the popped value, not old RSP + 8.
+                stack.set_rsp(value)?;
+                thread.stack = stack;
+                thread.gpr[4] = value;
+            } else {
+                stack.release(8)?;
+                thread.write_gpr_value(register, value, 64)?;
+                thread.stack = stack;
+                thread.gpr[4] = stack.rsp;
+            }
+        }
+        thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Call
         && ins.op_count() == 1
         && matches!(ins.op0_kind(), OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64)
@@ -710,6 +743,67 @@ mod tests {
         assert_eq!(step_with_memory(&mut cpu, &code, 0xC000, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
         assert_eq!(cpu, before);
         assert_eq!(memory.read_u64(0xD000), Ok(5));
+    }
+    #[test]
+    fn executes_register_push_pop_through_checked_guest_stack() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut cpu = thread(0xF000);
+        cpu.gpr[1] = 0x1234_5678_9ABC_DEF0; // RCX
+        let push_pop = [0x51, 0x5A]; // push rcx; pop rdx
+        assert_eq!(step_with_memory(&mut cpu, &push_pop, 0xF000, &mut memory), Ok(StepOutcome::Continue));
+        assert_eq!(cpu.stack.rsp, 0x7ff8);
+        assert_eq!(memory.read_u64(0x7ff8), Ok(0x1234_5678_9ABC_DEF0));
+        assert_eq!(step_with_memory(&mut cpu, &push_pop, 0xF000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[2], 0x1234_5678_9ABC_DEF0);
+        assert_eq!(cpu.gpr[4], 0x8000);
+
+        cpu.rip = 0xF100;
+        let push_rsp_pop_rax = [0x54, 0x58]; // push rsp; pop rax
+        assert_eq!(step_with_memory(&mut cpu, &push_rsp_pop_rax, 0xF100, &mut memory), Ok(StepOutcome::Continue));
+        assert_eq!(memory.read_u64(0x7ff8), Ok(0x8000)); // pre-decrement RSP
+        assert_eq!(step_with_memory(&mut cpu, &push_rsp_pop_rax, 0xF100, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x8000);
+        assert_eq!(cpu.gpr[4], 0x8000);
+    }
+
+    #[test]
+    fn pop_rsp_uses_popped_value_and_rejects_out_of_stack_values() {
+        let mut memory = GuestMemory::new();
+        let mut stack_bytes = vec![0u8; 0x1000];
+        stack_bytes[0xff8..0x1000].copy_from_slice(&0x7ff0u64.to_le_bytes());
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &stack_bytes).unwrap();
+        let mut cpu = thread(0x10000);
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        assert_eq!(step_with_memory(&mut cpu, &[0x5C], 0x10000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[4], 0x7ff0);
+        assert_eq!(cpu.stack.rsp, 0x7ff0);
+
+        cpu.rip = 0x10100;
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x9000).unwrap();
+        let before = cpu.clone();
+        assert_eq!(step_with_memory(&mut cpu, &[0x5C], 0x10100, &mut memory), Err(InterpreterError::GuestStack(GuestStackError::StackPointerOutsideRange)));
+        assert_eq!(cpu, before);
+    }
+
+    #[test]
+    fn push_pop_memory_faults_leave_thread_state_unchanged() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &[]).unwrap();
+        let mut cpu = thread(0x11000);
+        cpu.gpr[1] = 7;
+        let before = cpu.clone();
+        assert_eq!(step_with_memory(&mut cpu, &[0x51], 0x11000, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
+        assert_eq!(cpu, before);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        let before_pop = cpu.clone();
+        assert_eq!(step_with_memory(&mut cpu, &[0x5A], 0x11100, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
+        assert_eq!(cpu, before_pop);
     }
     #[test]
     fn calls_and_returns_use_checked_guest_stack_memory() {
