@@ -415,3 +415,13 @@ Only after the real game starts:
 
 - Commit f59e81bf1d080454f5e5e6399ada3654710bb247 fixes a boundary condition in `GamePackageInspector`: if the 40,000-document limit is reached while the current directory cursor still has another row, the report now marks the inventory incomplete even when the breadth-first directory queue is empty. Previously that final-directory case could be silently reported as complete.
 - This is a source-level correctness fix. Android unit/build validation has not run because recent Actions jobs still fail before steps; no APK artifact is claimed.
+
+
+## 31. Latest validation attempt — current CI still cannot start jobs (2026-12-10)
+
+- Current branch head before this map update: `138bd46a10c11568fc840497f641a1811761534f`.
+- Android push run `48620754902` for that head completed as failure, but the job metadata has `logs_url: null` and `steps: null`. This is consistent with the previously observed pre-step startup failure; no Gradle command ran and no APK was produced.
+- The new Kotlin inventory-limit correction in commit `f59e81bf1d080454f5e5e6399ada3654710bb247` was reviewed in source. It now notices a further row in the current directory before stopping at the 40,000-document limit, so a final directory cannot be silently truncated merely because the BFS queue is empty.
+- The Rust PAK regression test helper and new trailing-bytes test were reviewed in source. This is not a substitute for executing the test suite.
+- Environment check: the available local shell has Git but no `cargo`, `rustc`, or `rustfmt`; therefore no local substitute build/test can be run here. Do not claim the Rust formatting or tests pass.
+- Next action remains to obtain an actual CI runner or a machine with Rust/Android build toolchains. Source work can continue, but Gate A is still blocked and there is no playable APK.
