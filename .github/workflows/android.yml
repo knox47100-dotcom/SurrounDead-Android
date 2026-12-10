@@ -1,4 +1,4 @@
-name: Android research bootstrap
+name: Android diagnostics build
 
 on:
   push:
@@ -8,14 +8,16 @@ on:
     paths:
       - ".github/workflows/android.yml"
       - "android/**"
-      - "runtime/**"
       - "scripts/**"
+      - "docs/**"
+      - "README.md"
   pull_request:
     paths:
       - ".github/workflows/android.yml"
       - "android/**"
-      - "runtime/**"
       - "scripts/**"
+      - "docs/**"
+      - "README.md"
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ permissions:
 
 jobs:
   build:
-    name: Build ARM64 device-probe APK
+    name: Build ARM64 diagnostics APK (not the game)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -48,106 +50,16 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build debug APK
+      - name: Build debug diagnostics APK
         run: gradle --no-daemon :android:app:assembleDebug
 
       - name: Verify APK exists
         run: test -s android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Upload device-probe APK
+      - name: Upload diagnostics APK
         uses: actions/upload-artifact@v4
         with:
-          name: surroundead-android-device-probe
+          name: surroundead-android-diagnostics-only-not-the-game
           path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  surroundead_runtime_shell:
-    name: Build SurrounDead PanPlay fork (runtime components bundled)
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Checkout SurrounDead-Android branding and probe assets
-        uses: actions/checkout@v4
-        with:
-          path: source
-
-      - name: Checkout PanVK / PanPlay source at a pinned commit
-        uses: actions/checkout@v4
-        with:
-          repository: zenithblue-oss/panvk-kbase-android
-          ref: cf70e02b918e1864cbcd746a7fefa57b96c673ce
-          path: runtime/panvk-kbase-android
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: platform-tools
-
-      - name: Install PanPlay Android build requirements
-        run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
-
-      - name: Download and verify pinned PanVK driver
-        working-directory: runtime/panvk-kbase-android
-        run: |
-          curl -fL "https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/libvulkan_panfrost-android-aarch64.so" -o /tmp/libvulkan_panfrost-android-aarch64.so
-          echo "62c2b3f98ca987d5ab50b6f01e2d2c1c5b3ee995fe93666aa5da9415f65c3348  /tmp/libvulkan_panfrost-android-aarch64.so" | sha256sum -c -
-
-      - name: Download and verify upstream PanPlay runtime components
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 --retry-delay 2 "https://github.com/zenithblue-oss/panplay/releases/download/panplay-v1.3.1/PanPlay-v1.3.1.apk" -o /tmp/PanPlay-v1.3.1.apk
-          echo "71f8a5ae171ff4e91268ef87eb662983bb66ede50ad192f2ed42ac7a4d1638ee  /tmp/PanPlay-v1.3.1.apk" | sha256sum -c -
-          mkdir -p /tmp/components
-          files=(
-            "fexcore-2609.1.wcp"
-            "dxvk-3.1.1-5-arm64ec.wcp"
-            "vkd3d-3.0.1-452-g22307558.wcp"
-            "box64-0.4.5-2f47bdf.wcp"
-            "PulseAudio-17.0-2.wcp"
-            "ALSA-1.2.16.1-2.wcp"
-            "Mesa-Zink-26.2.4-1.wcp"
-            "MangoHud-0.8.4-1.wcp"
-          )
-          for file in "${files[@]}"; do
-            unzip -p /tmp/PanPlay-v1.3.1.apk "assets/components/$file" > "/tmp/components/$file"
-            test -s "/tmp/components/$file"
-          done
-          cat <<'EOF' | sha256sum -c -
-          1701380b8198d267499a5eea2c0caf9f2547090f31854141b0c314d5c52ea999  /tmp/components/fexcore-2609.1.wcp
-          79f79c6b2c9cc8ccb9a7307b127b0aec2382c3b5f9968c5b95b06d6c83f90465  /tmp/components/dxvk-3.1.1-5-arm64ec.wcp
-          dd00eac38f766122f6ef9cc6fb1cb303105bd59a763094c9e5a72ff46a064f37  /tmp/components/vkd3d-3.0.1-452-g22307558.wcp
-          d71d5a21ff31186b70edbfa6a5cb59fcbac13782e122f6f8c2288f0132d16507  /tmp/components/box64-0.4.5-2f47bdf.wcp
-          15604aa07aa71a1da6258dc96fc4a61bef510b7cce93d370ce6bfc900ecec39a  /tmp/components/PulseAudio-17.0-2.wcp
-          723aaf3cb9fdb9bacd2feb02e5db33b31638b3bf4b91a029a68328faf2203b22  /tmp/components/ALSA-1.2.16.1-2.wcp
-          46707d28e71eaa9c5a75897b75b411a1eddb10182ca02746a37c9d79f21bcf00  /tmp/components/Mesa-Zink-26.2.4-1.wcp
-          821d205654756a8150bd1f9808f57e32db9d02e6466267362aae81395684fb0e  /tmp/components/MangoHud-0.8.4-1.wcp
-          EOF
-
-      - name: Apply SurrounDead branding and first game profile
-        run: |
-          python3 -m py_compile source/scripts/patch_panplay_surroundead.py
-          python3 source/scripts/patch_panplay_surroundead.py \
-            --panplay-app runtime/panvk-kbase-android/apps/panvk-launcher \
-            --branding-res source/android/app/src/main/res
-
-      - name: Build SurrounDead PanPlay fork with runtime components
-        working-directory: runtime/panvk-kbase-android/apps/panvk-launcher
-        run: ./gradlew --no-daemon -PbundleComponents=true -PcomponentsDir=/tmp/components -PpanvkSo=/tmp/libvulkan_panfrost-android-aarch64.so :app:assembleDebug
-
-      - name: Verify SurrounDead runtime shell APK exists
-        run: test -s runtime/panvk-kbase-android/apps/panvk-launcher/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Upload SurrounDead runtime shell APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: surroundead-panplay-fork-runtime-components-bundled-requires-rootfs-proton-and-game-files
-          path: runtime/panvk-kbase-android/apps/panvk-launcher/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
