@@ -128,7 +128,9 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                 if ins.op_count() == 2
                     && ins.op1_kind() == OpKind::Memory
                     && ins.memory_index() == Register::None
-                    && ins.memory_displacement64() <= (0xFFFu64 << 12) =>
+                    && (ins.memory_displacement64() <= 0xFFF
+                        || (ins.memory_displacement64() % 4096 == 0
+                            && ins.memory_displacement64() / 4096 <= 0xFFF)) =>
             {
                 let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
                     offset,
