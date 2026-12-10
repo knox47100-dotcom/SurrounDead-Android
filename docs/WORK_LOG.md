@@ -559,3 +559,8 @@ Do not claim that an isolated instruction increment proves whole-program executi
 ## 92. GetProcAddress ordinal/pointer test correction (2026-12-10)
 
 - CI showed the guest string fixture address was below 0x10000, which Windows GetProcAddress interprets as an ordinal resource pointer. The helper's behavior was correct; the test now places the ANSI symbol string above that range so it exercises the pointer-name path.
+
+
+## 93. PE data-directory reader signature fix (2026-12-10)
+
+- CI on the synthetic PE TLS integration test found that the new standalone data-directory reader compared against the four literal characters `PE\\0\\0` instead of the PE signature bytes. Corrected the signature check to the actual `PE\0\0` byte sequence. The underlying PE mapper already used the correct signature check.
