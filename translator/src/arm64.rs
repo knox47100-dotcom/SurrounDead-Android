@@ -624,7 +624,7 @@ mod tests {
         );
         assert_eq!(
             u32::from_le_bytes(or_result.code[4..8].try_into().unwrap()),
-            0x6A21001F
+            0x6A00001F
         );
         assert_eq!(
             u32::from_le_bytes(xor_result.code[..4].try_into().unwrap()),
@@ -632,7 +632,7 @@ mod tests {
         );
         assert_eq!(
             u32::from_le_bytes(xor_result.code[4..8].try_into().unwrap()),
-            0xEA21001F
+            0xEA00001F
         );
 
         // XOR itself does not set AArch64 flags: TST result,result recreates
