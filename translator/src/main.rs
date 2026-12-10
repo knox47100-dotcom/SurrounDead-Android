@@ -128,10 +128,10 @@ fn run_imports_tsv(path: &str) -> Result<(), String> {
         &mapped.imports,
         &mapped.delay_imports,
     );
-    println!("kind\\tdll_symbol\\tfamily\\treadiness\\tiat_rva");
+    println!("kind\tdll_symbol\tfamily\treadiness\tiat_rva");
     for item in requirements {
         println!(
-            "{:?}\\t{}\\t{:?}\\t{:?}\\t0x{:08X}",
+            "{:?}\t{}\t{:?}\t{:?}\t0x{:08X}",
             item.kind, item.key, item.family, item.readiness, item.iat_rva
         );
     }
