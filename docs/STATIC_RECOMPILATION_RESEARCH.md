@@ -1,0 +1,85 @@
+# Static recompilation research — Windows x64 to Android ARM64
+
+**Date:** 2026-12-10  
+**Target game:** SurrounDead, packaged Unreal Engine 5.6 Windows x64 build  
+**Target device:** POCO C71, ARM64 / Mali-G57 / 3 GB physical RAM
+
+## Why this research was added
+
+The requested product is one dedicated Android APK that runs the user's original SurrounDead installation without Winlator, PanPlay, a separate Windows launcher, or first-run downloads. The user cited unofficial Skyrim and Dark Souls ports as examples.
+
+Those examples must not be treated as one generic technique:
+
+- The 2011 PC Skyrim Android project documents static recompilation of the x86 executable and selected DLLs to ARM64, replacement implementations for Windows-facing services, SDL2 for Android platform services, and a Direct3D 9-to-Vulkan path. It requires the user's own game data. See https://github.com/ttom795/Skyrim_Android.
+- A separate Skyrim Special Edition project documents an x86-64-to-ARM64 static recompilation pipeline and a native Android runtime. See https://github.com/zwaetschge/skyrim-se64-android.
+- The Dark Souls Remastered Android example found in public research is based on a Switch-game porting workflow, not proof that the Windows PC executable can be converted by the same process. See https://github.com/aiind/nx2android-android-port.
+
+These projects establish that a native ARM64 port without a general Windows emulator is possible for some specific games. They do not establish that SurrounDead is already supported by any of those toolchains.
+
+## Candidate execution model: game-specific static recompilation
+
+This is now a first-class research path, distinct from:
+1. a native Unreal Android build from the original game project; and
+2. a bundled Windows compatibility runtime.
+
+A static-recompilation port would need to:
+
+1. Identify the exact Windows x64 executable, build identity, PE sections, imports, delay-load dependencies, and dynamically loaded modules.
+2. Translate or lift the executable's x64 machine code into an ARM64-compatible representation.
+3. Resolve x64 semantics that differ from ARM64, including flags, atomics, memory ordering, calling conventions, exception/unwind behavior, SIMD and thread behavior.
+4. Replace required Windows API and runtime boundaries with native Android implementations or game-specific shims.
+5. Recreate or adapt the graphics boundary. The Steam listing specifies DirectX 12 as a system requirement, but the actual RHI and feature usage of this specific build still need verification. A D3D12-to-Vulkan solution suitable for this UE5 build must be proven; a D3D9 solution from Skyrim cannot simply be reused.
+6. Recreate required audio, input, file, threading, window, timing, controller, save and platform-service behavior.
+7. Confirm Unreal Engine 5.6 runtime modules, plugins, middleware and dynamically loaded code are all covered.
+8. Confirm the cooked Pak/IoStore content can be read by the adapted runtime without DRM circumvention or redistribution.
+9. Package the translated ARM64 code and legally distributable support code into one APK. Keep the user's original PC installation read-only.
+10. Test actual world loading and sustained gameplay on the target phone.
+
+Static recompilation is not the same as placing an EXE in an APK. It is also not a guarantee of a small or fast project: a large UE5 executable can expose extensive runtime and engine dependencies.
+
+## New read-only PE metadata probe
+
+The Android diagnostics app now has an additional PeMetadataInspector component. When the user selects the extracted game directory, it attempts to read metadata from at most the first two .exe files:
+
+- PE machine type (x86, x86-64, ARM64 or unknown);
+- PE32 / PE32+ format;
+- Windows subsystem;
+- section count;
+- names of DLLs in the normal PE import table.
+
+It reads only bounded executable headers and import-name strings. It does not execute, unpack, patch, hash, rename, delete or write to the game files. Some Android document providers expose non-seekable descriptors; in that case the probe reports a read failure rather than copying the executable elsewhere.
+
+This is an initial dependency inventory only. PE import tables do not reveal every dynamically loaded module, function lookup, Unreal plugin or runtime dependency.
+
+## Go / no-go gates
+
+| Gate | Evidence required | Status |
+|---|---|---|
+| Exact PE architecture and imports | On-device report from the user's actual folder | Implemented in code; not yet run on the user's copy |
+| Full executable/module dependency map | Static analysis of the EXE and relevant DLLs | Not started |
+| x64-to-ARM64 translation coverage | A proven recompiler handling this executable's code patterns | Not established |
+| Windows API replacement coverage | Import and runtime dependency audit | Not established |
+| Unreal 5.6 graphics path | Actual RHI/shader/backend evidence and Vulkan prototype | Not established |
+| Pak/IoStore loading | Read-only format compatibility test | Not established |
+| APK size and offline operation | Complete integrated build, no first-run downloads | Not established |
+| POCO C71 performance | Real-device gameplay, memory and thermal measurements | Not established |
+
+## Important device constraint
+
+The Steam minimum is 8 GB RAM and DirectX 12 on Windows. The target phone has 3 GB physical RAM and Mali-G57. This is a substantial gap, not an automatic impossibility proof. A real test must measure peak resident memory, shader compilation, GPU driver behavior, CPU frame time, thermal throttling and sustained playability.
+
+## Legal and preservation boundaries
+
+- Use only the user's own game installation as local input.
+- Do not commit the EXE, DLLs, Pak/IoStore files, generated proprietary game code or assets to this repository.
+- Do not circumvent DRM or encryption.
+- Do not alter the original installation; any analysis or conversion must operate read-only or on a separate working copy.
+- Do not contact the game developers or rights holders.
+- Do not describe the diagnostics APK as a port.
+- Do not claim a playable build until it has been tested on the actual target device.
+
+## Current conclusion
+
+Static recompilation is a technically relevant route that better matches the cited Skyrim-style ports than a general Windows emulator. The new PE probe is the first concrete step toward measuring the executable's actual architecture and imported dependencies.
+
+No available evidence yet shows that SurrounDead's UE5.6 Windows x64 executable can be fully recompiled and run on ARM64 Android. The next decision must be based on the PE report and a game-specific proof of concept, not on assumptions from other games.
