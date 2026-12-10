@@ -46,7 +46,7 @@ object PakFooterProbe {
         }.trimEnd()
     }
 
-    private fun parse(fileSize: Long, tailOffset: Long, tail: ByteArray): Result? {
+    internal fun parse(fileSize: Long, tailOffset: Long, tail: ByteArray): Result? {
         if (tail.size < FOOTER_PREFIX_BYTES) return null
         for (position in tail.size - FOOTER_PREFIX_BYTES downTo 0) {
             val buffer = ByteBuffer.wrap(tail, position, FOOTER_PREFIX_BYTES)
