@@ -105,7 +105,8 @@ fn run() -> Result<(), String> {
         let mut functions_decoded = 0usize;
         let mut function_bytes = 0usize;
         let mut cfg_blocks = 0usize;
-        let mut cfg_edges = 0usize;\n        let mut semantics = surroundead_x64_inspector::SemanticReport::default();
+        let mut cfg_edges = 0usize;
+        let mut semantics = surroundead_x64_inspector::SemanticReport::default();
 
         for function in &runtime_functions {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
@@ -124,7 +125,14 @@ fn run() -> Result<(), String> {
             }
             let function_report =
                 surroundead_x64_inspector::inventory_x64(&data[start_offset..end_offset], begin);
-            merge_report(&mut report, function_report);\n            merge_semantics(\n                &mut semantics,\n                surroundead_x64_inspector::inventory_semantics_x64(\n                    &data[start_offset..end_offset],\n                    begin,\n                ),\n            );
+            merge_report(&mut report, function_report);
+            merge_semantics(
+                &mut semantics,
+                surroundead_x64_inspector::inventory_semantics_x64(
+                    &data[start_offset..end_offset],
+                    begin,
+                ),
+            );
             let blocks = surroundead_x64_inspector::build_basic_blocks(
                 &data[start_offset..end_offset],
                 begin,
