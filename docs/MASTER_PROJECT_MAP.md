@@ -318,3 +318,13 @@ Only after the real game starts:
 - Raw job records still show runner_id 0, empty runner_name and zero steps. No Gradle, Cargo, Python or compiler command ran. This is not evidence of source compilation failure or success.
 - The CI startup blocker remains outside the code paths available to this session; repository owner must inspect Actions UI/account/policy/runner service state.
 - Next: obtain a real host test/build run. If runner access remains blocked, do not pretend validation passed. Independently, run the static inspector against the actual Shipping EXE and both actual Pak files only when their existing files are available to the running diagnostic app; the present session cannot read the user's phone storage directly.
+
+
+## 21. Latest continuation — delay-load import audit coverage (2026-12-10)
+
+- Commit a1daba9cba0ffca0aa868f9861be5557b85cc44b changes import requirements to retain import kind (`Normal` or `DelayLoad`) and IAT RVA. Exact duplicate records are deduplicated by kind, symbol and IAT location.
+- Commit 86ee2997468fd4e72de2f116e5c9f74e18164af6 updates the CLI to include both normal and delay-load import tables in the bridge-readiness report and print counts by import kind.
+- Commit 1b10a9eb2886d89bccca4493f55b8b0bec0c16a3 documents the expanded coverage.
+- Added synthetic test coverage that keeps the same symbol in a normal import and a delay-load import distinct when their IAT RVAs differ.
+- Not yet compiled or executed: CI continues to fail before runner assignment. The report still cannot discover every DLL/symbol requested dynamically at runtime.
+- Next: wait for a real CI execution; then run the PE inspector against the original Shipping executable and verify normal imports, delay-load imports and static loader-name hints together. No API bridge implementation is implied.
