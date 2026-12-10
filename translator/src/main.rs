@@ -166,14 +166,30 @@ fn run() -> Result<(), String> {
     }
 
     // x64 PE exception metadata stores 12-byte RUNTIME_FUNCTION records in .pdata.
-    let runtime_functions = if let Some(pdata) = pe.section_by_name(".pdata") {
+    let runtime_function_table = if let Some(pdata) = pe.section_by_name(".pdata") {
         let pdata_bytes = pdata
             .uncompressed_data()
             .map_err(|e| format!("sección .pdata ilegible: {e}"))?;
-        surroundead_x64_inspector::parse_runtime_function_table(&pdata_bytes, MAX_FUNCTIONS)
+        surroundead_x64_inspector::parse_runtime_function_table_report(&pdata_bytes, MAX_FUNCTIONS)
     } else {
-        Vec::new()
+        surroundead_x64_inspector::RuntimeFunctionTableReport {
+            entries: Vec::new(),
+            records_examined: 0,
+            invalid_records: 0,
+            truncated: false,
+            trailing_bytes: 0,
+        }
     };
+    let runtime_functions = &runtime_function_table.entries;
+    println!("Tabla .pdata: {} registros válidos de {}; inválidos={}; truncada={}; bytes sobrantes={}",
+        runtime_functions.len(),
+        runtime_function_table.records_examined,
+        runtime_function_table.invalid_records,
+        runtime_function_table.truncated,
+        runtime_function_table.trailing_bytes);
+    if runtime_function_table.truncated {
+        println!("AVISO: el límite de {MAX_FUNCTIONS} funciones alcanzado; los porcentajes siguientes cubren solo el prefijo.");
+    }
     let image_base = pe.relative_address_base();
 
     // Run the bounded PE loader model against the actual input file. The mapped
@@ -364,7 +380,7 @@ fn run() -> Result<(), String> {
         let mut translation_rejections = BTreeMap::<&'static str, usize>::new();
         let mut rip_relative_references = Vec::new();
 
-        for function in &runtime_functions {
+        for function in runtime_functions.iter() {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
             let end = image_base.saturating_add(u64::from(function.end_rva));
             if begin < section_base || end > section_end || end <= begin {
@@ -435,7 +451,7 @@ fn run() -> Result<(), String> {
             println!(
                 "Funciones x64 decodificadas desde .pdata: {} de {} registros válidos (límite {})",
                 functions_decoded,
-                runtime_functions.len(),
+                runtime_function_table.records_examined,
                 MAX_FUNCTIONS
             );
             println!("Bloques básicos identificados: {cfg_blocks}");
