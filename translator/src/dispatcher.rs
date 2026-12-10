@@ -4,6 +4,7 @@
 //! execute cached ARM64 bytes, resolve Windows imports, or start Unreal.
 
 use crate::guest_memory::GuestMemory;
+use crate::guest_heap::GuestHeapManager;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::GuestVirtualMemory;
 use crate::interpreter::{step_with_memory, InterpreterError, StepOutcome};
@@ -115,7 +116,7 @@ impl GuestProgram {
         memory: &mut GuestMemory,
         instruction_budget: u64,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, None, None)
+        self.run_internal(thread, memory, instruction_budget, None, None, None)
     }
 
     /// Run with a registry for selected checked Win32 memory-service bridge calls.
@@ -126,10 +127,10 @@ impl GuestProgram {
         instruction_budget: u64,
         services: &Win32MemoryServices,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, Some(services), None)
+        self.run_internal(thread, memory, instruction_budget, Some(services), None, None)
     }
 
-    /// Run with both import services and the guest virtual-memory allocator.
+    /// Run with import services and the guest virtual-memory allocator.
     pub fn run_with_services_and_vm(
         &self,
         thread: &mut GuestThreadContext,
@@ -138,7 +139,20 @@ impl GuestProgram {
         services: &Win32MemoryServices,
         virtual_memory: &mut GuestVirtualMemory,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory))
+        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), None)
+    }
+
+    /// Run with the VM allocator and guest heap manager for Windows heap APIs.
+    pub fn run_with_services_and_runtime(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        instruction_budget: u64,
+        services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory,
+        heaps: &mut GuestHeapManager,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), Some(heaps))
     }
 
     fn run_internal(
@@ -148,6 +162,7 @@ impl GuestProgram {
         instruction_budget: u64,
         services: Option<&Win32MemoryServices>,
         mut virtual_memory: Option<&mut GuestVirtualMemory>,
+        mut heaps: Option<&mut GuestHeapManager>,
     ) -> Result<DispatchStop, DispatchError> {
         let mut steps = 0u64;
         while steps < instruction_budget {
@@ -167,7 +182,11 @@ impl GuestProgram {
                     if self.region_for(target).is_none() {
                         if let Some(services) = services.filter(|registry| registry.contains(target)) {
                             if let Some(virtual_memory) = virtual_memory.as_deref_mut() {
-                                services.dispatch_call_with_virtual_memory(target, thread, memory, virtual_memory)?;
+                                if let Some(heaps) = heaps.as_deref_mut() {
+                                    services.dispatch_call_with_runtime(target, thread, memory, virtual_memory, heaps)?;
+                                } else {
+                                    services.dispatch_call_with_virtual_memory(target, thread, memory, virtual_memory)?;
+                                }
                             } else {
                                 services.dispatch_call(target, thread, memory)?;
                             }
@@ -292,6 +311,39 @@ mod tests {
         assert_eq!(vm.allocation_count(), 1);
         memory.write_u32(allocation, 0x1234_5678).unwrap();
         assert_eq!(memory.read_u32(allocation), Ok(0x1234_5678));
+    }
+    #[test]
+    fn dispatches_process_heap_and_heap_alloc_import_calls() {
+        let mut program = GuestProgram::new();
+        // call [rip+0xA]; mov rcx,rax; call [rip+0xA]; nop
+        program.add_region(0x7000, vec![
+            0xFF, 0x15, 0x0A, 0, 0, 0,
+            0x48, 0x89, 0xC1,
+            0xFF, 0x15, 0x0A, 0, 0, 0,
+            0x90,
+        ]).unwrap();
+        let mut memory = stack_memory();
+        const GET_PROCESS_HEAP: u64 = 0xFFFF_0000_0000_0300;
+        const HEAP_ALLOC: u64 = 0xFFFF_0000_0000_0301;
+        memory.map(0x7010, 8, GuestMemoryAccess::READ_ONLY, &GET_PROCESS_HEAP.to_le_bytes()).unwrap();
+        memory.map(0x7019, 8, GuestMemoryAccess::READ_ONLY, &HEAP_ALLOC.to_le_bytes()).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(GET_PROCESS_HEAP, crate::win32_services::Win32MemoryService::GetProcessHeap).unwrap();
+        services.register(HEAP_ALLOC, crate::win32_services::Win32MemoryService::HeapAlloc).unwrap();
+        let mut vm = GuestVirtualMemory::default();
+        let mut heaps = GuestHeapManager::new();
+        let mut cpu = thread(0x7000);
+        cpu.gpr[2] = 0; // HeapAlloc flags
+        cpu.gpr[8] = 64; // allocation size
+        assert_eq!(
+            program.run_with_services_and_runtime(&mut cpu, &mut memory, 8, &services, &mut vm, &mut heaps),
+            Ok(DispatchStop::CodeEnd { rip: 0x7011, steps: 4 })
+        );
+        assert_eq!(heaps.heap_count(), 1);
+        assert_eq!(vm.allocation_count(), 1);
+        assert_ne!(cpu.gpr[0], 0);
+        memory.write_u64(cpu.gpr[0], 0x1122_3344_5566_7788).unwrap();
+        assert_eq!(memory.read_u64(cpu.gpr[0]), Ok(0x1122_3344_5566_7788));
     }
     #[test]
     fn reports_external_targets_without_calling_them() {
