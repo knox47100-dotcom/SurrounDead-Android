@@ -170,3 +170,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Initial CALL/RET build `a00af7e701c0f8ebe3f7ee443d6920e81297449a` failed compilation because `sub_gpr` still called the renamed `write_gpr_result`. Corrected in `9e304d9d1a13298816ab5639e786acc40ab45719`.
 - The next host run `48654114298` passed ARM64 compilation and reached host tests: 166 passed, 1 failed. The only failure was a test fixture initializing RSP beyond the stack's declared end (0x2004 while the range ended at 0x2000), not an interpreter execution assertion. Corrected fixture in `546d236811307abb235de9ba2fda94e23e8584fe` to start inside bounds and retain the exact 8-byte push assertion.
 - The Android/translator run `48654114150` also failed at the same single Rust test, so Android unit tests were skipped. Re-run full checks after the fixture correction; do not mark CALL/RET validated yet.
+
+
+### CI checkpoint — direct CALL/RET stack implementation
+
+- Corrected stack-test commit `546d236811307abb235de9ba2fda94e23e8584fe`: x64 inspector push run `48654211352` passed; native research push run `48654211333` passed both Android ARM64 compilation and all host translator tests. The Android source-test push run `48654211318` was still installing Android SDK packages at last check; Kotlin unit tests had not started.
+- The PR checks on `1ac94dc8991798d9a30289f6b4fa6b66e877a975` were still in progress at last check (native run `48654276837`, x64 run `48654276847`, Android run `48654276915`).
+- Later code commit `6e11402c63bd4bba43a4b7020c95c015378f7dc8` adds checked memory ADD/SUB/CMP/AND/OR/XOR/TEST and rejects LOCK-prefixed operations. Its push workflows `48654495841`, `48654495798`, and `48654495726` were running; ARM64 compilation, host tests and x64 tests were not yet complete. Do not mark this increment validated yet.
