@@ -529,3 +529,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added guest module-handle lookup and `GetProcAddress`-style name/ordinal resolution against the registry of already loaded guest DLL metadata. Returned addresses are guest virtual addresses and forwarders continue through the bounded resolver.
 - These are registry primitives, not yet imported Win32 service implementations: guest string-pointer decoding, `GetProcAddress` thunk dispatch, `LoadLibrary` file search/loading, API-set contracts and module reference counts remain to be integrated.
+
+
+## 88. Bounded multi-frame guest stack walking (2026-12-10)
+
+- Added integer-only and SIMD-aware bounded stack-walk APIs that repeatedly apply registered Windows x64 unwind metadata up to a caller-supplied frame budget, stopping when the guest IP leaves known function ranges.
+- Added a two-frame synthetic test proving return-address and RSP progression across registered functions. This is stack walking over supported unwind operations, not full exception dispatch; chained records, language handlers and unsupported prolog operations still fail closed.
