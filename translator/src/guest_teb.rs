@@ -245,6 +245,52 @@ mod tests {
     }
 
     #[test]
+    fn connects_module_static_tls_block_to_teb_tls_vector_and_detaches_cleanly() {
+        use crate::guest_tls::GuestTlsManager;
+        use crate::tls_runtime::TlsThreadTemplate;
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        memory.map(image_base, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(55, image_base, TlsThreadTemplate {
+            index_slot_rva: Some(0x20),
+            tls_index: 3,
+            initial_data: vec![1, 2, 3],
+            callback_addresses: vec![image_base + 0x300],
+        }, &mut memory).unwrap();
+        let mut tebs = GuestTebManager::new(0x7500_0000, 8);
+        let teb = tebs.create_thread(7, 2, 0x9000, 0x8000, &mut memory).unwrap();
+        let attachment = tebs.attach_module_tls(55, 7, &mut tls, &mut memory).unwrap();
+        assert_eq!(tebs.tls_slot(7, 3, &memory), Ok(attachment.block_base));
+        assert_eq!(memory.read(attachment.block_base, 3), Ok(vec![1, 2, 3]));
+        let detached = tebs.detach_module_tls(55, 7, &mut tls, &mut memory).unwrap();
+        assert_eq!(detached, attachment);
+        assert_eq!(tebs.tls_slot(7, 3, &memory), Ok(0));
+        assert_eq!(memory.read(attachment.block_base, 1), Err(GuestMemoryError::UnmappedAddress));
+        assert_eq!(teb.thread_id, 7);
+    }
+
+    #[test]
+    fn rolls_back_tls_attachment_when_module_index_exceeds_teb_vector() {
+        use crate::guest_tls::GuestTlsManager;
+        use crate::tls_runtime::TlsThreadTemplate;
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1410_0000;
+        memory.map(image_base, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(56, image_base, TlsThreadTemplate {
+            index_slot_rva: None,
+            tls_index: 9,
+            initial_data: vec![4],
+            callback_addresses: vec![],
+        }, &mut memory).unwrap();
+        let mut tebs = GuestTebManager::new(0x7600_0000, 4);
+        tebs.create_thread(8, 2, 0xa000, 0x9000, &mut memory).unwrap();
+        assert_eq!(tebs.attach_module_tls(56, 8, &mut tls, &mut memory), Err(GuestTebError::TlsIndexOutOfRange(9)));
+        assert_eq!(tls.attachment_count(), 0);
+    }
+
+    #[test]
     fn destroys_only_the_selected_thread_teb_and_vector() {
         let mut memory = GuestMemory::new();
         let mut manager = GuestTebManager::new(0x7400_0000, 4);
