@@ -119,7 +119,16 @@ pub fn load_pe_into_guest_with_dlls(
     dlls: &GuestDllRegistry,
 ) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
     validate_guest_base(guest_base)?;
-    let mut image = map_pe64_image(file, guest_base)?;
+    let image = map_pe64_image(file, guest_base)?;
+    load_pe_image_with_dlls(image, guest_base, memory, dlls)
+}
+
+fn load_pe_image_with_dlls(
+    mut image: PeImage,
+    guest_base: u64,
+    memory: &mut GuestMemory,
+    dlls: &GuestDllRegistry,
+) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
     let all_imports: Vec<_> = image.imports.iter().chain(image.delay_imports.iter()).cloned().collect();
     let win32_imports = Win32ImportRegistry::build_supported(&all_imports)?;
     let mut bindings = win32_imports.bindings().clone();
@@ -364,4 +373,29 @@ mod tests {
         unload_pe_from_guest(&loaded, &mut memory).unwrap();
         assert_eq!(memory.region_count(), 0);
     }
+    #[test]
+    fn binds_guest_dll_exports_into_main_image_iat() {
+        use crate::guest_dll_registry::GuestDllRegistry;
+        use crate::pe_exports::{ExportTarget, PeExportTable};
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        use std::collections::BTreeMap;
+        let mut image = fixture_image();
+        image.imports.push(PeImport {
+            dll: "sample.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "Run".into() },
+            iat_rva: 0x2100,
+        });
+        let exports = PeExportTable {
+            ordinal_base: 1,
+            by_name: BTreeMap::from([("Run".to_owned(), ExportTarget::ImageRva(0x1234))]),
+            by_ordinal: BTreeMap::from([(1, ExportTarget::ImageRva(0x1234))]),
+        };
+        let mut dlls = GuestDllRegistry::new(8);
+        dlls.register_module("sample.dll", 0x1_5000_0000, 0x4000, exports).unwrap();
+        let mut memory = GuestMemory::new();
+        let loaded = load_pe_image_with_dlls(image, 0x1_4000_0000, &mut memory, &dlls).unwrap();
+        assert_eq!(loaded.guest_dll_import_count, 1);
+        assert_eq!(memory.read_u64(0x1_4000_2100), Ok(0x1_5000_1234));
+    }
+
 }
