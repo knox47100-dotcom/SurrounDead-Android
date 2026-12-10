@@ -1,0 +1,66 @@
+//! End-to-end native PE mapping pipeline (still not an execution environment).
+//!
+//! Performs a bounded preflight map, reserves host memory at its actual address,
+//! remaps/rebases the PE at that address, copies it, and applies W^X page
+//! protections. Imports remain unresolved; no entry point is called.
+use crate::page_plan::{build_page_protection_plan, PagePlanError};
+use crate::pe_image::{map_pe64_image, PeImage, PeImageError};
+use crate::runtime_memory::{host_page_size, RuntimeMemoryError, RuntimeRegion};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuntimeLoadError {
+    Pe(PeImageError),
+    Memory(RuntimeMemoryError),
+    PagePlan(PagePlanError),
+}
+
+impl From<PeImageError> for RuntimeLoadError {
+    fn from(value: PeImageError) -> Self { Self::Pe(value) }
+}
+impl From<RuntimeMemoryError> for RuntimeLoadError {
+    fn from(value: RuntimeMemoryError) -> Self { Self::Memory(value) }
+}
+impl From<PagePlanError> for RuntimeLoadError {
+    fn from(value: PagePlanError) -> Self { Self::PagePlan(value) }
+}
+
+/// Owns a rebased image and its host mapping. Import tables are only inventoried.
+pub struct LoadedPeImage {
+    pub image: PeImage,
+    pub memory: RuntimeRegion,
+}
+
+impl std::fmt::Debug for LoadedPeImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoadedPeImage")
+            .field("mapped_base", &format_args!("0x{:016X}", self.memory.base_address()))
+            .field("image_size", &self.image.size_of_image)
+            .field("entry_point_rva", &self.image.entry_point_rva)
+            .field("imports_unresolved", &self.image.imports.len())
+            .field("delay_imports_unresolved", &self.image.delay_imports.len())
+            .finish()
+    }
+}
+
+/// Maps an AMD64 PE into ordinary host memory, relocates it, and applies W^X.
+///
+/// This function does NOT resolve imports, register TLS/unwind metadata, bridge
+/// the Windows x64 ABI, or execute guest instructions. It is a loader primitive.
+pub fn load_pe_image(file: &[u8]) -> Result<LoadedPeImage, RuntimeLoadError> {
+    let page_size = host_page_size()?;
+
+    // First pass validates the PE and obtains SizeOfImage without changing it.
+    let preflight = map_pe64_image(file, 0)?;
+    let image_size = preflight.size_of_image as usize;
+    drop(preflight);
+
+    // mmap chooses the real address. Re-map the file using that address so the
+    // PE relocation delta is calculated against the memory actually reserved.
+    let mut memory = RuntimeRegion::reserve(image_size, page_size)?;
+    let image = map_pe64_image(file, memory.base_address())?;
+    let plan = build_page_protection_plan(&image, page_size)?;
+    memory.populate(&image.image)?;
+    memory.apply_protection_plan(&plan)?;
+
+    Ok(LoadedPeImage { image, memory })
+}
