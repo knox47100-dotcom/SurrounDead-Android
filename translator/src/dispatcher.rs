@@ -321,6 +321,17 @@ impl GuestProgram {
         self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), Some(heaps), None)
     }
 
+    /// Run with Win32 services, guest VM/heap managers and a per-thread GS base.
+    pub fn run_with_services_and_runtime_and_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        instruction_budget: u64, services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager,
+        gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal(thread, memory, instruction_budget, Some(services),
+            Some(virtual_memory), Some(heaps), Some(gs_base))
+    }
+
     fn run_internal(
         &self,
         thread: &mut GuestThreadContext,
