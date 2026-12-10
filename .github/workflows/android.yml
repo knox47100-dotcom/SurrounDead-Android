@@ -1,4 +1,4 @@
-name: Android compatibility tests (no APK artifacts)
+name: Experimental Android startup APK
 
 on:
   push:
@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   test:
-    name: Run native and Android unit tests only
+    name: Test and package experimental Android startup APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
