@@ -139,7 +139,10 @@ fn run() -> Result<(), String> {
             report.control_flow_count
         );
         println!("Saltos/llamadas directos: {}", report.direct_branch_count);
-        println!("Destinos dentro de la misma sección: {}", report.internal_branch_count);
+        println!(
+            "Destinos dentro de la misma sección: {}",
+            report.internal_branch_count
+        );
         println!("Mnemónicos más frecuentes (máx. 40):");
         let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
         counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
