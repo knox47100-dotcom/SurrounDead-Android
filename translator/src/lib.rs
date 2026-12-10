@@ -26,7 +26,7 @@ pub mod tls;
 pub mod tls_runtime;
 pub mod unwind_info;
 pub mod x64_flags;
-/// Bounded interpreter; memory operands require checked GuestMemory access.
+/// Bounded interpreter; guest memory, stack, and immediate operations are checked.
 pub mod interpreter;
 
 use iced_x86::{
