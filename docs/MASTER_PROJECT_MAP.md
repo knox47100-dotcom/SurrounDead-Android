@@ -492,3 +492,18 @@ Only after the real game starts:
 - Integrated this report into the existing diagnostics app. Added synthetic Kotlin tests for success and malformed conditions. Android workflow now runs Android unit tests before assembling.
 - **Task 4 status: source implementation added; CI validation and a fresh on-device report are pending.** No real primary index SHA-1 match is claimed until the new APK is run against both files.
 - Keep the repo branch `work/pe-api-bridge-audit`; PR #2 remains draft/unmerged. The artifact remains diagnostics-only, not a game.
+
+
+## 38. Task 2 — Windows x64 / ARM64 executable compatibility audit (2026-12-10)
+
+The actual on-device report has been compared against the current PE loader, x64 inspector and ARM64 translation prototype.
+
+**Observed executable facts:** AMD64 PE32+ Windows GUI; SizeOfImage 172,445,696 bytes; .text 124,422,716 bytes; .pdata 6,151,020 bytes / approximately 512,585 function records; two TLS callbacks; approximately 1.23 million DIR64 relocations; 38 Windows DLL dependencies. The import set includes Windows graphics/audio, windowing, networking, system, cryptography and MSVC/UCRT runtime libraries. The supplied folder has no Unreal source project and no Android game .so libraries.
+
+**Current code capability:** the Rust PE mapper can map PE sections for analysis, apply supported relocations and enumerate imports, but it does not bind imports or execute the PE. The x64-to-AArch64 translator accepts only a small fail-closed subset of scalar instructions and simple in-function branches. It is not a full recompiler. Windows API bridges, full x64 ABI, SIMD, atomics, indirect control flow, dynamic TLS, exception/unwind runtime, Unreal platform services and the game renderer are not implemented.
+
+**Important measurement boundary:** the known .text and .pdata sizes are within the inspector's configured 128 MiB code-section and 600,000-function caps. However, the actual accepted-function percentage and instruction-level coverage have not been measured because the proprietary EXE is only on the user's phone and the supplied report did not include the inspector's full translation-coverage output. No percentage is inferred from the metadata.
+
+**Task 2 outcome: compatibility audit COMPLETE; execution feasibility NO-GO with current implementation.** This is an honest technical decision, not a claim that the game has been ported. Direct execution of the Windows EXE cannot proceed until a complete translation backend and Windows/Unreal runtime exist. A future reconsideration requires actual function-level coverage data and a demonstrated ARM64 engine-function proof.
+
+Task 3 must not be described as a simple API-wrapper exercise: it depends on a viable execution architecture and must be scoped against the exact imported symbols and runtime-loaded dependencies. The no-diagnostics-APK policy remains in force; CI runs tests only.
