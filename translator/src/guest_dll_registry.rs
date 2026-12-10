@@ -36,6 +36,7 @@ pub enum GuestDllError {
     PeExport(PeExportError),
     Dispatch(DispatchError),
     GuestMemory(GuestMemoryError),
+    InvalidGuestSymbolString,
 }
 
 impl From<ImportPlanError> for GuestDllError { fn from(value: ImportPlanError) -> Self { Self::Import(value) } }
@@ -71,10 +72,10 @@ impl GuestDllRegistry {
             bytes.push(byte);
         }
         if bytes.is_empty() || bytes.len() >= 4096 {
-            return Err(GuestDllError::InvalidForwarder("unterminated or empty guest export name".into()));
+            return Err(GuestDllError::InvalidGuestSymbolString);
         }
         let name = std::str::from_utf8(&bytes)
-            .map_err(|_| GuestDllError::InvalidForwarder("non-UTF8 guest export name".into()))?;
+            .map_err(|_| GuestDllError::InvalidGuestSymbolString)?;
         self.get_proc_address(module_base, name)
     }
 
