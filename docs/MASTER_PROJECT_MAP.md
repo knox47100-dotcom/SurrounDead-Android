@@ -468,3 +468,14 @@ Only after the real game starts:
 - **Task 2 and Gate A are complete** for the validated commit. The APK is only the diagnostics shell; it is not a game build and cannot launch SurrounDead.
 - Next in the agreed order is task 3: run the diagnostics app on the POCO C71, verify persisted SAF access and bounded reads against the existing game folder, then capture real metadata for both Pak files. Gate B/C remain unverified until the actual Android device and game files are exercised.
 - PR #2 remains draft and unmerged. Keep all work on work/pe-api-bridge-audit; do not merge without explicit approval.
+
+
+## 36. Task 3 preparation — on-device SAF and real Pak validation (2026-12-10)
+
+- Reviewed the current Android implementation: `GamePackageInspector.inspect()` discovers Pak files in the SAF-selected tree (up to eight) and calls `PakFooterProbe.inspect()` for each discovered Pak. The probe performs a bounded positional read of the final 1 MiB, requires the recognized footer to end at physical EOF, and reports footer/index metadata only.
+- Added `docs/DEVICE_PAK_VALIDATION.md` with exact POCO C71 installation, folder-selection, persistence, report-capture and Gate B/C acceptance steps.
+- Updated `docs/BUILD_AND_VALIDATION_CHECKLIST.md` to distinguish the automated green Gate A from the still-pending physical-device Gate B and real-file footer Gate C.
+- Existing validated source build: commit d286ae94f22aca25d4f01e465e3270114d856b45; Android diagnostics artifact from run 48631762904, artifact ID 16447433023. The artifact is diagnostics-only, not a game APK.
+- **Current task 3 status: prepared, not yet device-verified.** This session cannot install or operate an app on the user's physical phone or inspect its private SAF storage. No real Pak footer output has been observed, so no actual game Pak version/layout is claimed.
+- The user must run the diagnostics app on the POCO C71 and provide only the PAK FOOTER report section (and any provider error). Keep all original game files local; never upload them or extracted assets to this public repo.
+- After real footer metadata is reviewed, the next engineering step can be scoped against the actual version/layout. Do not parse the index, decrypt, extract, mount a VFS, or claim game startup based on footer metadata alone.
