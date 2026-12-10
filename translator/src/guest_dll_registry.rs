@@ -11,6 +11,7 @@ use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::pe_exports::{parse_pe_exports, ExportTarget, PeExportError, PeExportTable};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError, PeImport};
 use crate::api_set_v6::{ApiSetError, ApiSetNamespaceV6};
+use crate::guest_peb::{read_api_set_namespace_from_peb, GuestPebError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestDllModule {
@@ -39,6 +40,7 @@ pub enum GuestDllError {
     GuestMemory(GuestMemoryError),
     InvalidGuestSymbolString,
     ApiSet(ApiSetError),
+    Peb(GuestPebError),
 }
 
 impl From<ImportPlanError> for GuestDllError { fn from(value: ImportPlanError) -> Self { Self::Import(value) } }
@@ -324,6 +326,34 @@ impl GuestDllRegistry {
             resolved.insert(import_key(import), address);
         }
         Ok(resolved)
+    }
+
+    /// Resolve an export using the API-set namespace reached through the
+    /// guest process's PEB ApiSetMap pointer.
+    pub fn resolve_name_from_peb(
+        &self,
+        module: &str,
+        name: &str,
+        peb_base: u64,
+        memory: &GuestMemory,
+    ) -> Result<u64, GuestDllError> {
+        let namespace = read_api_set_namespace_from_peb(peb_base, memory)
+            .map_err(GuestDllError::Peb)?;
+        self.resolve_name_with_api_set(module, name, &namespace)
+    }
+
+    /// Resolve a complete PE import list using the API-set namespace found
+    /// through the guest PEB. DLL files must still be loaded and registered.
+    pub fn resolve_imports_from_peb(
+        &self,
+        imports: &[PeImport],
+        peb_base: u64,
+        memory: &GuestMemory,
+        importing_module: Option<&str>,
+    ) -> Result<BTreeMap<String, u64>, GuestDllError> {
+        let namespace = read_api_set_namespace_from_peb(peb_base, memory)
+            .map_err(GuestDllError::Peb)?;
+        self.resolve_imports_with_api_set(imports, &namespace, importing_module)
     }
 
     /// Build a complete import-key to guest-address map. Any missing dependency
