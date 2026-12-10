@@ -72,8 +72,7 @@ pub fn probe_pak_footer(
         // accept a plausible-looking footer embedded earlier in the tail:
         // that can be stale data or arbitrary payload bytes.
         let pos = tail.len() - total_len;
-        {
-            let magic_pos = pos + prefix_len;
+        let magic_pos = pos + prefix_len;
             if tail.get(magic_pos..magic_pos + 4) != Some(PAK_MAGIC_BYTES.as_slice()) {
                 continue;
             }
@@ -169,18 +168,17 @@ pub fn probe_pak_footer(
                 }
             }
 
-            return Ok(PakFooter {
-                footer_offset,
-                version,
-                index_offset,
-                index_size,
-                index_hash_sha1,
-                encrypted_index,
-                encryption_key_guid,
-                frozen_index,
-                compression_methods,
-            });
-        }
+        return Ok(PakFooter {
+            footer_offset,
+            version,
+            index_offset,
+            index_size,
+            index_hash_sha1,
+            encrypted_index,
+            encryption_key_guid,
+            frozen_index,
+            compression_methods,
+        });
     }
     Err(PakProbeError::NoValidFooter)
 }
