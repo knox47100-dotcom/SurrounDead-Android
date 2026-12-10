@@ -229,3 +229,6 @@ Only after the real game starts:
 - **Conclusion:** do not edit Kotlin/Rust source or rewrite workflow commands to guess at a fix. No code-level error has been exposed. The blocker is GitHub Actions job startup/log availability. A repository owner must inspect the Actions page for account billing/minutes, repository Actions policy, runner availability, and any banner/error shown before job steps. Then dispatch one workflow manually. If it still fails before its first step, preserve the exact GitHub UI error; if it starts, use the actual failing step log to fix source/configuration.
 - No APK artifact was produced by these failed runs. The app remains a diagnostics shell, not a playable SurrounDead port.
 - Next development gate remains Gate A: obtain one real runner execution, pass Rust tests and Android build, and only then advance the real-Pak verification work. Do not merge PR #2.
+
+
+- Follow-up retry: re-ran failed jobs for Android workflow run `48609627884` using GitHub Actions write access. GitHub accepted the retry and advanced it to attempt 2; at the last check it was still `queued`, with no new step results yet. Monitor this same run before concluding the runner is permanently unavailable.
