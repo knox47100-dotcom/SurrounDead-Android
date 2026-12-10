@@ -40,6 +40,7 @@ pub struct RuntimeFunctionTableReport {
     pub entries: Vec<RuntimeFunction>,
     pub records_examined: usize,
     pub invalid_records: usize,
+    pub overlapping_records: usize,
     pub truncated: bool,
     pub trailing_bytes: usize,
 }
@@ -55,6 +56,7 @@ pub fn parse_runtime_function_table_report(
         entries: Vec::new(),
         records_examined: 0,
         invalid_records: 0,
+        overlapping_records: 0,
         truncated: false,
         trailing_bytes: bytes.len() % 12,
     };
@@ -71,6 +73,11 @@ pub fn parse_runtime_function_table_report(
             break;
         }
         if begin_rva < end_rva && unwind_info_rva != 0 {
+            if report.entries.iter().any(|existing: &RuntimeFunction| {
+                begin_rva < existing.end_rva && existing.begin_rva < end_rva
+            }) {
+                report.overlapping_records += 1;
+            }
             report.entries.push(RuntimeFunction {
                 begin_rva,
                 end_rva,
@@ -623,6 +630,23 @@ mod tests {
         assert_eq!(report.invalid_records, 1);
         assert_eq!(report.entries.len(), 1);
         assert!(!report.truncated);
+    }
+
+    #[test]
+    fn runtime_function_report_detects_overlapping_code_ranges() {
+        let mut bytes = Vec::new();
+        for (begin, end, unwind) in [
+            (0x1000u32, 0x1040u32, 0x2000u32),
+            (0x1020, 0x1060, 0x2010),
+            (0x1080, 0x10A0, 0x2020),
+        ] {
+            bytes.extend_from_slice(&begin.to_le_bytes());
+            bytes.extend_from_slice(&end.to_le_bytes());
+            bytes.extend_from_slice(&unwind.to_le_bytes());
+        }
+        let report = parse_runtime_function_table_report(&bytes, 10);
+        assert_eq!(report.overlapping_records, 1);
+        assert_eq!(report.entries.len(), 3);
     }
 
     #[test]
