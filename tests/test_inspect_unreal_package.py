@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scripts.inspect_unreal_package import inspect, has_pak_footer_magic, PAK_MAGIC
+from scripts.inspect_unreal_package import inspect, PAK_MAGIC
 
 
 class UnrealPackageInspectorTests(unittest.TestCase):
@@ -32,6 +32,31 @@ class UnrealPackageInspectorTests(unittest.TestCase):
             report = inspect(root)
             self.assertEqual(report["assessment"], "project_or_source_indicators_found")
             self.assertEqual(report["project_descriptors"], ["Example.uproject"])
+
+    def test_detects_source_directory_and_target_build_script_case_insensitively(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "Source" / "Game" / "Private"
+            source.mkdir(parents=True)
+            (source / "Main.cpp").write_text("// source", encoding="utf-8")
+            (root / "Game.Target.cs").write_text("// target", encoding="utf-8")
+
+            report = inspect(root)
+
+            self.assertEqual(report["assessment"], "project_or_source_indicators_found")
+            self.assertIn("Source", report["source_tree_indicators"])
+            self.assertIn("Game.Target.cs", report["source_tree_indicators"])
+            self.assertIn("Source/Game/Private/Main.cpp", report["source_code_files"])
+
+    def test_empty_source_folder_is_not_enough_to_claim_source_available(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Source").mkdir()
+            (root / "Config").mkdir()
+
+            report = inspect(root)
+
+            self.assertEqual(report["assessment"], "insufficient_evidence")
 
     def test_rejects_non_directory(self):
         with tempfile.TemporaryDirectory() as tmp:
