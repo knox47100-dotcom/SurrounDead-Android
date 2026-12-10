@@ -1,6 +1,8 @@
 pub mod arm64;
 
-use iced_x86::{Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits};
+use iced_x86::{
+    Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +82,6 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
     }
     report
 }
-
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SemanticReport {
