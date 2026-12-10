@@ -62,3 +62,12 @@ The new `translator/` Rust crate is a first step toward understanding the execut
 ## 3 GB low-RAM target
 
 The diagnostics app now reports process PSS, Java heap use, native heap allocation, Android memory class and available physical RAM. A provisional first-playable target of at most 1,024 MiB process PSS and a 64 MiB texture pool are documented as profiling goals, not guaranteed limits or settings already applied to SurrounDead. See [docs/LOW_RAM_3GB_STRATEGY.md](docs/LOW_RAM_3GB_STRATEGY.md). Unreal memory optimization requires control over runtime configuration and asset loading; Android's guidance recommends measuring actual process memory and adapting texture pools, LODs and asset residency rather than assuming PC RAM requirements transfer directly.
+
+
+## External game folder and APK size target
+
+The intended packaging layout is a small dedicated APK (the user's requested target is **under 300 MB**) plus the user's already-extracted original game folder stored separately on the device. The APK should not duplicate the large Windows game archives or silently download them again. The 300 MB figure is a packaging target, not a measured build size or a promise that the eventual runtime can fit inside it.
+
+`GameFolderAccess.kt` adds a read-only Storage Access Framework access layer: it remembers the selected folder permission, lists entries, resolves safe relative paths, and opens individual files as read-only file descriptors. This is the foundation for a future native asset reader to stream files from the existing folder without copying them into the APK.
+
+**Important boundary:** this does not yet parse Unreal `.pak`/IoStore containers, mount Unreal virtual filesystems, load the Windows executable, or launch the game. The existing folder inventory remains metadata inspection only. The folder-access class is not yet connected to a game runtime.
