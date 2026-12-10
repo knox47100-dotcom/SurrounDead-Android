@@ -444,16 +444,16 @@ mod tests {
     #[test]
     fn tsv_export_escapes_control_characters_and_keeps_columns_stable() {
         let import = PeImport {
-            dll: "vendor\\t.dll".into(),
-            symbol: ImportedSymbol::Name { hint: 0, name: "Entry\\nPoint".into() },
+            dll: "vendor\t.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "Entry\nPoint".into() },
             iat_rva: 0x1234,
         };
         let report = build_import_requirements(&[import], &[]);
         let tsv = format_import_requirements_tsv(&report);
-        assert!(tsv.starts_with("kind\\tdll_symbol\\tfamily\\treadiness\\tiat_rva\\n"));
-        assert!(tsv.contains("vendor\\\\t.dll!Entry\\\\nPoint"));
+        assert!(tsv.starts_with("kind\tdll_symbol\tfamily\treadiness\tiat_rva\n"));
+        assert!(tsv.contains("vendor\\t.dll!Entry\\nPoint"));
         assert_eq!(tsv.lines().count(), 2);
-        assert!(tsv.lines().last().unwrap().split('\\t').count() == 5);
+        assert_eq!(tsv.lines().last().unwrap().split('\t').count(), 5);
     }
 
 }
