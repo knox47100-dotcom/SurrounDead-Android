@@ -864,3 +864,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Wired module static-TLS block attach/detach into the TEB TLS vector, including rollback when a module index exceeds the configured vector.
 - Added a per-module x64 unwind metadata registry that validates runtime-function tables, UNWIND_INFO and chained-record references and supports guest-IP lookup.
 - Not complete Windows semantics: no GS-base setup/GS-relative instruction execution, no TLS callback execution, no SEH dispatch, no actual stack unwind/register restoration, and no language-specific exception handling. CI previously caught and led to correction of a Copy-derive compile error; the corrected TEB/unwind build is pending. No APK.
+
+
+## 69. Coordinated guest TEB/TLS teardown (2026-12-10)
+
+- Added orderly teardown for a guest thread: prevalidate TEB/vector and attached TLS mappings, clear every module TLS vector entry, release each module's TLS block, then unmap the TEB and vector.
+- CI passed Android ARM64 compilation, host translator tests and package-inspector tests on source revision `a7fc71277690` (run `48668325370`). This validates the TEB/TLS-vector and unwind registry foundations, but not the newer coordinated teardown commit; that commit's CI is still running.
+- TLS callbacks are not yet executed, GS-base/GS-relative execution is absent, and unwind metadata is registered/looked up but not applied to unwind a stack or dispatch exceptions. No APK.
