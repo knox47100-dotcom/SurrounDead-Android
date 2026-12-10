@@ -26,6 +26,8 @@ pub enum GuestUnwindError {
     UnsupportedUnwindOperation(u8),
     InvalidSavedRegister(u8),
     ChainedUnwindUnsupported,
+    XmmContextRequired,
+    InvalidXmmRegister(u8),
     Memory(GuestMemoryError),
     Thread(ThreadExecutionError),
 }
@@ -35,6 +37,11 @@ pub struct GuestUnwindFunction {
     pub function: RuntimeFunction,
     pub info: UnwindInfo,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestXmmContext { pub xmm: [u128; 16] }
+
+impl Default for GuestXmmContext { fn default() -> Self { Self { xmm: [0; 16] } } }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestUnwindModule {
@@ -128,11 +135,32 @@ impl GuestUnwindRegistry {
         thread: &mut GuestThreadContext,
         memory: &GuestMemory,
     ) -> Result<u64, GuestUnwindError> {
+        self.unwind_one_frame_internal(thread, None, memory)
+    }
+
+    /// Unwind a frame while restoring the Windows nonvolatile XMM6-XMM15 bank.
+    pub fn unwind_one_frame_with_simd(
+        &self,
+        thread: &mut GuestThreadContext,
+        simd: &mut GuestXmmContext,
+        memory: &GuestMemory,
+    ) -> Result<u64, GuestUnwindError> {
+        self.unwind_one_frame_internal(thread, Some(simd), memory)
+    }
+
+    fn unwind_one_frame_internal(
+        &self,
+        thread: &mut GuestThreadContext,
+        mut simd: Option<&mut GuestXmmContext>,
+        memory: &GuestMemory,
+    ) -> Result<u64, GuestUnwindError> {
         let (module, entry) = self.lookup(thread.rip).ok_or(GuestUnwindError::NoFunctionForIp(thread.rip))?;
         if entry.info.chained_function.is_some() {
             return Err(GuestUnwindError::ChainedUnwindUnsupported);
         }
         let mut next = thread.clone();
+        let mut next_simd = simd.as_deref().cloned();
+        let mut machine_frame_return = None;
         let offset = u32::try_from(thread.rip - module.image_base)
             .map_err(|_| GuestUnwindError::AddressOverflow)?
             .saturating_sub(entry.function.begin_rva);
@@ -170,13 +198,42 @@ impl GuestUnwindRegistry {
                     let address = next.gpr[4].checked_add(displacement).ok_or(GuestUnwindError::AddressOverflow)?;
                     next.gpr[usize::from(code.info)] = memory.read_u64(address).map_err(GuestUnwindError::Memory)?;
                 }
+                8 | 9 => {
+                    if !(6..=15).contains(&code.info) {
+                        return Err(GuestUnwindError::InvalidXmmRegister(code.info));
+                    }
+                    let xmm = next_simd.as_mut().ok_or(GuestUnwindError::XmmContextRequired)?;
+                    let displacement = if code.operation == 8 {
+                        u64::from(code.extra).checked_mul(16).ok_or(GuestUnwindError::AddressOverflow)?
+                    } else { u64::from(code.extra) };
+                    let address = next.gpr[4].checked_add(displacement).ok_or(GuestUnwindError::AddressOverflow)?;
+                    let bytes = memory.read(address, 16).map_err(GuestUnwindError::Memory)?;
+                    let mut value = [0u8; 16];
+                    value.copy_from_slice(&bytes);
+                    xmm[usize::from(code.info)] = u128::from_le_bytes(value);
+                }
+                10 => {
+                    let offset = match code.info { 0 => 0u64, 1 => 8u64, _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)) };
+                    let rip_address = next.gpr[4].checked_add(offset).ok_or(GuestUnwindError::AddressOverflow)?;
+                    let rsp_address = rip_address.checked_add(24).ok_or(GuestUnwindError::AddressOverflow)?;
+                    let machine_rip = memory.read_u64(rip_address).map_err(GuestUnwindError::Memory)?;
+                    let machine_rsp = memory.read_u64(rsp_address).map_err(GuestUnwindError::Memory)?;
+                    next.write_gpr_value(4, machine_rsp, 64).map_err(GuestUnwindError::Thread)?;
+                    machine_frame_return = Some(machine_rip);
+                }
                 _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)),
             }
         }
-        let return_address = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
-        advance_rsp(&mut next, 8)?;
+        let return_address = if let Some(machine_rip) = machine_frame_return {
+            machine_rip
+        } else {
+            let address = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
+            advance_rsp(&mut next, 8)?;
+            address
+        };
         next.rip = return_address;
         *thread = next;
+        if let (Some(target), Some(restored)) = (simd, next_simd) { *target = restored; }
         Ok(return_address)
     }
 
