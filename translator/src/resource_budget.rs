@@ -1,8 +1,10 @@
-//! Conservative per-process memory budget planner for low-RAM Android hosts.
+//! Conservative resource-allocation policy for low-RAM Android hosts.
 //!
 //! This is policy/math only: it does not allocate memory, create Vulkan
-//! resources, or make the game fit the device. Inputs must come from Android
-//! runtime measurements (MemInfo/ActivityManager) rather than guessed values.
+//! resources, enforce an OS process limit, or make the game fit the device.
+//! Android memoryClass is Java-heap guidance, not a native-process ceiling;
+//! this planner uses it only as a deliberately conservative heuristic. Inputs
+//! must come from Android runtime measurements rather than guessed values.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MemorySnapshot {
@@ -10,6 +12,8 @@ pub struct MemorySnapshot {
     pub available_ram_bytes: u64,
     pub app_memory_class_bytes: u64,
     pub large_app_memory_class_bytes: u64,
+    /// True only when the Android application actually opts into android:largeHeap.
+    pub large_heap_enabled: bool,
     pub low_memory_device: bool,
 }
 
@@ -34,7 +38,7 @@ pub enum BudgetError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BudgetPolicy {
-    /// Fraction of the smaller of app class and available RAM, in basis points.
+    /// Fraction of the selected Android heap guidance and available RAM, in basis points.
     pub usable_basis_points: u16,
     /// Bytes retained as an explicit non-allocatable process safety reserve.
     pub safety_reserve_bytes: u64,
@@ -84,9 +88,14 @@ pub fn plan_resource_budget(
         return Err(BudgetError::InvalidPolicy);
     }
 
-    let class_cap = snapshot.app_memory_class_bytes.min(snapshot.large_app_memory_class_bytes.max(snapshot.app_memory_class_bytes));
-    let available_cap = snapshot.available_ram_bytes;
-    let raw_cap = class_cap.min(available_cap);
+    // Android's largeMemoryClass applies only when the app opts into largeHeap.
+    // Neither value is a hard cap on native allocations or total process PSS.
+    let heap_guidance = if snapshot.large_heap_enabled {
+        snapshot.large_app_memory_class_bytes.max(snapshot.app_memory_class_bytes)
+    } else {
+        snapshot.app_memory_class_bytes
+    };
+    let raw_cap = heap_guidance.min(snapshot.available_ram_bytes);
     let mut cap = mul_basis(raw_cap, policy.usable_basis_points)?;
     // Low-memory devices receive an additional conservative reduction.
     if snapshot.low_memory_device { cap = mul_basis(cap, 8_000)?; }
@@ -124,6 +133,7 @@ mod tests {
             available_ram_bytes: mib(1300),
             app_memory_class_bytes: mib(128),
             large_app_memory_class_bytes: mib(256),
+            large_heap_enabled: false,
             low_memory_device: true,
         };
         let b = plan_resource_budget(snapshot, BudgetPolicy::default()).unwrap();
@@ -144,10 +154,30 @@ mod tests {
             available_ram_bytes: mib(300),
             app_memory_class_bytes: mib(512),
             large_app_memory_class_bytes: mib(1024),
+            large_heap_enabled: false,
             low_memory_device: false,
         };
         let b = plan_resource_budget(snapshot, BudgetPolicy::default()).unwrap();
         assert!(b.process_cap_bytes <= mib(210));
+    }
+
+    #[test]
+    fn large_heap_guidance_is_used_only_when_explicitly_enabled() {
+        let base = MemorySnapshot {
+            total_ram_bytes: mib(4096),
+            available_ram_bytes: mib(2048),
+            app_memory_class_bytes: mib(128),
+            large_app_memory_class_bytes: mib(256),
+            large_heap_enabled: false,
+            low_memory_device: false,
+        };
+        let normal = plan_resource_budget(base, BudgetPolicy::default()).unwrap();
+        let large = plan_resource_budget(
+            MemorySnapshot { large_heap_enabled: true, ..base },
+            BudgetPolicy::default(),
+        ).unwrap();
+        assert_eq!(normal.process_cap_bytes, mib(89));
+        assert_eq!(large.process_cap_bytes, mib(179));
     }
 
     #[test]
