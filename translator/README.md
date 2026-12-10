@@ -141,3 +141,6 @@ GuestMemory now uses sparse 4 KiB pages; large VirtualAlloc regions are zero-fil
 
 
 Guest memory uses sparse 4 KiB pages, so zero-filled VirtualAlloc reservations are lazy. VirtualAlloc/VirtualProtect support up to 1 GiB per allocation; VirtualProtect preflights and writes the old-protection output transactionally, including output pointers inside the target allocation.
+
+
+The runtime includes a bounded guest heap manager and checked GetProcessHeap/HeapCreate/HeapDestroy/HeapAlloc/HeapFree/HeapReAlloc/HeapSize services. Arenas use 16-byte-aligned first-fit allocation and coalescing, with a 256 MiB cap per heap. This is not a full Windows heap implementation.
