@@ -871,3 +871,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added orderly teardown for a guest thread: prevalidate TEB/vector and attached TLS mappings, clear every module TLS vector entry, release each module's TLS block, then unmap the TEB and vector.
 - CI passed Android ARM64 compilation, host translator tests and package-inspector tests on source revision `a7fc71277690` (run `48668325370`). This validates the TEB/TLS-vector and unwind registry foundations, but not the newer coordinated teardown commit; that commit's CI is still running.
 - TLS callbacks are not yet executed, GS-base/GS-relative execution is absent, and unwind metadata is registered/looked up but not applied to unwind a stack or dispatch exceptions. No APK.
+
+
+## 70. Checked integer x64 frame unwind (2026-12-10)
+
+- Added transactional one-frame unwind for supported integer Windows x64 operations: PUSH_NONVOL, ALLOC_LARGE/SMALL, SET_FPREG and SAVE_NONVOL/FAR. It restores checked nonvolatile GPRs, updates guest RSP within stack bounds and returns to the caller address read from guest memory.
+- Unsupported XMM/machine-frame operations, chained unwind execution, SEH handler dispatch and language-specific exception personalities fail closed or remain unimplemented. The unwind registry is therefore not a complete Windows exception runtime.
+- Added success and no-mutation-on-failure tests; latest CI pending. No APK.
