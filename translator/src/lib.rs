@@ -1,3 +1,5 @@
+pub mod arm64;
+
 use iced_x86::{Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits};
 use std::collections::{BTreeMap, BTreeSet};
 
