@@ -571,3 +571,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - CI at source revision `1b0e9260bd766084c7c55e376aea93868a6fc2b0` passed: Android ARM64 Rust compilation, host translator tests, x64 instruction inspector tests, and package-inspector tests.
 - The passing host suite includes the guest PE TLS directory integration test, GetProcAddress pointer/ordinal decoding, DLL export/forwarder resolution, normal+delay IAT binding, DllMain callback dispatch, GS-aware callback dispatch, XMM/machine-frame unwind and multi-frame stack walk.
 - Android Gradle unit tests were still in progress at this checkpoint. This is not an actual game binary validation and does not close stage 1.
+
+
+## 95. Bounded Windows API-set namespace v6 parser (2026-12-10)
+
+- Added `translator/src/api_set_v6.rs`, a bounded parser for Windows API_SET_NAMESPACE version 6. It validates namespace size, entry/value table bounds, count caps, UTF-16LE names, contract naming and host DLL names before storing contract mappings.
+- Added importer-alias selection with a default-host fallback. Contract normalization accepts `.dll` suffixes and resolves case-insensitively. Malformed ranges, unsupported versions, invalid UTF-16, duplicate contracts and missing mappings fail closed.
+- Added synthetic tests for importer-specific host selection, default-host fallback, unsupported version, truncation, invalid table offsets and invalid names. The parser is registered in `lib.rs`.
+- Important limitation: this parses a supplied v6 schema blob only. It does not yet acquire the Windows API-set namespace from a guest PEB, support schema v4/v5, connect API-set resolution to PE imports/forwarders, or load the selected host DLL. It does not close the API-set loader task.
+- CI run `48672708593` for source revision `14ef6ce7966436b15a960f548ca1d4ef9f926bfa` is in progress; treat this increment as unverified until the workflow finishes. No APK or game launch.
