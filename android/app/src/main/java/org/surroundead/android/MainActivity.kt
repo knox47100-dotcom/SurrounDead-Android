@@ -305,9 +305,19 @@ class MainActivity : Activity() {
         showHome()
         scanExecutor.execute {
             val result = try {
-                folder.openReadOnly("SurrounDead-Windows.exe").use { descriptor ->
+                val executables = folder.list("").filter {
+                    !it.isDirectory && it.name.endsWith(".exe", ignoreCase = true)
+                }
+                val executable = executables.firstOrNull {
+                    it.name.contains("surroundead", ignoreCase = true)
+                } ?: executables.singleOrNull()
+                    ?: throw java.io.FileNotFoundException(
+                        "No se encontró un único ejecutable .exe de SurrounDead en la carpeta raíz."
+                    )
+                folder.openReadOnly(executable.name).use { descriptor ->
                     val size = descriptor.statSize
-                    nativeAttemptLoadPe(descriptor.fd, size)
+                    "Ejecutable detectado: ${executable.name}\\n" +
+                        nativeAttemptLoadPe(descriptor.fd, size)
                 }
             } catch (error: Exception) {
                 "ERROR DE ARRANQUE: ${error.javaClass.simpleName}: ${error.message}\\n\\nComprueba que SurrounDead-Windows.exe esté en la carpeta seleccionada."
