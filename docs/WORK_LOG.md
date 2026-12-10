@@ -260,3 +260,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Latest code revision `85265ee9438c359698b5a3c1b1156c3d64f49f50`: native research run `48656786084` passed Android ARM64 Rust compilation and all host translator tests; x64 inspector run `48656785988` passed formatting/decoder tests.
 - Android/translator run `48656786028` had completed Rust tests and Android SDK setup and was at Gradle setup; Android unit tests had not started at last inspection.
 - This validates the new virtual-memory service code on host and ARM64 compile. Android/Kotlin source tests remain pending. No APK was built.
+
+
+### 2026-12-10 — per-thread Win32 state services
+
+- Commit `34e787295a5c5c03cddc28337ebde3b907879fff`: added per-thread `last_error`, `process_id`, and `thread_id` to GuestThreadContext; updated all known constructors in thread, interpreter, dispatcher and service tests.
+- Commit `dff6c8b15fd39886aff8da46f5a7378b56dee56f`: added checked guest-call services for GetLastError, SetLastError, GetCurrentProcessId, GetCurrentThreadId, GetCurrentProcess and GetCurrentThread pseudo-handles. Tests cover state set/get and identity/pseudo-handle return values.
+- This is still a narrow system-service subset. Thread creation/scheduling, process handles, synchronization objects, timers, TLS, file I/O, loader APIs and exceptions are not implemented.
+- CI for `dff6c8b` is running: native `48657141443`, x64 `48657141367`, Android/translator `48657141486`. Do not mark this new service increment validated until all relevant tests finish.
