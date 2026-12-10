@@ -139,3 +139,17 @@ References:
 A separate Rust crate at `translator/` now uses `iced-x86` to open a local x64 PE image, select executable/text sections, linearly decode instruction bytes, and report mnemonic frequencies, invalid decode count and control-flow instruction count. The crate has four unit tests; its formatting check and tests passed in GitHub Actions. It does not emit ARM64 code.
 
 The current linear sweep is deliberately only an inventory. It can decode embedded data as instructions and does not establish reachability. The next implementation gate is function-boundary and control-flow recovery: use x64 PE runtime-function metadata (where available), validate each range against executable sections, decode function-by-function, and record direct branch/call targets. Only after that can a small translation subset be designed around a defined x64 register, flags, stack and calling-convention model. Any unsupported instruction or unresolved control-flow edge must fail closed.
+
+
+## Conservative control-flow graph milestone
+
+The Rust inspector now also builds a bounded, conservative basic-block map for each function range recovered from `.pdata`. It records block start/end addresses, instruction counts, and direct-branch/fallthrough successors. The CLI reports aggregate block and edge counts alongside its instruction inventory.
+
+This is an analysis milestone only:
+- Direct relative calls and branches are represented when their targets fall inside the decoded function range.
+- Conditional branches have both the taken edge and fallthrough edge where the next block exists.
+- Returns and unconditional branches terminate fallthrough.
+- Indirect calls/branches, jump tables, exception-driven control flow, tail-call inference, overlapping functions, and code-versus-data ambiguity are not resolved.
+- The current block builder is not yet a verified translator input and must not be used to emit executable ARM64 code.
+
+A focused unit test covers a conditional branch with two successors and a return terminator. CI must pass before this milestone is considered validated.
