@@ -820,4 +820,4 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - Added allocation lookup by any interior guest address and preserved both initial allocation protection and current protection.
 - Added a VirtualQuery bridge handler for the x64 48-byte MEMORY_BASIC_INFORMATION structure. It reports committed/private guest allocations and returns zero for unknown addresses or a buffer shorter than 48 bytes.
-- Tests cover an interior address, original versus current protection, region size and invalid query cases. CI pending; see [WORK_LOG.md](WORK_LOG.md).
+- Tests cover an interior address, original versus current protection, region size and invalid query cases. Native host tests, ARM64 compilation, package-inspector tests and x64 decoder checks passed on the corrected commit; Android/Kotlin unit tests remain pending. See [WORK_LOG.md](WORK_LOG.md).
