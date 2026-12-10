@@ -391,3 +391,13 @@ Only after the real game starts:
 - Commit ba0f5e314f1871911fa3e7739ee6e90198260c1a documents the rule and validation status in `docs/PAK_FORMAT_NOTES.md`.
 - The change is source-level only. Rust and Android tests have not been executed, and no real game PAK has been parsed. Gate A remains blocked on an actual runner/build; Gate C remains blocked on a successful app run against the two real PAK files.
 - Next: inspect current branch/CI state, verify parser source structure, then resume Gate A without blind workflow reruns. Do not start Pak index parsing until real footer metadata is confirmed.
+
+
+## 28. Latest continuation — parser source review and CI recheck (2026-12-10)
+
+- Commit b01721aad67ccf575762547e28c9961fb8fc54a5 normalizes the Kotlin parser control flow after the EOF-only candidate change; commit a9563ecab332d77d0786f9d1efcad0a0125e0a0c simplifies the equivalent Rust control flow. Source braces were checked for balance and the Kotlin parser was reread after editing.
+- Current branch tip at this check: `a9563ecab332d77d0786f9d1efcad0a0125e0a0c`.
+- Latest Android push run 48620267705 and native push run 48620267729 failed with no job logs or step summaries. The three PR checks for the same tip (48620274095, 48620274194, 48620274340) also failed with `logs_url: null` and `steps: null`. This does not identify a source compiler error and does not verify compilation.
+- Do not run more blind retries. Gate A remains blocked by Actions execution/runner provisioning; no diagnostics APK or game APK was built in this continuation.
+- PR #2 remains draft and unmerged. Keep it that way.
+- Next: wait for a real Actions runner execution or use an available reproducible host build environment; only after a successful Cargo and Android build should Gate B/C validation continue. Real game Pak files still have not been parsed.
