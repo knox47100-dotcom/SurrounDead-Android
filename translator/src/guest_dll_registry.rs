@@ -53,6 +53,27 @@ impl GuestDllRegistry {
 
     pub fn module_count(&self) -> usize { self.modules.len() }
 
+    /// Return the guest HMODULE-like base for an already registered module.
+    pub fn module_handle(&self, name: &str) -> Result<u64, GuestDllError> {
+        let key = normalize_module(name)?;
+        self.modules.get(&key).map(|module| module.guest_base)
+            .ok_or(GuestDllError::UnknownModule(key))
+    }
+
+    /// Resolve GetProcAddress-style lookup for an already loaded guest module.
+    pub fn get_proc_address(&self, module_base: u64, symbol: &str) -> Result<u64, GuestDllError> {
+        let module = self.modules.values().find(|module| module.guest_base == module_base)
+            .ok_or_else(|| GuestDllError::UnknownModule(format!("base:{module_base:#x}")))?;
+        self.resolve_name(&module.name, symbol)
+    }
+
+    pub fn get_proc_address_ordinal(&self, module_base: u64, ordinal: u32) -> Result<u64, GuestDllError> {
+        let module = self.modules.values().find(|module| module.guest_base == module_base)
+            .ok_or_else(|| GuestDllError::UnknownModule(format!("base:{module_base:#x}")))?;
+        self.resolve_ordinal(&module.name, ordinal)
+    }
+
+
     pub fn set_entry_point(&mut self, name: &str, entry_point: Option<u64>) -> Result<(), GuestDllError> {
         let key = normalize_module(name)?;
         let module = self.modules.get_mut(&key).ok_or(GuestDllError::UnknownModule(key))?;
@@ -310,6 +331,17 @@ mod tests {
         let result = registry.invoke_entry_point("module", &program, &mut thread, &mut memory, 1, 0, 8).unwrap().unwrap();
         assert_eq!(result, (DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 2 }, true));
         assert_eq!(thread.rip, 0x5000);
+    }
+
+    #[test]
+    fn resolves_get_proc_address_and_module_handle_for_registered_modules() {
+        let mut registry = GuestDllRegistry::new(8);
+        registry.register_module("sample", 0x8000, 0x1000,
+            exports(&[("Open", 0x200)], &[(1, ExportTarget::ImageRva(0x200))])).unwrap();
+        assert_eq!(registry.module_handle("SAMPLE.dll"), Ok(0x8000));
+        assert_eq!(registry.get_proc_address(0x8000, "Open"), Ok(0x8200));
+        assert_eq!(registry.get_proc_address_ordinal(0x8000, 1), Ok(0x8200));
+        assert!(matches!(registry.get_proc_address(0x9000, "Open"), Err(GuestDllError::UnknownModule(_))));
     }
 
 }
