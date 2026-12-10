@@ -92,6 +92,22 @@ Only after the game-specific package boots:
 
 **Exit criteria:** reproducible, legally reviewed runtime build with safe update and recovery paths.
 
+## Product reset — native Android port only (2026-12-10)
+
+The requested product is a standalone Android port of the original SurrounDead, not a generic Windows-game launcher. The PanPlay/Wine/Proton/RootFS track is frozen as compatibility research and is not an acceptable final deliverable for this project. Do not direct the user to download or configure RootFS, Proton, Wine, Box64, DXVK or other Windows runtime components.
+
+### Native-only milestones
+
+1. [ ] **Rights-holder handoff:** obtain explicit authorization and an Android-capable Unreal Engine 5.6 project/build path for SurrounDead, including required game code, plugins, middleware, SDKs and content rights. The user's Windows game folder is not a substitute.
+2. [ ] **Native Android baseline:** build an unmodified ARM64 Android development APK from the authorized project. No launcher wrapper or compatibility layer counts.
+3. [ ] **Game-specific adaptation:** resolve UE Android renderer/device profile, shaders/materials, input, audio, save system, platform services and plugin dependencies.
+4. [ ] **Dedicated product shell:** build a game-specific Android UI, icon, touch controls and settings around the native game package. Do not expose generic Windows-game import flows.
+5. [ ] **Low-memory optimization:** profile real memory peaks, GPU/CPU frame times, loading, thermals and crashes. The POCO C71 3 GB variant is a high-risk target; no performance promise before tests.
+6. [ ] **Authorized packaging:** include game content only under developer/rightsholder distribution terms; deliver a standalone APK with no user-managed runtime downloads.
+7. [ ] **Device validation:** verify install, boot, menu, world load and sustained gameplay on the POCO C71; report each milestone separately.
+
+**Hard blocker:** steps 2–7 cannot honestly be completed from the current Windows shipping files alone. Until step 1 is met, permitted progress is limited to the native app shell, UI/UX, device probes, engineering documentation and developer outreach. Do not describe a shell build as a game port.
+
 ## Current priority
 
 1. Complete and verify the v0.3.0 dashboard/icon build.
