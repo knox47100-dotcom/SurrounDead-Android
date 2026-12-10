@@ -46,6 +46,24 @@ impl From<FlagError> for ThreadExecutionError {
 }
 
 impl GuestThreadContext {
+    /// Construct a guest thread with architectural RSP synchronized to its
+    /// checked guest stack and Windows per-thread metadata initialized.
+    pub fn new(entry_rip: u64, stack: GuestStack, process_id: u32, thread_id: u32) -> Self {
+        let mut gpr = [0; 16];
+        gpr[4] = stack.rsp;
+        Self {
+            gpr,
+            rip: entry_rip,
+            rflags: 2,
+            last_error: 0,
+            process_id,
+            thread_id,
+            stack,
+            state: ThreadState::Running,
+            exit_code: None,
+        }
+    }
+
     /// Evaluate an x86 conditional branch from architectural RFLAGS.
     pub fn condition_holds(&self, condition: X64Condition) -> bool {
         X64Flags::from_bits(self.rflags).condition_holds(condition)
@@ -135,6 +153,19 @@ impl GuestThreadContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn constructor_initializes_windows_metadata_and_synchronized_rsp() {
+        let stack = GuestStack::new(0x7000, 0x1000, 0x8000).unwrap();
+        let thread = GuestThreadContext::new(0x1400_1000, stack, 77, 9);
+        assert_eq!(thread.rip, 0x1400_1000);
+        assert_eq!(thread.gpr[4], 0x8000);
+        assert_eq!(thread.stack.rsp, 0x8000);
+        assert_eq!(thread.last_error, 0);
+        assert_eq!(thread.process_id, 77);
+        assert_eq!(thread.thread_id, 9);
+        assert_eq!(thread.rflags, 2);
+    }
+
     #[test]
     fn writes_to_rsp_keep_thread_register_and_guest_stack_in_sync() {
         let mut t = GuestThreadContext {
