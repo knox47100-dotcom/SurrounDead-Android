@@ -99,14 +99,16 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                     OpKind::Memory
                         if ins.memory_size() == MemorySize::UInt64
                             && ins.memory_index() == Register::None
-                            && ins.memory_displacement64() == 0 =>
+                            && ins.memory_displacement64() <= 32760
+                            && ins.memory_displacement64() % 8 == 0 =>
                     {
                         let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
                             offset,
-                            reason: "memory base must be a 64-bit GPR without index/displacement",
+                            reason: "memory base must be a 64-bit GPR without index",
                         })?;
-                        // LDR Xt, [Xn] — plain 64-bit load.
-                        emit_word(&mut out, 0xF9400000 | (rn << 5) | rd);
+                        let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
+                        // LDR Xt, [Xn, #imm12*8].
+                        emit_word(&mut out, 0xF9400000 | scaled_offset | (rn << 5) | rd);
                     }
                     _ => {
                         return Err(TranslationError {
@@ -122,18 +124,20 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                     && ins.op1_kind() == OpKind::Register
                     && ins.memory_size() == MemorySize::UInt64
                     && ins.memory_index() == Register::None
-                    && ins.memory_displacement64() == 0 =>
+                    && ins.memory_displacement64() <= 32760
+                    && ins.memory_displacement64() % 8 == 0 =>
             {
                 let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
                     offset,
-                    reason: "memory base must be a 64-bit GPR without index/displacement",
+                    reason: "memory base must be a 64-bit GPR without index",
                 })?;
                 let rt = gpr64(ins.op1_register()).ok_or(TranslationError {
                     offset,
                     reason: "source must be a 64-bit GPR",
                 })?;
-                // STR Xt, [Xn] — plain 64-bit store.
-                emit_word(&mut out, 0xF9000000 | (rn << 5) | rt);
+                let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
+                // STR Xt, [Xn, #imm12*8].
+                emit_word(&mut out, 0xF9000000 | scaled_offset | (rn << 5) | rt);
             }
             // Arithmetic is intentionally rejected: x86 condition flags do not
             // map directly to AArch64 NZCV (notably carry/borrow and parity).
@@ -188,10 +192,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_indexed_or_displaced_memory_operands() {
-        // mov rax, [rcx+8]; mov rax, [rcx+rdx*2]
-        assert!(translate_x64_subset(&[0x48, 0x8B, 0x41, 0x08], 0x1000).is_err());
+    fn translates_scaled_positive_displacement_and_rejects_indexed_memory() {
+        // mov rax, [rcx+8] -> ldr x0, [x1, #8]
+        let result = translate_x64_subset(&[0x48, 0x8B, 0x41, 0x08], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(result.code[..4].try_into().unwrap()),
+            0xF9400420
+        );
+        // Indexed addressing still requires a dedicated address calculation.
         assert!(translate_x64_subset(&[0x48, 0x8B, 0x04, 0x51], 0x1000).is_err());
+        // Negative displacement is deliberately rejected.
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x41, 0xF8], 0x1000).is_err());
     }
 
     #[test]
