@@ -86,71 +86,72 @@ object PakFooterProbe {
             // earlier offsets can mistake stale payload bytes for a real footer.
             val position = tail.size - layout.totalBytes
             val magicPosition = position + layout.prefixBytes
-                if (magicPosition + 4 > tail.size || readInt(tail, magicPosition) != PAK_MAGIC) continue
-                val version = readInt(tail, magicPosition + 4).toLong() and 0xFFFF_FFFFL
-                val expected = when (version) {
-                    in 1L..3L -> Layout(44, 0, 0, false)
-                    in 4L..6L -> Layout(45, 1, 0, false)
-                    7L -> Layout(61, 17, 0, false)
-                    8L -> if (layout.totalBytes == 189) Layout(189, 17, 4, false)
-                          else Layout(221, 17, 5, false)
-                    9L -> Layout(222, 17, 5, true)
-                    in 10L..11L -> Layout(221, 17, 5, false)
+            if (magicPosition + 4 > tail.size || readInt(tail, magicPosition) != PAK_MAGIC) continue
+            val version = readInt(tail, magicPosition + 4).toLong() and 0xFFFF_FFFFL
+            val expected = when (version) {
+                in 1L..3L -> Layout(44, 0, 0, false)
+                in 4L..6L -> Layout(45, 1, 0, false)
+                7L -> Layout(61, 17, 0, false)
+                8L -> if (layout.totalBytes == 189) Layout(189, 17, 4, false)
+                      else Layout(221, 17, 5, false)
+                9L -> Layout(222, 17, 5, true)
+                in 10L..11L -> Layout(221, 17, 5, false)
+                else -> continue
+            }
+            if (layout != expected) continue
+
+            val footerOffset = tailOffset + position.toLong()
+            val encrypted = if (version >= 4L) {
+                val flagOffset = position + if (version >= 7L) 16 else 0
+                when (tail[flagOffset].toInt() and 0xFF) {
+                    0 -> false
+                    1 -> true
                     else -> continue
                 }
-                if (layout != expected) continue
+            } else false
+            val guid = if (version >= 7L) tail.copyOfRange(position, position + 16) else null
+            val indexOffset = readLong(tail, magicPosition + 8)
+            val indexSize = readLong(tail, magicPosition + 16)
+            if (indexOffset < 0L || indexSize <= 0L) continue
+            val indexEnd = try { Math.addExact(indexOffset, indexSize) }
+                catch (_: ArithmeticException) { continue }
+            if (indexEnd > footerOffset || indexEnd > fileSize) continue
 
-                val footerOffset = tailOffset + position.toLong()
-                val encrypted = if (version >= 4L) {
-                    val flagOffset = position + if (version >= 7L) 16 else 0
-                    when (tail[flagOffset].toInt() and 0xFF) {
-                        0 -> false
-                        1 -> true
-                        else -> continue
-                    }
-                } else false
-                val guid = if (version >= 7L) tail.copyOfRange(position, position + 16) else null
-                val indexOffset = readLong(tail, magicPosition + 8)
-                val indexSize = readLong(tail, magicPosition + 16)
-                if (indexOffset < 0L || indexSize <= 0L) continue
-                val indexEnd = try { Math.addExact(indexOffset, indexSize) }
-                    catch (_: ArithmeticException) { continue }
-                if (indexEnd > footerOffset || indexEnd > fileSize) continue
+            var cursor = magicPosition + COMMON_FIELDS_BYTES
+            val frozen = if (layout.hasFrozenFlag) {
+                val value = tail[cursor++].toInt() and 0xFF
+                when (value) {
+                    0 -> false
+                    1 -> true
+                    else -> continue
+                }
+            } else null
 
-                var cursor = magicPosition + COMMON_FIELDS_BYTES
-                val frozen = if (layout.hasFrozenFlag) {
-                    val value = tail[cursor++].toInt() and 0xFF
-                    when (value) {
-                        0 -> false
-                        1 -> true
-                        else -> continue
-                    }
-                } else null
-
-                val methods = if (version < 8L) {
-                    listOf("Zlib", "Gzip", "Oodle")
-                } else {
-                    val parsed = mutableListOf<String>()
-                    var valid = true
-                    repeat(layout.methodCount) { slot ->
-                        val start = cursor + slot * 32
-                        val raw = tail.copyOfRange(start, start + 32)
-                        val end = raw.indexOf(0)
-                        val length = if (end < 0) raw.size else end
-                        if (length == 0) {
-                            if (raw.any { it.toInt() != 0 }) valid = false
+            val methods = if (version < 8L) {
+                listOf("Zlib", "Gzip", "Oodle")
+            } else {
+                val parsed = mutableListOf<String>()
+                var valid = true
+                repeat(layout.methodCount) { slot ->
+                    val start = cursor + slot * 32
+                    val raw = tail.copyOfRange(start, start + 32)
+                    val end = raw.indexOf(0)
+                    val length = if (end < 0) raw.size else end
+                    if (length == 0) {
+                        if (raw.any { it.toInt() != 0 }) valid = false
+                    } else {
+                        if (raw.take(length).any { (it.toInt() and 0xFF) !in 0x20..0x7E } ||
+                            raw.drop(length).any { it.toInt() != 0 }) {
+                            valid = false
                         } else {
-                            if (raw.take(length).any { (it.toInt() and 0xFF) !in 0x20..0x7E } ||
-                                raw.drop(length).any { it.toInt() != 0 }) {
-                                valid = false
-                            } else {
-                                parsed.add(String(raw, 0, length, StandardCharsets.US_ASCII))
-                            }
+                            parsed.add(String(raw, 0, length, StandardCharsets.US_ASCII))
                         }
                     }
-                    if (!valid) continue
-                    parsed
                 }
+                if (!valid) continue
+                parsed
+            }
+
 
             return Result(footerOffset, version, indexOffset, indexSize, encrypted, guid, frozen, methods)
         }
