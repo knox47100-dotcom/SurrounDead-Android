@@ -2,7 +2,8 @@
 //!
 //! This deliberately supports only a tiny, verifiable subset. It is not a
 //! whole-function recompiler and must never be used on unsupported code.
-use iced_x86::{Decoder, DecoderOptions, MemorySize, Mnemonic, OpKind, Register};
+use iced_x86::{Decoder, DecoderOptions, FlowControl, MemorySize, Mnemonic, OpKind, Register};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Translation {
@@ -288,9 +289,109 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
     })
 }
 
+/// Translate a bounded function containing the existing instruction subset and
+/// direct unconditional jumps whose destinations are instruction boundaries
+/// inside the same function. Branches are emitted as AArch64 B instructions and
+/// fixed up after all x64-to-AArch64 offsets are known.
+pub fn translate_x64_function_subset(
+    bytes: &[u8],
+    ip: u64,
+) -> Result<Translation, TranslationError> {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut out = Vec::new();
+    let mut source_to_dest = BTreeMap::<u64, usize>::new();
+    let mut pending_branches = Vec::<(u64, usize, usize)>::new();
+    let mut count = 0usize;
+
+    while decoder.can_decode() {
+        let ins = decoder.decode();
+        let source_offset = (ins.ip() - ip) as usize;
+        if ins.is_invalid() {
+            return Err(TranslationError {
+                offset: source_offset,
+                reason: "invalid x86-64 instruction",
+            });
+        }
+        source_to_dest.insert(ins.ip(), out.len());
+
+        if ins.mnemonic() == Mnemonic::Jmp
+            && ins.flow_control() == FlowControl::UnconditionalBranch
+            && ins.op_count() == 1
+            && matches!(
+                ins.op0_kind(),
+                OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
+            )
+        {
+            let branch_offset = out.len();
+            emit_word(&mut out, 0x14000000); // B; immediate fixed up below.
+            pending_branches.push((ins.near_branch_target(), branch_offset, source_offset));
+        } else {
+            let end_offset = (ins.next_ip() - ip) as usize;
+            let translated = translate_x64_subset(&bytes[source_offset..end_offset], ins.ip())?;
+            out.extend_from_slice(&translated.code);
+        }
+        count += 1;
+    }
+
+    for (target_ip, branch_offset, source_offset) in pending_branches {
+        let target_offset = source_to_dest.get(&target_ip).copied().ok_or(TranslationError {
+            offset: source_offset,
+            reason: "direct JMP target is outside the function or not an instruction boundary",
+        })?;
+        let delta_bytes = target_offset as i64 - branch_offset as i64;
+        if delta_bytes % 4 != 0 {
+            return Err(TranslationError {
+                offset: source_offset,
+                reason: "AArch64 branch target is not word-aligned",
+            });
+        }
+        let delta_words = delta_bytes / 4;
+        if !(-(1 << 25)..(1 << 25)).contains(&delta_words) {
+            return Err(TranslationError {
+                offset: source_offset,
+                reason: "AArch64 direct branch is outside the imm26 range",
+            });
+        }
+        let imm26 = (delta_words as i32 as u32) & 0x03FF_FFFF;
+        let word = 0x14000000 | imm26;
+        out[branch_offset..branch_offset + 4].copy_from_slice(&word.to_le_bytes());
+    }
+
+    Ok(Translation {
+        code: out,
+        instruction_count: count,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translates_internal_forward_and_backward_unconditional_jumps() {
+        // jmp +2; nop; nop; ret -> B +3 words; two NOPs; RET.
+        let forward = translate_x64_function_subset(&[0xEB, 0x02, 0x90, 0x90, 0xC3], 0x1000).unwrap();
+        let first = u32::from_le_bytes(forward.code[..4].try_into().unwrap());
+        assert_eq!(first, 0x14000003);
+
+        // nop; jmp -3; ret -> NOP; B -1 word; RET.
+        let backward = translate_x64_function_subset(&[0x90, 0xEB, 0xFD, 0xC3], 0x2000).unwrap();
+        let words: Vec<u32> = backward.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xD503201F, 0x17FFFFFF, 0xD65F03C0]);
+    }
+
+    #[test]
+    fn rejects_external_or_non_boundary_jump_targets() {
+        // Jump outside the supplied function.
+        assert!(translate_x64_function_subset(&[0xEB, 0x7F, 0xC3], 0x3000).is_err());
+        // Jump into the middle of the following multi-byte instruction.
+        assert!(translate_x64_function_subset(
+            &[0xEB, 0x01, 0x48, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC3],
+            0x4000
+        ).is_err());
+    }
 
     #[test]
     fn translates_nop_ret() {
