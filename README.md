@@ -80,3 +80,10 @@ The intended packaging layout is a small dedicated APK (the user's requested tar
 ## Version-aware Pak footer inspection
 
 The Rust and Android probes now recognize the known serialized footer layouts for Pak versions 1–11, including historical encryption/GUID placement and the two version-8 sizes. This remains footer metadata only: the index is not parsed, decrypted, decompressed or mounted. See [Pak format notes](docs/PAK_FORMAT_NOTES.md) and the [build/validation checklist](docs/BUILD_AND_VALIDATION_CHECKLIST.md).
+
+
+## Windows API and dynamic-loading research
+
+The static inspector now classifies normal and delay-load imports separately, preserving IAT RVAs and coarse subsystem requirements. It recognizes additional graphics, networking, COM/runtime, registry, input and multimedia DLL families. A bounded scan of up to 32 MiB of `.rdata` also reports ASCII/UTF-16LE strings associated with common dynamic-loader APIs. These are static hints only: they do not implement Win32, prove call-site reachability, or discover every runtime-generated lookup. See [the API bridge matrix](docs/WINDOWS_API_BRIDGE_MATRIX.md).
+
+Current branch source changes remain unverified because recent GitHub Actions jobs terminate before runner assignment and execute zero steps. The current branch must not be described as compiled or tested until a real workflow run passes.
