@@ -221,3 +221,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The next run on `d769199` compiled but four service tests failed: direct service-unit fixtures had RSP at stack end (0x8000) while the return address was stored at 0x7ff8. The bridge correctly reads from architectural RSP; test fixtures were wrong. Corrected fixtures in `736e831b99bb19dde0d3d30957c54b10d6556198` to model the already-executed CALL with RSP=0x7ff8.
 - Full push CI is now running on `b73e7de7d5444f302662f308e333a70a4002452c`: native run `48656043560`, x64 run `48656043548`, Android/translator run `48656043537`. Host tests, ARM64 compilation and Android unit tests are pending at last inspection.
 - Do not count the service bridge as validated until this latest run completes. No APK packaging was involved.
+
+
+### 2026-12-10 — guest virtual memory allocator foundation
+
+- Commits `588b39380cf9871242878a44f450671aa64313d5` and `977558bf2bf52b5985ce6399577d5633e9cfda0f`: added `GuestVirtualMemory` with 4 KiB page rounding, 64 KiB allocation granularity, bounded guest user address range, collision skipping for automatic allocations, exact-base release, and whole-allocation protection changes. W^X remains enforced by GuestMemory.
+- Tests cover page rounding, exact unmap, collision skipping, requested-base alignment, zero-size rejection, protection changes, and W+X rejection.
+- This allocator is not yet wired into the Win32 service registry or Unreal loader. VirtualAlloc/VirtualFree/VirtualProtect guest-call handling remains the next integration task.
+- CI for the allocator code has not yet been observed; treat it as unverified until host tests and ARM64 compilation pass.
