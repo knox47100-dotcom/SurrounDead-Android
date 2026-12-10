@@ -18,6 +18,7 @@ object PakFooterProbe {
         val version: Long,
         val indexOffset: Long,
         val indexSize: Long,
+        val indexHashSha1: ByteArray,
         val encryptedIndex: Boolean?,
         val encryptionKeyGuid: ByteArray?,
         val frozenIndex: Boolean?,
@@ -72,6 +73,8 @@ object PakFooterProbe {
             appendLine("Índice congelado: " + (footer.frozenIndex?.toString() ?: "no aplica"))
             appendLine("Métodos declarados: " + footer.compressionMethods.joinToString().ifEmpty { "ninguno declarado" })
             appendLine("El índice no se analizó, descifró ni extrajo; los nombres de métodos no prueban que exista su códec.")
+            appendLine()
+            append(PakPrimaryIndexProbe.inspect(resolver, uri, fileSize, footer))
         }.trimEnd()
     }
 
@@ -112,6 +115,7 @@ object PakFooterProbe {
             val guid = if (version >= 7L) tail.copyOfRange(position, position + 16) else null
             val indexOffset = readLong(tail, magicPosition + 8)
             val indexSize = readLong(tail, magicPosition + 16)
+            val indexHash = tail.copyOfRange(magicPosition + 24, magicPosition + 44)
             if (indexOffset < 0L || indexSize <= 0L) continue
             val indexEnd = try { Math.addExact(indexOffset, indexSize) }
                 catch (_: ArithmeticException) { continue }
@@ -153,7 +157,7 @@ object PakFooterProbe {
             }
 
 
-            return Result(footerOffset, version, indexOffset, indexSize, encrypted, guid, frozen, methods)
+            return Result(footerOffset, version, indexOffset, indexSize, indexHash, encrypted, guid, frozen, methods)
         }
         return null
     }
