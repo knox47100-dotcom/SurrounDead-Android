@@ -170,3 +170,17 @@ The existing Android diagnostics app already runs `GamePackageInspector` against
 - Keep all game files on the user's device. Do not upload or commit Pak files, EXEs or extracted assets to this public repository. Only the PAK FOOTER report section and any exact provider error are needed.
 - The known successful diagnostics artifact is run 48631762904, artifact 16447433023. A later successful Android run may provide a newer artifact.
 - Do not start index parsing until actual footer metadata is captured and reviewed. Even a footer pass does not mean the index is parsed, decryptable or mountable.
+
+
+## Task 3 result and task 4 implementation — actual Pak v11 files (2026-12-10)
+
+The user supplied the on-device inventory from the POCO C71: 272 documents examined, 66 folders and zero read errors. Both actual game archives were opened and their v11 footers recognized by the Android probe.
+
+- `SurrounDead-Windows.pak`: 1,614,785,687 bytes; index offset 1,612,702,484; index size 679,834; footer offset 1,614,785,466; index unencrypted; declared method Oodle.
+- `CrashReportClient.pak`: 6,610,107 bytes; index offset 6,493,832; index size 24,793; footer offset 6,609,886; index unencrypted; declared method Zlib.
+- Both key GUIDs are all-zero. The footer-only gate passes for both real files. The report proves successful folder enumeration and tail reads. It does not independently prove that persisted folder permission survives a full app restart, so that sub-check remains unconfirmed.
+- Research confirms Pak v11 uses the UE4.25+ primary index with a mount FString, entry count, path-hash seed, optional path-hash/full-directory index descriptors, encoded-entry byte array and non-encoded-file count. This differs from the legacy flat index.
+- Added `PakPrimaryIndexProbe.kt`: bounded to 1 MiB, verifies primary-index SHA-1 against the footer, parses only the primary header and requires exact byte consumption. It refuses non-zero non-encoded-file arrays; no file names or encoded entry records are decoded.
+- Integrated the primary-index probe into the diagnostic report and added Kotlin unit fixtures for valid metadata, hash mismatch, malformed boolean, unsupported non-encoded files, absent optional path-hash index, invalid secondary bounds, truncation and trailing bytes.
+- Android CI now runs `:android:app:testDebugUnitTest` before assembling the diagnostics APK.
+- **Pending:** Android unit test/build run for the new parser; then install the newly built diagnostics APK and capture actual primary-index SHA-1/header output from both Pak files. No index validity is claimed yet.
