@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "research/**"
+      - "work/**"
     paths:
       - "scripts/inspect_unreal_package.py"
       - "tests/**"
