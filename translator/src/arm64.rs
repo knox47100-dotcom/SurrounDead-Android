@@ -2,7 +2,7 @@
 //!
 //! This deliberately supports only a tiny, verifiable subset. It is not a
 //! whole-function recompiler and must never be used on unsupported code.
-use iced_x86::{Decoder, DecoderOptions, Mnemonic, OpKind, Register};
+use iced_x86::{Decoder, DecoderOptions, MemorySize, Mnemonic, OpKind, Register};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Translation {
@@ -96,6 +96,18 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                         emit_word(&mut out, 0xAA0003E0 | (rm << 16) | rd);
                     }
                     OpKind::Immediate64 => emit_mov_imm64(&mut out, rd, ins.immediate64()),
+                    OpKind::Memory
+                        if ins.memory_size() == MemorySize::UInt64
+                            && ins.memory_index() == Register::None
+                            && ins.memory_displacement64() == 0 =>
+                    {
+                        let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                            offset,
+                            reason: "memory base must be a 64-bit GPR without index/displacement",
+                        })?;
+                        // LDR Xt, [Xn] — plain 64-bit load.
+                        emit_word(&mut out, 0xF9400000 | (rn << 5) | rd);
+                    }
                     _ => {
                         return Err(TranslationError {
                             offset,
@@ -103,6 +115,25 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                         });
                     }
                 }
+            }
+            Mnemonic::Mov
+                if ins.op_count() == 2
+                    && ins.op0_kind() == OpKind::Memory
+                    && ins.op1_kind() == OpKind::Register
+                    && ins.memory_size() == MemorySize::UInt64
+                    && ins.memory_index() == Register::None
+                    && ins.memory_displacement64() == 0 =>
+            {
+                let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                    offset,
+                    reason: "memory base must be a 64-bit GPR without index/displacement",
+                })?;
+                let rt = gpr64(ins.op1_register()).ok_or(TranslationError {
+                    offset,
+                    reason: "source must be a 64-bit GPR",
+                })?;
+                // STR Xt, [Xn] — plain 64-bit store.
+                emit_word(&mut out, 0xF9000000 | (rn << 5) | rt);
             }
             // Arithmetic is intentionally rejected: x86 condition flags do not
             // map directly to AArch64 NZCV (notably carry/borrow and parity).
