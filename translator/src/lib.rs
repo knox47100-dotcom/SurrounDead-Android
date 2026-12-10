@@ -340,7 +340,8 @@ mod tests {
         assert_eq!(refs[0].mnemonic, "Mov");
 
         // lea rcx, [rip-4] resolves to the next instruction minus four.
-        let lea = collect_rip_relative_references(&[0x48, 0x8D, 0x0D, 0xFC, 0xFF, 0xFF, 0xFF], 0x2000);
+        let lea =
+            collect_rip_relative_references(&[0x48, 0x8D, 0x0D, 0xFC, 0xFF, 0xFF, 0xFF], 0x2000);
         assert_eq!(lea.len(), 1);
         assert_eq!(lea[0].target_address, 0x2003);
         assert_eq!(lea[0].mnemonic, "Lea");
