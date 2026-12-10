@@ -1,3 +1,4 @@
+pub mod pak_probe;
 pub mod code_cache;
 pub mod control_flow;
 #[rustfmt::skip]
