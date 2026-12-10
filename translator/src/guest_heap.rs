@@ -364,6 +364,17 @@ mod tests {
     }
 
     #[test]
+    fn in_place_realloc_zeroes_only_the_newly_exposed_bytes() {
+        let (mut memory, mut vm, mut heaps) = managers();
+        let heap = heaps.create(&mut memory, &mut vm, 0x10000, 0x40000).unwrap();
+        let block = heaps.allocate(&mut memory, &mut vm, heap, 24, 0).unwrap();
+        memory.write(block, &[0xAA; 32]).unwrap();
+        let same = heaps.reallocate(&mut memory, &mut vm, heap, block, 28, HEAP_ZERO_MEMORY).unwrap();
+        assert_eq!(same, block);
+        assert_eq!(memory.read(block, 28), Ok([vec![0xAA; 24], vec![0; 4]].concat()));
+        assert_eq!(heaps.size(heap, block, 0), Ok(28));
+    }
+    #[test]
     fn rejects_invalid_flags_and_bounds_heap_growth() {
         let (mut memory, mut vm, mut heaps) = managers();
         let heap = heaps.create(&mut memory, &mut vm, 0x10000, 0x10000).unwrap();
