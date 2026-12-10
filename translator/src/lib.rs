@@ -12,6 +12,7 @@ pub mod page_plan;
 pub mod runtime_memory;
 pub mod runtime_loader;
 pub mod guest_stack;
+pub mod abi_bridge;
 pub mod guest_thread;
 pub mod unwind_info;
 pub mod tls;
