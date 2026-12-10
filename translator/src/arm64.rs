@@ -503,6 +503,26 @@ pub fn translate_x64_function_subset(
                     reason: "logical register width is unsupported",
                 });
             }
+        } else if ins.mnemonic() == Mnemonic::Test
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            // TEST computes a bitwise AND only for flags: x86 clears CF/OF
+            // and sets ZF/SF. AArch64 ANDS to the zero register has matching
+            // N/Z behavior and clears C/V.
+            let lhs = ins.op0_register();
+            let rhs = ins.op1_register();
+            if let (Some(rn), Some(rm)) = (gpr64(lhs), gpr64(rhs)) {
+                emit_word(&mut out, 0xEA00001F | (rm << 16) | (rn << 5));
+            } else if let (Some(rn), Some(rm)) = (gpr32(lhs), gpr32(rhs)) {
+                emit_word(&mut out, 0x6A00001F | (rm << 16) | (rn << 5));
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "TEST register width is unsupported",
+                });
+            }
         } else if ins.mnemonic() == Mnemonic::Add
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -681,6 +701,20 @@ pub fn translate_rip_relative_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translates_test_registers_and_zero_branch_condition() {
+        // test rax, rbx; je +0; ret
+        let translated = translate_x64_function_subset(
+            &[0x48, 0x85, 0xD8, 0x74, 0x00, 0xC3],
+            0x2000,
+        ).unwrap();
+        let words: Vec<u32> = translated.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xEA03001F, 0x54000040, 0xD65F03C0]);
+        assert_eq!(translated.instruction_count, 3);
+    }
 
     #[test]
     fn rejects_empty_or_fallthrough_bounded_functions() {
