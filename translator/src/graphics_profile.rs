@@ -81,9 +81,13 @@ pub fn plan_graphics_profile(
         width = ((u64::from(width) * u64::from(max_dim)) / u64::from(largest)).max(1) as u32;
         height = ((u64::from(height) * u64::from(max_dim)) / u64::from(largest)).max(1) as u32;
     }
-    // Align render targets to 8 pixels while preserving a non-zero extent.
-    width = (width / 8).max(1) * 8;
-    height = (height / 8).max(1) * 8;
+    // Align down to 8 pixels where possible. Never round upward past the
+    // device limit; tiny legal extents (< 8) remain unaligned.
+    let align_extent = |value: u32| {
+        if value >= 8 { (value / 8) * 8 } else { value }
+    };
+    width = align_extent(width).min(max_dim).max(1);
+    height = align_extent(height).min(max_dim).max(1);
 
     let texture_format = if caps.supports_astc_ldr {
         TextureFormat::AstcLdr
@@ -167,6 +171,16 @@ mod tests {
         c.max_image_dimension_2d = 512;
         let p = plan_graphics_profile(1920, 1080, c, budget(80 * 1024 * 1024)).unwrap();
         assert!(p.render_width <= 512 && p.render_height <= 512);
+    }
+
+    #[test]
+    fn alignment_never_exceeds_small_device_limit() {
+        let mut c = caps();
+        c.max_image_dimension_2d = 7;
+        let p = plan_graphics_profile(1920, 1080, c, budget(80 * 1024 * 1024)).unwrap();
+        assert!(p.render_width <= 7);
+        assert!(p.render_height <= 7);
+        assert!(p.render_width > 0 && p.render_height > 0);
     }
 
     #[test]
