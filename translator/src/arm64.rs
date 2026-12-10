@@ -338,10 +338,13 @@ pub fn translate_x64_function_subset(
     }
 
     for (target_ip, branch_offset, source_offset) in pending_branches {
-        let target_offset = source_to_dest.get(&target_ip).copied().ok_or(TranslationError {
-            offset: source_offset,
-            reason: "direct JMP target is outside the function or not an instruction boundary",
-        })?;
+        let target_offset = source_to_dest
+            .get(&target_ip)
+            .copied()
+            .ok_or(TranslationError {
+                offset: source_offset,
+                reason: "direct JMP target is outside the function or not an instruction boundary",
+            })?;
         let delta_bytes = target_offset as i64 - branch_offset as i64;
         if delta_bytes % 4 != 0 {
             return Err(TranslationError {
@@ -374,13 +377,16 @@ mod tests {
     #[test]
     fn translates_internal_forward_and_backward_unconditional_jumps() {
         // jmp +2; nop; nop; ret -> B +3 words; two NOPs; RET.
-        let forward = translate_x64_function_subset(&[0xEB, 0x02, 0x90, 0x90, 0xC3], 0x1000).unwrap();
+        let forward =
+            translate_x64_function_subset(&[0xEB, 0x02, 0x90, 0x90, 0xC3], 0x1000).unwrap();
         let first = u32::from_le_bytes(forward.code[..4].try_into().unwrap());
         assert_eq!(first, 0x14000003);
 
         // nop; jmp -3; ret -> NOP; B -1 word; RET.
         let backward = translate_x64_function_subset(&[0x90, 0xEB, 0xFD, 0xC3], 0x2000).unwrap();
-        let words: Vec<u32> = backward.code.chunks_exact(4)
+        let words: Vec<u32> = backward
+            .code
+            .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words, [0xD503201F, 0x17FFFFFF, 0xD65F03C0]);
@@ -392,9 +398,12 @@ mod tests {
         assert!(translate_x64_function_subset(&[0xEB, 0x7F, 0xC3], 0x3000).is_err());
         // Jump into the middle of the following multi-byte instruction.
         assert!(translate_x64_function_subset(
-            &[0xEB, 0x01, 0x48, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC3],
+            &[
+                0xEB, 0x01, 0x48, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC3,
+            ],
             0x4000
-        ).is_err());
+        )
+        .is_err());
     }
 
     #[test]
