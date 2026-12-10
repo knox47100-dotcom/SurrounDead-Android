@@ -648,3 +648,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Source commits: `5a3b5768c2a177fbb70275c1ecf9aefb28d4ef05` and `f73f421c61e68c08418b75c61ecb0c085ec5202b`.
 - Still not a complete recursive loader: a caller must supply each reachable file's bytes; SAF file enumeration/opening, Windows DLL search policy, API-set host resolution, image mapping transactions, IAT binding, refcounts, and rollback remain to be implemented.
 - The three CI workflows for the first commit are queued; no pass is claimed yet.
+
+
+## 103. Bounded module lookup and reference-count primitives
+
+- Extended the guest DLL registry with bounded GetModuleHandleA/GetModuleHandleW argument decoding directly from checked guest memory. ANSI names are capped at 32 KiB; UTF-16 names are capped at 16,384 code units and require aligned pointers, terminators, and valid UTF-16.
+- Added per-module reference counts, checked increment overflow, and decrement/removal semantics. Reaching zero removes only the registry record and returns its metadata; it deliberately does not unmap guest pages or claim a safe unload. The future lifecycle coordinator must run detach notifications, ensure no thread is executing the image, release dependencies, and then unmap it.
+- Added synthetic tests for ANSI/UTF-16 module lookup and reference-count transitions.
+- Source commit: 2513f5ab801e10591278510fc60591ea6aed17bc.
+- These are callable Rust registry primitives, not yet guest-callable Win32 thunks. LoadLibraryA/W, LoadLibraryExA/W, FreeLibrary dispatch, recursive file acquisition/mapping, dependency reference propagation, and lifecycle-safe unload remain open. Stage 1 is not closed.
