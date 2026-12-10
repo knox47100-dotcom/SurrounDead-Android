@@ -74,7 +74,7 @@ impl GuestThreadContext {
         let lhs = *self.gpr.get(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
         let mut flags = X64Flags::from_bits(self.rflags);
         let result = flags.sub(lhs, rhs, width)?;
-        self.write_gpr_result(destination, result, width)?;
+        self.write_gpr_value(destination, result, width)?;
         self.rflags = flags.bits();
         Ok(result)
     }
