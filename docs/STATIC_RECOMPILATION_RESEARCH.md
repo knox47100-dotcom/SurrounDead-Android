@@ -195,3 +195,45 @@ The reference DS Remastered port recommends over 6 GB RAM; that is not proof of 
 ### Immediate next proof, not another diagnostic APK
 
 The next useful deliverable must be a reproducible host-side coverage report for the actual user-supplied Shipping EXE: total executable ranges, pdata-covered functions, accepted/rejected translator functions by reason, and unresolved imports. This can decide whether the current translator can be extended or whether a different lifting/codegen backend is required. It is not a playable build and must not be labelled as one.
+
+
+## Task 2 — executable compatibility audit result (2026-12-10)
+
+**Scope:** this closes the static compatibility/feasibility audit of the actual Windows Shipping executable using the user's on-device report. It does not claim that the executable has been translated or that an ARM64 runtime exists.
+
+### Facts established from the user's actual package report
+
+- Main executable: PE32+ Windows GUI, AMD64/x86-64; it is not an ARM64 Android binary.
+- Reported SizeOfImage: 172,445,696 bytes.
+- Reported .text virtual size: 124,422,716 bytes (about 118.6 MiB).
+- Reported .pdata size: 6,151,020 bytes, with approximately 512,585 runtime-function records.
+- Two TLS callbacks are present.
+- Approximately 1.23 million DIR64 base-relocation entries are present.
+- The report identifies 38 imported Windows DLL dependencies, including DXGI, DSOUND, WS2_32, WINMM, KERNEL32, USER32, GDI32, ADVAPI32, SHELL32, OLE32/OLEAUT32, IPHLPAPI, SETUPAPI, DWMAPI, IMM32, UIAutomationCore, CRYPT32, WINHTTP, OPENGL32, MSVCP140, VCRUNTIME, UCRT, bcrypt, UxTheme and other runtime/system libraries.
+- The package contains Windows DLL/EXE files but no Android ARM64 .so runtime libraries and no Unreal project/source tree (.uproject, .uplugin, Source, Build.cs or Target.cs).
+
+### What the repository's current analyzer can and cannot do
+
+- pe_image::map_pe64_image can validate/map PE32+ sections into an RVA-indexed analysis buffer, apply supported base relocations (including DIR64), and enumerate normal/delay imports. It does not bind imports to Android functions or execute the mapped image.
+- The host inspector inventories .pdata functions, decodes x64 instructions, builds a preliminary basic-block graph, counts memory/RIP-relative/flags usage and attempts the deliberately bounded ARM64 translator on each bounded function.
+- The translator currently accepts only a small subset: selected register/immediate/memory MOV forms, LEA forms, NOP/RET, selected register logical operations (AND/OR/XOR), TEST, register ADD/SUB/CMP, and direct in-function JMP/Jcc forms whose conditions and ranges are supported. It rejects unsupported operand forms, most SIMD/vector operations, atomics, indirect calls/jumps, external branch targets, most memory addressing forms, Windows ABI transitions, and many other x64 instructions. This is a research subset, not a whole-program recompiler.
+- The executable report says the current code-size and function-count limits (128 MiB per code section and 600,000 .pdata records) are nominally large enough for the supplied approximate .text and .pdata sizes. That only means the analyzer's limits need not truncate this target by size; it does not establish successful decode or translation coverage.
+- The exact accepted-function percentage, instruction mix, SIMD/atomic prevalence, unresolved import-symbol count and reachable-code coverage remain **unmeasured**. The user supplied a device inventory summary, not the complete host-inspector translation-coverage report, and the proprietary EXE is not present in this public repository. We will not fabricate those numbers or upload the executable to the repo.
+
+### Compatibility decision
+
+**NO-GO for direct execution of the Windows EXE on ARM64 with the current translator.** The executable is AMD64 Windows code, the translator is only a small fail-closed subset, and required Windows services, TLS callbacks, unwind/exception handling, dynamic module loading, graphics/audio APIs and Unreal runtime dependencies are not implemented. There is no Android-native game runtime to receive translated code.
+
+The audit itself is complete: it establishes the architecture mismatch, the scale of the binary, the major dependency families and why the current code cannot run it. The implementation gate is not passed. To change this decision, a future proof must produce a complete function-level translation coverage report from the actual EXE and then demonstrate a real engine function executing under a correct ARM64 ABI/runtime; a static inventory alone cannot do that.
+
+### Task 2 exit criteria
+
+- [x] Confirm exact executable architecture and PE format from the actual device report.
+- [x] Record code image, .text, .pdata, TLS callback and relocation scale.
+- [x] Record imported Windows dependency families and absence of Android game libraries/source.
+- [x] Compare those facts against the current translator and PE-loader capabilities.
+- [x] Make an explicit go/no-go decision without inventing a coverage percentage.
+- [ ] Full per-function translation acceptance report from the proprietary EXE (not available in this session).
+- [ ] Execute translated game code with correct ABI, TLS, unwind and API runtime (not implemented).
+
+**Result:** Task 2's compatibility audit is complete with a NO-GO for the current direct x64-to-ARM64 execution path. This does not make the game playable and does not close the separate runtime implementation tasks.
