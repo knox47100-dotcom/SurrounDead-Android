@@ -309,3 +309,12 @@ Only after the real game starts:
 - Synthetic unit tests cover ASCII, UTF-16LE, case-insensitive matching, empty input and hit limits. They have not been executed in CI because the current Actions jobs still fail before any runner is assigned.
 - A matching string is not proof of a call site or runtime use; strings can be unused, constructed dynamically, or outside the scanned 32 MiB window. No dynamic DLL resolution is implemented.
 - Next: inspect the latest Actions jobs; if still pre-runner, preserve the evidence and do not retry blindly. Then obtain a successful host build/test and run this scanner on the actual Shipping executable. Continue correlating loader hints with disassembly and exact imported symbols before implementing any API bridge.
+
+
+## 20. Latest continuation — CI recheck after API/dynamic-loader work (2026-12-10)
+
+- Latest code/document commits: API-family classification `9f37fecb6a8ed6014988180d18b790b340e6c0cf`; API matrix `d80819cdbf6fe2f57a6dc1b2874d3acc41100ddc`; dynamic string scanner `aa5c8c84f6787ed3e1029db9f822bb3b792c1867`; module registration `351335e637fd42ff9f7490f6ecc0078fe4f334d4`; CLI integration `19d6ed94da6e0652b5f8188f4fad88a55dfa978c`; documentation `63d1822c95fa8975da70047d1859ad4ac269cf30`; validation checklist `b65a2a16d711cbb20ceabcb68b9bfdcb0ccdb78a`.
+- Newest CI runs 48613948860 (Android push), 48613942233 (native PR), 48613942220 (decoder PR), 48613942219 (Android PR), 48613964482 (Android PR), 48613964429 (native PR) and 48613964348 (decoder PR) failed before the first step.
+- Raw job records still show runner_id 0, empty runner_name and zero steps. No Gradle, Cargo, Python or compiler command ran. This is not evidence of source compilation failure or success.
+- The CI startup blocker remains outside the code paths available to this session; repository owner must inspect Actions UI/account/policy/runner service state.
+- Next: obtain a real host test/build run. If runner access remains blocked, do not pretend validation passed. Independently, run the static inspector against the actual Shipping EXE and both actual Pak files only when their existing files are available to the running diagnostic app; the present session cannot read the user's phone storage directly.
