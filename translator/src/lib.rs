@@ -1,6 +1,33 @@
 use iced_x86::{Decoder, DecoderOptions, Mnemonic};
 use std::collections::BTreeMap;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeFunction {
+    pub begin_rva: u32,
+    pub end_rva: u32,
+    pub unwind_info_rva: u32,
+}
+
+pub fn parse_runtime_function_table(bytes: &[u8], max_entries: usize) -> Vec<RuntimeFunction> {
+    let mut entries = Vec::new();
+    for record in bytes.chunks_exact(12).take(max_entries) {
+        let begin_rva = u32::from_le_bytes(record[0..4].try_into().unwrap());
+        let end_rva = u32::from_le_bytes(record[4..8].try_into().unwrap());
+        let unwind_info_rva = u32::from_le_bytes(record[8..12].try_into().unwrap());
+        if begin_rva == 0 && end_rva == 0 && unwind_info_rva == 0 {
+            break;
+        }
+        if begin_rva < end_rva && unwind_info_rva != 0 {
+            entries.push(RuntimeFunction {
+                begin_rva,
+                end_rva,
+                unwind_info_rva,
+            });
+        }
+    }
+    entries
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodeReport {
     pub instruction_count: u64,
@@ -95,6 +122,21 @@ mod tests {
         let report = inventory_x64(&bytes, 0x1000);
         assert_eq!(report.instruction_count, 1);
         assert_eq!(report.invalid_count, 1);
+    }
+
+    #[test]
+    fn parses_bounded_runtime_function_records() {
+        let mut bytes = Vec::new();
+        for (begin, end, unwind) in [(0x1000u32, 0x1020u32, 0x2000u32), (0x1100, 0x10ff, 0x2010), (0x1200, 0x1240, 0x2020)] {
+            bytes.extend_from_slice(&begin.to_le_bytes());
+            bytes.extend_from_slice(&end.to_le_bytes());
+            bytes.extend_from_slice(&unwind.to_le_bytes());
+        }
+        bytes.extend_from_slice(&[0u8; 12]);
+        let entries = parse_runtime_function_table(&bytes, 10);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].begin_rva, 0x1000);
+        assert_eq!(entries[1].end_rva, 0x1240);
     }
 
     #[test]
