@@ -306,3 +306,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commits `d32e714a4d7f3bba7e270978a22cbee2bc134611` and `85e12069212741592ead03b4db68af451a9ebfd4`: added GetProcessHeap, HeapCreate, HeapDestroy, HeapAlloc, HeapFree, HeapReAlloc and HeapSize services, plus dispatcher runtime mode passing both GuestVirtualMemory and GuestHeapManager. Added an end-to-end test with two indirect IAT-style calls (GetProcessHeap then HeapAlloc).
 - Commit `7d0e29dc3f8517c199fca114316684a5ffd104cb`: fixed the heap-dispatch test so guest code, IAT slots and stack occupy distinct guest address ranges.
 - CI for this heap integration has not yet been checked. Do not claim Heap* services validated until host tests and ARM64 compilation pass.
+
+
+### 2026-12-10 — heap API sequence coverage
+
+- Commit `cbae7d7a053b5a884013f393f12d3d68659f6838`: added a full service-call test sequence covering HeapAlloc, HeapSize, HeapReAlloc (including data preservation), HeapFree and HeapDestroy through the checked bridge registry.
+- This supplements the dispatcher integration test for GetProcessHeap followed by HeapAlloc. The heap manager is still a guest-side arena model, not the host allocator or a complete Windows heap implementation.
+- CI for this newest sequence is pending.
