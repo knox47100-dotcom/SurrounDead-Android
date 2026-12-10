@@ -456,3 +456,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a guest DLL registry for modules that have already been mapped by a caller. It resolves exported names and ordinals to guest virtual addresses and follows bounded PE forwarder chains across registered modules.
 - Forwarder cycles, missing modules/exports, malformed names, out-of-image RVAs, address overflow and excessive recursion fail closed. A complete import map can be generated for normal and delay imports without writing partial IAT state.
 - This does not yet load DLL files from the game/Windows runtime, parse API-set schema contracts, execute DllMain, implement LoadLibrary/GetProcAddress semantics, or provide a complete set of real Win32 DLLs. The supported built-in memory-service allowlist remains separate.
+
+
+## 77. PE-file export registry integration (2026-12-10)
+
+- Added a bounded PE data-directory reader and connected `GuestDllRegistry::register_pe_file_exports` to the PE32+ image mapper and export parser. It extracts export names/ordinals/forwarders from a DLL file for a caller-selected guest base and records the mapped image size.
+- Important boundary: this parses/registers DLL export metadata only. The caller must still map the DLL into `GuestMemory`; dependencies must be registered before forwarder/import resolution; IAT writes must be committed after all dependencies resolve. It does not claim a functioning Windows DLL loader.
