@@ -229,3 +229,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tests cover page rounding, exact unmap, collision skipping, requested-base alignment, zero-size rejection, protection changes, and W+X rejection.
 - This allocator is not yet wired into the Win32 service registry or Unreal loader. VirtualAlloc/VirtualFree/VirtualProtect guest-call handling remains the next integration task.
 - CI for the allocator code has not yet been observed; treat it as unverified until host tests and ARM64 compilation pass.
+
+
+### CI checkpoint — Win32 memory services fully green
+
+- Commit `b73e7de7d5444f302662f308e333a70a4002452c`: native research run `48656043560` passed both Android ARM64 Rust compilation and host translator tests; x64 inspector run `48656043548` passed formatting/decoder tests; Android/translator run `48656043537` passed, including the Android unit-test step. This validates the checked memory-service registry and its dispatcher integration on host, ARM64 compile, and Android source tests.
+- No APK was packaged. The allocator addition at `5bf827cb23d3ccc8b8adc89771b6a087fba458cf` is a newer code change and remains unverified while runs `48656329175`, `48656329122`, `48656329164` are in progress.
