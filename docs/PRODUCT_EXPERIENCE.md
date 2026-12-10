@@ -56,6 +56,7 @@ Sources:
 
 ### Play setup
 - Import or select the user's legally owned SurrounDead installation folder using Android's Storage Access Framework; do not download or bundle the proprietary game.
+- Remember the selected folder's read permission across launches, offer a one-tap rescan, and provide an explicit revoke/forget control. Clearly explain when Android permission has expired and folder selection is needed again.
 - Auto-detect the known `SurrounDead.exe` launcher and main `SurrounDead-Win64-Shipping.exe` path; show the detected files and allow a safe rescan.
 - Check available storage against the published game-install footprint and reserve space for shader/runtime caches before launch.
 - Launch method selector only for methods actually implemented and verified.
