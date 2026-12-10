@@ -20,6 +20,8 @@ pub mod graphics_profile;
 pub mod guest_memory;
 /// Maps validated PE images into checked Windows guest virtual memory.
 pub mod guest_pe_loader;
+/// Guest DLL export registry with bounded forwarder resolution.
+pub mod guest_dll_registry;
 /// Per-module, per-thread guest static-TLS block allocation and detach lifecycle.
 pub mod guest_tls;
 /// Per-thread guest Windows x64 TEB and TLS-vector memory model.
