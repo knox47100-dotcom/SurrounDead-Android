@@ -462,3 +462,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added a bounded PE data-directory reader and connected `GuestDllRegistry::register_pe_file_exports` to the PE32+ image mapper and export parser. It extracts export names/ordinals/forwarders from a DLL file for a caller-selected guest base and records the mapped image size.
 - Important boundary: this parses/registers DLL export metadata only. The caller must still map the DLL into `GuestMemory`; dependencies must be registered before forwarder/import resolution; IAT writes must be committed after all dependencies resolve. It does not claim a functioning Windows DLL loader.
+
+
+## 78. Expanded x64 unwind restoration coverage (2026-12-10)
+
+- Added a separate guest XMM6-XMM15 context and an unwind entry point that restores nonvolatile XMM registers for `UWOP_SAVE_XMM128` and `UWOP_SAVE_XMM128_FAR`. The existing integer-only API fails closed when these operations require SIMD state.
+- Added `UWOP_PUSH_MACHFRAME` support for both documented layouts, restoring guest RIP and saved RSP from checked guest memory. Added synthetic tests for XMM restoration and machine-frame restoration.
+- Still unsupported: chained unwind execution, language-specific exception personalities, SEH dispatch/registration, vectored handlers, and full exception propagation. These tests do not prove the game's exception behavior.
