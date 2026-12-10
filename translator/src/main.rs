@@ -219,10 +219,12 @@ fn run() -> Result<(), String> {
             // exists or that the game can execute.
             let requirements =
                 surroundead_x64_inspector::api_requirements::build_import_requirements(
-                    &mapped.imports
+                    &mapped.imports,
+                    &mapped.delay_imports,
                 );
             let mut readiness = BTreeMap::<String, usize>::new();
             let mut families = BTreeMap::<String, usize>::new();
+            let mut import_kinds = BTreeMap::<String, usize>::new();
             for requirement in &requirements {
                 *readiness
                     .entry(format!("{:?}", requirement.readiness))
@@ -230,8 +232,15 @@ fn run() -> Result<(), String> {
                 *families
                     .entry(format!("{:?}", requirement.family))
                     .or_insert(0) += 1;
+                *import_kinds
+                    .entry(format!("{:?}", requirement.kind))
+                    .or_insert(0) += 1;
             }
             println!("Auditoría de puentes por símbolo importado (solo clasificación):");
+            println!("Registros por tipo de importación:");
+            for (kind, count) in import_kinds {
+                println!("  {kind}: {count}");
+            }
             for (family, count) in families {
                 println!("  {family}: {count} símbolos");
             }
