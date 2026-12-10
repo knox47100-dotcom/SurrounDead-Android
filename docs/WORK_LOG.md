@@ -509,3 +509,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Connected the guest DLL registry's validated entry-point address to `GuestProgram::run_dll_main`. Callers can invoke a registered module's DllMain with an explicit loader reason and reserved argument; modules without an entry point return `None`.
 - Added bounded entry-point setter validation (address must lie inside the registered image) and an integration test for a synthetic guest DllMain returning TRUE.
 - This still leaves loader lifecycle orchestration to the caller. The runtime does not yet automatically load dependency graphs, run process/thread notifications in Windows-correct order, handle DllMain failure rollback, or unload modules safely.
+
+
+## 85. GS base threaded through dispatcher and loader callbacks (2026-12-10)
+
+- `GuestProgram::run_with_gs_base` now routes all dispatched memory operands through the interpreter with the calling thread's guest TEB base.
+- Added GS-aware TLS callback and DllMain entry points. Added variants that also carry the checked Win32 service registry, guest virtual-memory allocator and guest heap manager, so callbacks can make supported imported calls while using GS-relative TEB accesses.
+- `GuestTlsManager` and `GuestDllRegistry` now expose corresponding lifecycle invocation methods that pass these runtime services and the explicit GS base through to guest execution.
+- These APIs are still explicit caller-driven operations. They do not install host GS, schedule host guest threads, automatically create/tear down TEBs, implement complete DLL notifications or supply unsupported Win32 imports.
