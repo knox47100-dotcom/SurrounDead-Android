@@ -1,5 +1,6 @@
 pub mod arm64;
 pub mod base_reloc;
+pub mod import_plan;
 #[rustfmt::skip]
 pub mod pe_image;
 
