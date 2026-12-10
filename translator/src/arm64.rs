@@ -392,6 +392,36 @@ fn emit_add_sub_immediate(
     Ok(())
 }
 
+/// Preserve x86 arithmetic flags for negative immediates. Rewriting
+/// ADD r, -N as SUB r, N produces the same value but not the same carry flag.
+/// X16/W16 is reserved as a translator scratch register (never an x64 GPR).
+fn emit_add_sub_negative_immediate(
+    out: &mut Vec<u8>,
+    dst: Register,
+    is_64: bool,
+    add: bool,
+    raw: i64,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "arithmetic immediate destination must be a supported GPR",
+    })?;
+    if is_64 {
+        emit_mov_imm64(out, 16, raw as u64);
+    } else {
+        emit_mov_imm32(out, 16, raw as u32);
+    }
+    let base = match (add, is_64) {
+        (true, true) => 0xAB000000u32,  // ADDS Xd, Xd, X16
+        (true, false) => 0x2B000000u32, // ADDS Wd, Wd, W16
+        (false, true) => 0xEB000000u32, // SUBS Xd, Xd, X16
+        (false, false) => 0x6B000000u32, // SUBS Wd, Wd, W16
+    };
+    emit_word(out, base | (16 << 16) | (rd << 5) | rd);
+    Ok(())
+}
+
 fn emit_cmp_registers(
     out: &mut Vec<u8>,
     lhs: Register,
@@ -592,20 +622,32 @@ pub fn translate_x64_function_subset(
                 }
                 _ => unreachable!(),
             };
-            let add = (ins.mnemonic() == Mnemonic::Add) == (raw >= 0);
-            let magnitude = raw.unsigned_abs();
-            let magnitude = u32::try_from(magnitude).map_err(|_| TranslationError {
-                offset: source_offset,
-                reason: "arithmetic immediate magnitude is unsupported",
-            })?;
-            emit_add_sub_immediate(
-                &mut out,
-                dst,
-                is_64,
-                add,
-                magnitude,
-                source_offset,
-            )?;
+            let add = ins.mnemonic() == Mnemonic::Add;
+            if raw < 0 {
+                // Keep the original ADD/SUB operation: changing a negative
+                // immediate into the opposite operation changes x86 CF/OF.
+                emit_add_sub_negative_immediate(
+                    &mut out,
+                    dst,
+                    is_64,
+                    add,
+                    raw,
+                    source_offset,
+                )?;
+            } else {
+                let magnitude = u32::try_from(raw).map_err(|_| TranslationError {
+                    offset: source_offset,
+                    reason: "arithmetic immediate magnitude is unsupported",
+                })?;
+                emit_add_sub_immediate(
+                    &mut out,
+                    dst,
+                    is_64,
+                    add,
+                    magnitude,
+                    source_offset,
+                )?;
+            }
         } else if ins.mnemonic() == Mnemonic::Add
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -963,7 +1005,11 @@ mod tests {
         assert_eq!(words, [
             0xB1001400, // ADDS X0, X0, #5
             0x71000C00, // SUBS W0, W0, #3
-            0xF1000908, // SUBS X8, X8, #2 (destination register X8)
+            0xD2801FD0, // MOVZ X16, #0x00FE
+            0xF2BFFFD0, // MOVK X16, #0xFFFF, LSL #48
+            0xF2DFFFD0, // MOVK X16, #0xFFFF, LSL #32
+            0xF2FFFFD0, // MOVK X16, #0xFFFF, LSL #16
+            0xAB100108, // ADDS X8, X8, X16
             0xD65F03C0, // RET
         ]);
     }
