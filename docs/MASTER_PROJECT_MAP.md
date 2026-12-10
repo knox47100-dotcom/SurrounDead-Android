@@ -52,7 +52,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - `android/app/src/main/java/org/surroundead/android/GamePackageInspector.kt` — read-only game-folder inventory, bounded executable metadata inspection and automatic footer probing for up to eight discovered Pak files.
 - `android/app/src/main/java/org/surroundead/android/PakFooterProbe.kt` — Android-side read-only common Pak footer probe; reads at most the last 1 MiB through positional SAF descriptor reads and reports footer/index metadata only.
 - `android/app/src/test/java/org/surroundead/android/PakFooterProbeTest.kt` — JUnit tests for valid footer parsing, encrypted-index flag, malformed bounds and truncated input.
-- `android/app/src/test/java/org/surroundead/android/GameFolderPathTest.kt` — pure JUnit tests for nested SAF paths, root path, traversal rejection, NUL rejection and oversized segments.
+- `android/app/src/test/java/org/surroundead/android/GameFolderPathTest.kt` — pure JUnit tests for nested SAF paths, root path, traversal rejection, NUL rejection, oversized segments and bounded positional-read range validation.
 - `android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt` — Storage Access Framework (SAF) access helper. Remembers a granted folder URI, lists directory entries, validates relative paths, opens selected files read-only and now supports bounded positional reads up to 1 MiB via `Os.pread` (requires a seekable provider descriptor).
 - `android/app/src/main/cpp/device_probe.cpp` — native device capability probe, including Vulkan capability reporting.
 - Other Kotlin/Gradle files under `android/` — bootstrap app and diagnostic build configuration.
@@ -80,7 +80,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - Android Gradle/NDK bootstrap and CI definitions.
 - Device capability and process-memory diagnostic reporting.
 - Read-only game-folder selection/inventory using SAF.
-- Persisted SAF folder permission and safe relative-path checks. Relative path validation is now extracted into a pure helper and covered by six JUnit cases; provider-backed listing/open/read behavior still requires Android build/device verification.
+- Persisted SAF folder permission and safe relative-path checks. Relative path validation and bounded read-range validation are extracted into pure helpers and covered by ten JUnit cases; provider-backed listing/open/read behavior still requires Android build/device verification.
 - Read-only file-descriptor opening and bounded positional byte reads (maximum 1 MiB per call) for files in the selected folder; this code has not yet been verified by a successful Android build.
 - Bounded PE metadata inspection: executable headers/sections, imports, selected exception/TLS/relocation metadata.
 - Rust x64 instruction analysis and a **small** set of translation experiments, including selected MOV-immediate and TEST register forms.
@@ -115,7 +115,7 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 1. Test SAF permission persistence after app restart.
 2. Add bounded file metadata queries (name, size, timestamps where available).
 3. **Initial implementation added:** `GameFolderAccess.readAt` uses positional reads with a 1 MiB per-call limit, checked offset arithmetic and descriptor cleanup. It expects the SAF provider to supply a seekable descriptor; pipe-backed providers may reject it.
-4. **Added:** six pure JUnit tests for normalized nested paths, empty root path, `.`/`..` traversal, NUL characters and oversized path segments. Still add/provider-test missing files, huge offsets, short reads, non-seekable descriptors and permission revocation.
+4. **Added:** ten pure JUnit tests for normalized nested paths, empty root path, `.`/`..` traversal, NUL characters, oversized path segments, zero/max read lengths, negative offsets, oversized reads and arithmetic overflow. Still add/provider-test missing files, short reads, non-seekable descriptors and permission revocation.
 **Pass condition:** APK can safely read bounded byte ranges from the user's existing game folder without copying or modifying it.
 
 ### Gate C — identify the actual Pak format
@@ -199,3 +199,11 @@ Only after the real game starts:
 - Commit `24023d62dbc8fb815e0f403fc066a9c08f11c0c3`: added six JUnit cases covering normalized nested paths, root path, parent/current-directory traversal, NUL and oversized segments.
 - These are source changes only. They have not yet been compiled or run; the Android app remains a diagnostics/probe shell, not a playable game port.
 - Next: inspect CI execution for the new branch tip; if a runner executes, fix concrete build/test failures before expanding SAF integration.
+
+
+## 11. Latest continuation — bounded SAF read validation
+
+- Commit `4689ad305478140346afbaa8f0831b0cb60afa36`: extracted positional-read validation so negative offsets, reads above the 1 MiB limit and `Long` overflow are rejected before allocating a buffer or opening a descriptor.
+- Commit `18c24d004f964f6151fc3612e062f4175b0de2bf`: expanded `GameFolderPathTest.kt` to ten JUnit cases, including zero-length and max-bound reads, negative offsets, oversized reads and overflow.
+- CI on the earlier test commit `24023d62dbc8fb815e0f403fc066a9c08f11c0c3` started and failed immediately with zero reported steps; log retrieval returned no stored log blob. This still gives no source-level compiler diagnosis. The new read-range tests have not run.
+- Next: restore a usable CI runner or local reproducible Android/Rust build, then test SAF descriptor reads against real game PAK files before implementing any Pak index parser.
