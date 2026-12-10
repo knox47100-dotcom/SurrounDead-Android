@@ -6,7 +6,8 @@
 use std::collections::BTreeMap;
 
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
-use crate::import_plan::{apply_import_bindings, plan_import_bindings, ImportPlanError};
+use crate::import_plan::{apply_import_bindings, import_key, plan_import_bindings, ImportPlanError};
+use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
 use crate::win32_imports::{Win32ImportError, Win32ImportRegistry};
 use crate::page_plan::{build_page_protection_plan, PageAccess, PagePlanError};
 use crate::pe_image::{map_pe64_image, PeImage, PeImageError};
@@ -21,6 +22,7 @@ pub enum GuestPeLoadError {
     Memory(GuestMemoryError),
     Import(ImportPlanError),
     Win32Imports(Win32ImportError),
+    GuestDll(GuestDllError),
     MisalignedBase,
     AddressOverflow,
 }
@@ -37,9 +39,8 @@ impl From<GuestMemoryError> for GuestPeLoadError {
 impl From<ImportPlanError> for GuestPeLoadError {
     fn from(value: ImportPlanError) -> Self { Self::Import(value) }
 }
-impl From<Win32ImportError> for GuestPeLoadError {
-    fn from(value: Win32ImportError) -> Self { Self::Win32Imports(value) }
-}
+impl From<Win32ImportError> for GuestPeLoadError { fn from(value: Win32ImportError) -> Self { Self::Win32Imports(value) } }
+impl From<GuestDllError> for GuestPeLoadError { fn from(value: GuestDllError) -> Self { Self::GuestDll(value) } }
 
 /// Metadata for an image mapped into GuestMemory. The memory itself remains
 /// owned by the caller so that the dispatcher and Windows services share it.
@@ -98,6 +99,53 @@ fn load_pe_image_with_win32_imports(
         mapped_regions,
     };
     Ok(GuestLoadedPeRuntime { image: loaded, imports })
+}
+
+/// Image loaded with a mixed set of checked Win32 services and registered guest DLL exports.
+#[derive(Debug)]
+pub struct GuestLoadedPeWithDlls {
+    pub image: GuestLoadedPeImage,
+    pub win32_imports: Win32ImportRegistry,
+    pub guest_dll_import_count: usize,
+}
+
+/// Resolve all normal and delay imports using the checked Win32 allowlist first,
+/// then the caller's already-registered guest DLL exports. Mapping is transactional
+/// with respect to import resolution: unresolved imports fail before guest pages are added.
+pub fn load_pe_into_guest_with_dlls(
+    file: &[u8],
+    guest_base: u64,
+    memory: &mut GuestMemory,
+    dlls: &GuestDllRegistry,
+) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
+    validate_guest_base(guest_base)?;
+    let mut image = map_pe64_image(file, guest_base)?;
+    let all_imports: Vec<_> = image.imports.iter().chain(image.delay_imports.iter()).cloned().collect();
+    let win32_imports = Win32ImportRegistry::build_supported(&all_imports)?;
+    let mut bindings = win32_imports.bindings().clone();
+    let mut guest_dll_import_count = 0usize;
+    for import in &all_imports {
+        let key = import_key(import);
+        if !bindings.contains_key(&key) {
+            let resolved = dlls.resolve_imports(std::slice::from_ref(import))?;
+            let address = *resolved.get(&key).ok_or_else(|| GuestPeLoadError::GuestDll(GuestDllError::Import(ImportPlanError::Unresolved { key: key.clone() })))?;
+            bindings.insert(key, address);
+            guest_dll_import_count += 1;
+        }
+    }
+    let plan = plan_import_bindings(&image, &image.delay_imports, &bindings)?;
+    apply_import_bindings(&mut image.image, &plan)?;
+    let mapped_regions = map_image_pages(&image, guest_base, memory)?;
+    let loaded = GuestLoadedPeImage {
+        guest_base,
+        image_size: image.size_of_image as usize,
+        entry_point: guest_base.checked_add(image.entry_point_rva as u64).ok_or(GuestPeLoadError::AddressOverflow)?,
+        imports_bound: true,
+        normal_import_count: image.imports.len(),
+        delay_import_count: image.delay_imports.len(),
+        mapped_regions,
+    };
+    Ok(GuestLoadedPeWithDlls { image: loaded, win32_imports, guest_dll_import_count })
 }
 
 /// Maps an AMD64 PE into the guest address space. Imports remain unresolved
