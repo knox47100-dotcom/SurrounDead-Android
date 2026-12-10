@@ -59,7 +59,7 @@ object PeMetadataInspector {
                     val is64 = magic == 0x20b
                     val subsystem = u16(optional + 68)
                     val directoryBase = optional + if (is64) 112 else 96
-                    val importRva = if (optionalSize >= (if (is64) 120 else 104)) u32(directoryBase + 8) else 0L
+                    val importRva = if (optionalSize >= (if (is64) 128 else 112)) u32(directoryBase + 8) else 0L
                     val sectionTable = optional + optionalSize
                     val sections = ArrayList<Section>()
                     for (index in 0 until sectionCount) {
