@@ -114,3 +114,6 @@ This is still only memory placement. It does not register unwind tables, run TLS
 
 
 `interpreter::step_with_memory` adds checked MOV loads/stores between 32/64-bit GPRs and `GuestMemory`, including base/index/displacement and RIP-relative addressing. It rejects unsupported segment/absolute forms and propagates memory permission/bounds errors. This is not yet general memory-operand support.
+
+
+The interpreter also supports direct relative CALL and near RET using checked guest stack memory, with explicit external-target handoff. Indirect calls, RET imm16 and Windows API dispatch remain unsupported.
