@@ -52,3 +52,8 @@ The priority device is the POCO C71 with 3 GB physical RAM, Unisoc T7250 and Mal
 No APK may be called a SurrounDead port until it launches the original game and demonstrates working gameplay, world loading, controls, audio, save/load, stability, memory use and sustained performance on the target device.
 
 A separate static-recompilation research track now examines whether the Windows x64 executable can be translated to ARM64 with game-specific Windows/graphics/audio/input replacements, following the broad technique used by some unofficial PC-to-Android ports. The in-app folder inspector now reads bounded PE headers, section metadata, normal and delay-load DLL imports with symbol names, approximate exception-directory entries, TLS callback counts and base-relocation counts by type from up to two likely game executables. This is analysis only; it does not recompile or run the game. See `docs/STATIC_RECOMPILATION_RESEARCH.md`.
+
+
+## x64 code-analysis prototype
+
+The new `translator/` Rust crate is a first step toward understanding the executable's machine code. It uses `iced-x86` to inventory instruction mnemonics in PE code sections and has unit tests plus a separate CI workflow. **It does not translate instructions to ARM64 and cannot run SurrounDead.** Linear decoding can encounter embedded data and is not a substitute for control-flow recovery. See [translator/README.md](translator/README.md) for the exact scope and next proof gate.
