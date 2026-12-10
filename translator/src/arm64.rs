@@ -635,6 +635,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rejects_empty_or_fallthrough_bounded_functions() {
+        assert_eq!(
+            translate_x64_function_subset(&[], 0x1000),
+            Err(TranslationError { offset: 0, reason: "bounded function is empty" })
+        );
+        assert_eq!(
+            translate_x64_function_subset(&[0x90], 0x1000),
+            Err(TranslationError {
+                offset: 1,
+                reason: "bounded function falls through past the supplied byte range"
+            })
+        );
+        // A conditional branch at the end still has a fall-through path.
+        assert!(translate_x64_function_subset(&[0x74, 0x00], 0x1000).is_err());
+    }
+
+    #[test]
+    fn accepts_internal_terminal_loop_without_fallthrough() {
+        // jmp to itself: a complete bounded control-flow region with no exit.
+        let result = translate_x64_function_subset(&[0xEB, 0xFE], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(result.code[..4].try_into().unwrap()),
+            0x17FFFFFF
+        );
+    }
+
+    #[test]
     fn translates_internal_forward_and_backward_unconditional_jumps() {
         // jmp +2; nop; nop; ret -> B +3 words; two NOPs; RET.
         let forward =
