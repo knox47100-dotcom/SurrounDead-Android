@@ -332,3 +332,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `13335e26598a1990bc017ae52cac71b0c8a2d6d4`: added `GetNativeSystemInfo` as an alias of the bounded x64 guest `SYSTEM_INFO` response. This is the correct guest-facing behavior when the process itself is AMD64; the handler does not expose the ARM64 host architecture.
 - Extended the bridge test to call both `GetSystemInfo` and `GetNativeSystemInfo`, verify the full 48-byte result is identical, and verify each guest call returns through its own stack frame.
 - The previous `GetSystemInfo` correction commit `df4a475745d2339deb81a85026b8b9624399a031` has successful native, x64-inspector and Android/translator workflow runs (`48663461427`, `48663461537`, `48663461422`). The new alias commit still requires its own CI validation. No APK was packaged.
+
+
+### 2026-12-10 — deduplicated remaining-work roadmap
+
+- Rewrote section 6–7 of `docs/MASTER_PROJECT_MAP.md` to remove completed foundations as standalone tasks and separate them from incomplete runtime subsystems.
+- Marked PE mapping/base-relocation processing, import inventory, TLS metadata/layout planning, guest memory/heap services, limited thread state, bounded ABI bridge, experimental x64 lowering, SAF reads, Pak footer probes and ARM64 source compilation as existing foundations only. None is misrepresented as a complete loader, CPU, Windows runtime, Pak filesystem or playable port.
+- Removed obsolete Gate A language that implied building another diagnostics APK. CI remains source/test-only; the user's game files stay external and read-only.
+- The active remaining work is now ordered: (1) real executable loader/import binding/TLS/unwind, (2) CPU execution and Windows runtime/threading, (3) real Pak index/VFS, (4) graphics/audio/input backend, (5) Android APK integration, (6) on-device gameplay proof and optimization.
+- No code capability was promoted to complete by this documentation change. The actual game has not been launched; no playable APK exists.
