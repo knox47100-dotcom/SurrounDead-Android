@@ -57,3 +57,12 @@ The analysis crate also exposes `collect_rip_relative_references`, which records
 The `base_reloc` module applies a bounded PE base-relocation directory to an already-laid-out, flat image buffer indexed by RVA. It supports `ABSOLUTE` padding entries, `HIGHLOW` 32-bit fixups and `DIR64` 64-bit fixups, including positive and negative image-base deltas. It validates block sizes, directory bounds, target RVAs, supported relocation types and arithmetic overflow before changing any image bytes; malformed directories therefore fail closed without a partial patch.
 
 This is deliberately not a PE image mapper: a future loader must still map headers and sections into the flat RVA layout, parse the optional-header data-directory entry safely, establish memory protections, resolve imports, and handle TLS, unwind metadata and architecture-specific runtime requirements. The relocation engine has not yet been run against the user's game executable, and it does not make the existing x64-to-ARM64 subset executable.
+
+
+## PE64 image mapping and import inventory
+
+The `pe_image` module now maps an AMD64 PE32+ file into a flat buffer indexed by RVA. It validates the DOS/PE signatures, machine and optional-header type, section-table bounds, raw-file ranges, virtual section ranges and overlaps, image-size limits, and data-directory bounds. Headers and section raw bytes are copied into their RVA positions; the remaining virtual tails are zero-filled. It then applies the previously implemented `DIR64`/`HIGHLOW` base-relocation engine when the requested runtime base differs from the preferred base.
+
+The same module enumerates PE import descriptors, DLL names, name/hint or ordinal thunks, and IAT slot RVAs. A preliminary classifier groups imported symbols into memory, threads, filesystem, networking, graphics, audio, input, security, C runtime, or unknown families. The command-line inspector prints this mapping/import inventory when it can parse the input executable.
+
+**This is not yet a Windows compatibility layer.** Import slots are not bound to working Android functions; no Win32/NT API shims, calling-convention bridge, TLS callbacks, exception/unwind registration, page protections, dynamic loading, or execution entry path are implemented. A successful static map does not mean the game can run. The mapper also has not yet been validated against the user's complete SurrounDead executable/package.
