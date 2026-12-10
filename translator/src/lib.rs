@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 pub struct DecodeReport {
     pub instruction_count: u64,
     pub invalid_count: u64,
+    pub control_flow_count: u64,
     pub byte_count: usize,
     pub mnemonic_counts: BTreeMap<String, u64>,
 }
@@ -14,6 +15,7 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
     let mut report = DecodeReport {
         instruction_count: 0,
         invalid_count: 0,
+        control_flow_count: 0,
         byte_count: bytes.len(),
         mnemonic_counts: BTreeMap::new(),
     };
@@ -24,6 +26,9 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
         if instruction.is_invalid() {
             report.invalid_count += 1;
             continue;
+        }
+        if is_control_flow(instruction.mnemonic()) {
+            report.control_flow_count += 1;
         }
         let name = format!("{:?}", instruction.mnemonic());
         *report.mnemonic_counts.entry(name).or_insert(0) += 1;
@@ -77,6 +82,7 @@ mod tests {
         let report = inventory_x64(&bytes, 0x140001000);
         assert_eq!(report.instruction_count, 3);
         assert_eq!(report.invalid_count, 0);
+        assert_eq!(report.control_flow_count, 1);
         assert_eq!(report.mnemonic_counts.get("Mov"), Some(&1));
         assert_eq!(report.mnemonic_counts.get("Xor"), Some(&1));
         assert_eq!(report.mnemonic_counts.get("Ret"), Some(&1));
