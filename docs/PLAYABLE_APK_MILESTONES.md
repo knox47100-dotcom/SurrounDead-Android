@@ -15,7 +15,7 @@ This tracker counts only major gates. A gate is removed from the remaining count
 | 7 | Process, thread, TLS, unwind, and synchronization runtime | IN PROGRESS | Correct process startup, TLS callbacks, exception/unwind handling, thread lifecycle, synchronization, and runtime services. |
 | 8 | Unreal asset/package loading | NOT STARTED | Read the actual game's PAK/IoStore content and provide the asset/runtime formats needed by the Android execution path. |
 | 9 | Graphics, audio, input, and Android surface backend | NOT STARTED | Implement the game's actual graphics API path and required shader/resource conversion, audio, input, and lifecycle. |
-| 10 | Integrated standalone Android APK | NOT STARTED | Build one self-contained ARM64 APK that packages the port runtime and launches the game without Windows-emulator UI or in-app component downloads. |
+| 10 | Android reader/port APK | NOT STARTED | Build one ARM64 APK containing the adapted runtime; let the user select the folder containing their own legally obtained SurrounDead files; validate and load those files without copying the full game into the APK, without Windows-emulator UI, and without downloading extra components inside the app. |
 | 11 | Device validation and playable release | NOT STARTED | Install on target hardware, reach interactive gameplay, test sustained sessions, fix crashes, and measure memory, frame pacing, heat, and stability. |
 
 ## Work completed in the current block
@@ -38,6 +38,6 @@ The analyzer is a linear sweep over a caller-supplied byte range. It does not ye
 
 The guest stack code is a validated address/frame model only. It does not write a guest stack, execute CALL/RET, or bridge the Windows x64 ABI. Gates 5 and 6 remain open.
 
-No playable APK exists yet. Diagnostic APKs, PE-loader tests, and translator tests do not satisfy gates 10 or 11. Never reduce the remaining count for a partial implementation.
+No playable APK exists yet. The agreed product is an Android reader/port APK: the APK contains the adapted runtime and reads the user's existing game files from a selected folder; the game data is not bundled into the APK. Diagnostic APKs, PE-loader tests, and translator tests do not satisfy gates 10 or 11. Never reduce the remaining count for a partial implementation.
 
 The native-port workflow now includes `cargo test --manifest-path translator/Cargo.toml --all-targets` and watches `translator/**`. The latest push and pull-request workflow attempts reported failure, but GitHub returned no job steps and its log blobs were unavailable; therefore the Rust tests are still unverified and no passing build is claimed.
