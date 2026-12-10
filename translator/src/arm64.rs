@@ -547,6 +547,18 @@ pub fn translate_x64_function_subset(
                 source_offset,
                 Some(condition),
             ));
+        } else if ins.mnemonic() == Mnemonic::Cdqe && ins.op_count() == 0 {
+            // CDQE sign-extends EAX into RAX. In this bounded register map,
+            // RAX/EAX both map to AArch64 register 0.
+            let rd = gpr64(Register::RAX).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "CDQE destination register mapping is unavailable",
+            })?;
+            let rn = gpr32(Register::EAX).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "CDQE source register mapping is unavailable",
+            })?;
+            emit_word(&mut out, 0x93407C00 | (rn << 5) | rd); // SXTW X0, W0
         } else if matches!(ins.mnemonic(), Mnemonic::And | Mnemonic::Or | Mnemonic::Xor)
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -865,6 +877,21 @@ pub fn translate_rip_relative_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translates_cdqe_and_rejects_other_implicit_sign_extensions() {
+        // cdqe; ret -> sxtw x0, w0; ret
+        let translated = translate_x64_function_subset(&[0x48, 0x98, 0xC3], 0xA000).unwrap();
+        let words: Vec<u32> = translated.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0x93407C00, 0xD65F03C0]);
+        assert_eq!(translated.instruction_count, 2);
+
+        // CWDE (operand-size default) and CDQ are not silently treated as CDQE.
+        assert!(translate_x64_function_subset(&[0x98, 0xC3], 0xA100).is_err());
+        assert!(translate_x64_function_subset(&[0x99, 0xC3], 0xA200).is_err());
+    }
 
     #[test]
     fn translates_test_registers_and_zero_branch_condition() {
