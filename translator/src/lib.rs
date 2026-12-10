@@ -1,4 +1,4 @@
-use iced_x86::{Decoder, DecoderOptions, FlowControl, Mnemonic};
+use iced_x86::{Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,6 +75,46 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
         }
         let name = format!("{:?}", instruction.mnemonic());
         *report.mnemonic_counts.entry(name).or_insert(0) += 1;
+    }
+    report
+}
+
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SemanticReport {
+    pub instruction_count: u64,
+    pub memory_instruction_count: u64,
+    pub memory_operand_count: u64,
+    pub rip_relative_memory_count: u64,
+    pub flag_read_instruction_count: u64,
+    pub flag_write_instruction_count: u64,
+}
+
+pub fn inventory_semantics_x64(bytes: &[u8], ip: u64) -> SemanticReport {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut info_factory = InstructionInfoFactory::new();
+    let mut report = SemanticReport::default();
+
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        if instruction.is_invalid() {
+            continue;
+        }
+        report.instruction_count += 1;
+        let info = info_factory.info(&instruction);
+        if !info.used_memory().is_empty() {
+            report.memory_instruction_count += 1;
+            report.memory_operand_count += info.used_memory().len() as u64;
+        }
+        if instruction.is_ip_rel_memory_operand() {
+            report.rip_relative_memory_count += 1;
+        }
+        if instruction.rflags_read() != RflagsBits::NONE {
+            report.flag_read_instruction_count += 1;
+        }
+        if instruction.rflags_written() != RflagsBits::NONE {
+            report.flag_write_instruction_count += 1;
+        }
     }
     report
 }
@@ -272,7 +312,7 @@ mod tests {
         assert!(blocks[2].successors.is_empty());
     }
 
-    fn parses_bounded_runtime_function_records() {
+    #[test]\n    fn parses_bounded_runtime_function_records() {
         let mut bytes = Vec::new();
         for (begin, end, unwind) in [
             (0x1000u32, 0x1020u32, 0x2000u32),
