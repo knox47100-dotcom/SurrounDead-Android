@@ -34,6 +34,7 @@ pub mod dispatcher;
 pub mod win32_services;
 /// Guest VA allocation, release and transactional protection bookkeeping backed by sparse pages.
 pub mod guest_virtual_memory;
+pub mod guest_heap;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
