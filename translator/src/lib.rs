@@ -8,6 +8,8 @@ pub mod base_reloc;
 pub mod import_plan;
 #[rustfmt::skip]
 pub mod pe_image;
+/// Bounded PE32+ export-name, ordinal and forwarder parser.
+pub mod pe_exports;
 #[rustfmt::skip]
 pub mod page_plan;
 pub mod abi_bridge;
