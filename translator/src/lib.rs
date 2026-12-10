@@ -18,6 +18,8 @@ pub mod graphics_profile;
 pub mod guest_memory;
 /// Maps validated PE images into checked Windows guest virtual memory.
 pub mod guest_pe_loader;
+/// Per-module, per-thread guest static-TLS block allocation and detach lifecycle.
+pub mod guest_tls;
 /// Guest virtual stack bounds and exact architectural RSP updates.
 pub mod guest_stack;
 /// Per-thread guest registers, stack pointer, LastError and identity state.
