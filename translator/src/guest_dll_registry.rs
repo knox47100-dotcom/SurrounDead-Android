@@ -477,6 +477,57 @@ mod tests {
     }
 
     #[test]
+    fn resolves_forwarded_api_set_export_via_guest_peb_mapping() {
+        use crate::guest_memory::GuestMemoryAccess;
+        use crate::guest_peb::GuestPebManager;
+
+        fn put32(bytes: &mut [u8], at: usize, value: u32) {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        fn append_utf16(bytes: &mut Vec<u8>, value: &str) -> (u32, u32) {
+            let offset = bytes.len() as u32;
+            for unit in value.encode_utf16() { bytes.extend_from_slice(&unit.to_le_bytes()); }
+            (offset, bytes.len() as u32 - offset)
+        }
+        let mut blob = vec![0u8; 72];
+        put32(&mut blob, 0, 6);
+        put32(&mut blob, 12, 1);
+        put32(&mut blob, 16, 28);
+        let (contract, contract_len) = append_utf16(&mut blob, "api-ms-win-core-file-l1-1-0");
+        let (host, host_len) = append_utf16(&mut blob, "kernelbase.dll");
+        let size = blob.len() as u32;
+        put32(&mut blob, 4, size);
+        put32(&mut blob, 32, contract);
+        put32(&mut blob, 36, contract_len);
+        put32(&mut blob, 40, contract_len);
+        put32(&mut blob, 44, 52);
+        put32(&mut blob, 48, 1);
+        put32(&mut blob, 64, host);
+        put32(&mut blob, 68, host_len);
+
+        let mut memory = GuestMemory::new();
+        let mut pebs = GuestPebManager::new();
+        pebs.create_process(8, 0x10000, 0x20000, &blob, &mut memory).unwrap();
+
+        let mut registry = GuestDllRegistry::new(8);
+        let mut source = exports(&[], &[]);
+        source.by_name.insert(
+            "Open".into(),
+            ExportTarget::Forwarder("api-ms-win-core-file-l1-1-0.Open".into()),
+        );
+        registry.register_module("source.dll", 0x4000, 0x1000, source).unwrap();
+        registry.register_module(
+            "kernelbase.dll", 0x6000, 0x1000,
+            exports(&[("Open", 0x180)], &[]),
+        ).unwrap();
+        assert_eq!(
+            registry.resolve_name_from_peb("source.dll", "Open", 0x10000, &memory),
+            Ok(0x6180),
+        );
+        assert_eq!(memory.access(0x20000), Ok(GuestMemoryAccess::READ_ONLY));
+    }
+
+    #[test]
     fn invokes_registered_guest_dll_entry_point_through_dispatcher() {
         use crate::dispatcher::{DispatchStop, GuestProgram};
         use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
