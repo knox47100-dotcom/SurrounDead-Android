@@ -2,7 +2,8 @@
 //!
 //! Performs a bounded preflight map, reserves host memory at its actual address,
 //! remaps/rebases the PE at that address, copies it, and applies W^X page
-//! protections. Imports remain unresolved; no entry point is called.
+//! protections. The default path leaves imports unresolved; the strict path only binds
+//! imports from a caller-supplied registry. No entry point is called.
 use crate::page_plan::{build_page_protection_plan, PagePlanError};
 use crate::import_plan::{apply_import_bindings, plan_import_bindings, ImportPlanError};
 use std::collections::BTreeMap;
@@ -34,6 +35,9 @@ impl From<ImportPlanError> for RuntimeLoadError {
 pub struct LoadedPeImage {
     pub image: PeImage,
     pub memory: RuntimeRegion,
+    /// True only when the caller explicitly supplied a bridge registry and all
+    /// normal and delay imports were bound from it.
+    pub imports_bound: bool,
 }
 
 impl std::fmt::Debug for LoadedPeImage {
@@ -42,8 +46,9 @@ impl std::fmt::Debug for LoadedPeImage {
             .field("mapped_base", &format_args!("0x{:016X}", self.memory.base_address()))
             .field("image_size", &self.image.size_of_image)
             .field("entry_point_rva", &self.image.entry_point_rva)
-            .field("imports_unresolved", &self.image.imports.len())
-            .field("delay_imports_unresolved", &self.image.delay_imports.len())
+            .field("imports_bound", &self.imports_bound)
+            .field("normal_import_count", &self.image.imports.len())
+            .field("delay_import_count", &self.image.delay_imports.len())
             .finish()
     }
 }
@@ -90,5 +95,5 @@ fn load_pe_image_internal(
     memory.populate(&image.image)?;
     memory.apply_protection_plan(&plan)?;
 
-    Ok(LoadedPeImage { image, memory })
+    Ok(LoadedPeImage { image, memory, imports_bound: registry.is_some() })
 }
