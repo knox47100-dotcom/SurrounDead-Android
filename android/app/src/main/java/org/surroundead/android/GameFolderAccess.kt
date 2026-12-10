@@ -16,6 +16,13 @@ internal fun validatedRelativeSegments(path: String): List<String> {
     }
     return segments
 }
+/** Validates a positional read before allocating a buffer or opening a descriptor. */
+internal fun validateReadRange(offset: Long, length: Int, maxBytes: Int = 1024 * 1024) {
+    require(offset >= 0L) { "El desplazamiento no puede ser negativo." }
+    require(maxBytes >= 0 && length in 0..maxBytes) { "La lectura supera el límite permitido." }
+    require(offset <= Long.MAX_VALUE - length.toLong()) { "Rango de lectura fuera de límites." }
+}
+
 /**
  * Read-only access to the user's existing game directory through Android's
  * Storage Access Framework. Keeps game assets outside the APK and does not
@@ -24,12 +31,6 @@ internal fun validatedRelativeSegments(path: String): List<String> {
  * This is a file-access foundation only: no Unreal Pak/IoStore reader or game
  * runtime is implemented here yet.
  */
-/** Validates a positional read before allocating its buffer or opening a provider descriptor. */
-internal fun validateReadRange(offset: Long, length: Int, maxBytes: Int = 1024 * 1024) {
-    require(offset >= 0L) { "El desplazamiento no puede ser negativo." }
-    require(maxBytes >= 0 && length in 0..maxBytes) { "La lectura supera el límite permitido." }
-    require(offset <= Long.MAX_VALUE - length.toLong()) { "Rango de lectura fuera de límites." }
-}
 class GameFolderAccess private constructor(
     private val context: Context,
     private val treeUri: Uri
