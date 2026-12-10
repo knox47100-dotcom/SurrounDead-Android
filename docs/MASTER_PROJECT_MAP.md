@@ -828,3 +828,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added a bounded GetSystemInfo bridge handler that writes the x64 48-byte SYSTEM_INFO structure into guest memory and reports AMD64 guest architecture, 4 KiB pages and 64 KiB allocation granularity.
 - Added a service-call test verifying guest architecture and key system fields. This deliberately reports the guest ABI rather than the ARM64 host.
 - CI for this increment pending. This is a conservative compatibility profile, not full Windows host discovery. See [WORK_LOG.md](WORK_LOG.md).
+
+
+## 64. Native system-information alias (2026-12-10)
+
+- Added `GetNativeSystemInfo` to the same checked service implementation as `GetSystemInfo`; both return the same 48-byte AMD64 guest structure because this runtime's guest process is x64.
+- Extended tests to verify byte-identical output and independent guest-call return flow. The preceding `GetSystemInfo` commit passed native, ARM64 compile, x64-inspector and Android unit workflows; this alias increment is awaiting CI.
+- This is one more narrow Win32 compatibility surface, not a complete API layer or evidence that the game starts. See [WORK_LOG.md](WORK_LOG.md).
