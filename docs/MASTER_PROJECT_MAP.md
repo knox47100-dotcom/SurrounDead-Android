@@ -689,3 +689,9 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - The bounded interpreter now handles direct relative CALL and near RET via checked GuestMemory: CALL stores next RIP at the decremented guest RSP; RET reads the return address and advances RSP. Memory errors and RSP mismatch are rejected without mutating the thread context. External targets are surfaced for a future dispatcher.
 - Tests cover internal call/return, external return handoff, stack memory permissions, RSP mismatch and synchronization. Indirect calls, RET imm16, native API dispatch and complete Windows call ABI remain unsupported.
 - Commits: `2848a0a0e0a94f6ce1e967f7d0c2178b55a48486`, `8117ec0f289bd6b6c6c2b733a8c568bae7990d30`, `828f4236663517c321020e188b0236a4b866653f`, `a00af7e701c0f8ebe3f7ee443d6920e81297449a`. CI is pending; see [WORK_LOG.md](WORK_LOG.md).
+
+
+### CALL/RET validation correction
+
+- First CALL/RET compile failed on a stale helper name in SUB; corrected in `9e304d9d1a13298816ab5639e786acc40ab45719`.
+- Next host test run passed ARM64 compilation and 166 tests, with one failure caused by the new stack test fixture starting outside its declared stack range. Fixed fixture in `546d236811307abb235de9ba2fda94e23e8584fe`. Full checks must be rerun before this milestone is validated; details in [WORK_LOG.md](WORK_LOG.md).
