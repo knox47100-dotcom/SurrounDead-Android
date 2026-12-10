@@ -137,3 +137,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tests cover sequential stepping, arithmetic/flags, parity branch, sign extension, 32-bit zero-extension, external branch handoff, out-of-range RIP, and fail-closed memory/CALL behavior with no partial state mutation.
 - CI for these interpreter commits has not yet been observed. Do not call this validated until host tests and Android ARM64 compilation pass.
 - Next: integrate checked guest-memory reads/writes into the interpreter for a minimal bounded memory operand subset, without direct dereference of guest virtual addresses; then add CALL/RET only after stack translation and dispatcher return-edge semantics are defined.
+
+
+### 2026-12-10 — checked memory operands in the interpreter
+
+- Commits `45c69893efd68a7491b99a1228bc25a4e49a25f7`, `80ed4516de55f2de2eb76737e655c55da1c461db`, `eec6ae3414417ac6c17c022392f5507a8b8eca02`: added `step_with_memory` to the bounded interpreter. It supports MOV between 32/64-bit GPRs and 32/64-bit guest memory using GuestMemory's permission-checked read/write methods. Effective addresses cover base + optional scaled index + signed displacement and RIP-relative references; segment overrides and absolute/no-base forms are rejected.
+- Tests cover register load/store, indexed addressing, RIP-relative addressing, read-only pages, unmapped reads, and state non-mutation on faults. Guest addresses remain integer VAs and are never dereferenced as host pointers.
+- CI for this newest memory-interpreter change is not yet observed. Host tests and ARM64 compilation must pass before this is considered validated.
+- Next: expand memory operand widths and arithmetic operations only after this subset passes CI; then implement stack and call/return using checked guest memory plus explicit dispatcher state.
