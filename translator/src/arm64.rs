@@ -210,7 +210,7 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                         reason: "unsupported store width or displacement",
                     }),
                 };
-                let scaled_offset = (ins.memory_displacement64() / scale) as u32 << 10;
+                let scaled_offset = ((ins.memory_displacement64() / scale) as u32) << 10;
                 emit_word(&mut out, opcode | scaled_offset | (rn << 5) | rt);
             }
             // Arithmetic is intentionally rejected: x86 condition flags do not
