@@ -357,3 +357,14 @@ Only after the real game starts:
 - The current Android manifest does not opt into `android:largeHeap`, so its applicable input remains the normal class.
 - The change is source-only and unverified until Cargo tests/build execute on a real runner. No playable APK or game runtime exists.
 - Next: restore actual CI execution; then continue with SAF device tests and real Pak footer verification. Do not implement the Pak index based on synthetic footer fixtures alone.
+
+
+## 24. Latest continuation — Android heap-guidance selection corrected (2026-12-10)
+
+- Commit 1a495793e8ff6c3b97c0065e100dedce7ea182b updates `translator/src/resource_budget.rs`: `MemorySnapshot` carries an explicit `large_heap_enabled` flag, and the policy selects the large app heap guidance only when enabled. Otherwise it uses the normal app memory class.
+- This fixes a redundant prior expression that always reduced to the normal class, even when large heap was intended.
+- Added regression coverage for normal and large-heap configurations.
+- Clarified that Android memory classes guide the Java heap; they are not hard ceilings on native process PSS, Vulkan allocations, or driver memory. `process_cap_bytes` is an internal heuristic budget, not an OS-enforced process limit.
+- The current Android manifest does not opt into `android:largeHeap`, so its applicable input remains the normal class.
+- The change is source-only and unverified until Cargo tests/build execute on a real runner. No playable APK or game runtime exists.
+- Next: restore actual CI execution; then continue with SAF device tests and real Pak footer verification. Do not implement the Pak index based on synthetic footer fixtures alone.
