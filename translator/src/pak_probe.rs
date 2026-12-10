@@ -70,7 +70,7 @@ pub fn probe_pak_footer(
         }
         for pos in (0..=tail.len() - total_len).rev() {
             let magic_pos = pos + prefix_len;
-            if tail.get(magic_pos..magic_pos + 4) != Some(&PAK_MAGIC_BYTES) {
+            if tail.get(magic_pos..magic_pos + 4) != Some(PAK_MAGIC_BYTES.as_slice()) {
                 continue;
             }
             let version = read_u32(tail, magic_pos + 4)?;
@@ -200,7 +200,7 @@ mod tests {
     fn make_footer(version: u32, encrypted: u8, names: usize, frozen: Option<u8>) -> Vec<u8> {
         let prefix = if version >= 7 { 17 } else if version >= 4 { 1 } else { 0 };
         let names_len = names * 32;
-        let frozen_len = usize::from(frozen.is_some());
+        let frozen_len = if frozen.is_some() { 1 } else { 0 };
         let mut bytes = vec![0xCC; 128];
         if version >= 7 {
             bytes.extend_from_slice(&[0xA5; 16]);
