@@ -658,3 +658,12 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Guest mapping commit `427316d785aa4d9d8b797d8d578db0948bf2f26d`: x64 inspector passed; native ARM64 compilation and host tests passed on push and PR. Android unit tests remained in progress.
 - Thread-context state commit `e96e5e44fc6fd02c1491ff1fbd0caa8ed4fddfca`: push and PR x64 inspector checks passed. Push native ARM64 compilation and host tests passed; PR ARM64 compile passed and host tests were still running. Android source tests were still in setup at last check.
 - Exact run IDs and limitations are in [WORK_LOG.md](WORK_LOG.md). No APK packaging occurred.
+
+
+## 51. First bounded x64 interpreter step (2026-12-10)
+
+- Added `translator/src/interpreter.rs` and exported it from `lib.rs`. `interpreter::step` decodes and executes one instruction against `GuestThreadContext`.
+- Supported subset is limited to NOP, register-register MOV/ADD/SUB/CMP/AND/OR/XOR/TEST (32/64-bit), CDQE, register MOVSXD, direct JMP and all 16 direct Jcc predicates. The interpreter uses the new architectural RFLAGS model and returns an explicit outside-code transfer outcome for a future dispatcher.
+- Memory operands, immediates, PUSH/POP, CALL/RET, SIMD, atomics, indirect flow, exceptions and OS services remain unsupported and fail closed. This is a first interpreter step, not a complete x64 CPU/runtime.
+- Commits: `05086231cc5d5056f42bd25f8264ca5dc32a20e0`, `df98085a9156cab1117af2f2de26684bdd404439`. Tests are recorded in [WORK_LOG.md](WORK_LOG.md). CI for this newest change is pending.
+- Next: implement bounded memory operands through checked guest-memory access APIs, then revisit stack/call/return only after dispatcher semantics exist.
