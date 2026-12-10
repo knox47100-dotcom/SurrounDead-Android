@@ -61,7 +61,8 @@ impl Default for BudgetPolicy {
 }
 
 fn mul_basis(value: u64, basis: u16) -> Result<u64, BudgetError> {
-    value.checked_mul(u64::from(basis))
+    value
+        .checked_mul(u64::from(basis))
         .map(|v| v / 10_000)
         .ok_or(BudgetError::ArithmeticOverflow)
 }
@@ -72,17 +73,21 @@ pub fn plan_resource_budget(
     snapshot: MemorySnapshot,
     policy: BudgetPolicy,
 ) -> Result<ResourceBudget, BudgetError> {
-    if snapshot.total_ram_bytes == 0 { return Err(BudgetError::ZeroTotalRam); }
+    if snapshot.total_ram_bytes == 0 {
+        return Err(BudgetError::ZeroTotalRam);
+    }
     if snapshot.available_ram_bytes > snapshot.total_ram_bytes {
         return Err(BudgetError::AvailableExceedsTotal);
     }
-    if policy.usable_basis_points == 0 || policy.usable_basis_points > 10_000
+    if policy.usable_basis_points == 0
+        || policy.usable_basis_points > 10_000
         || policy.graphics_basis_points > 10_000
         || policy.translated_code_basis_points > 10_000
         || policy.asset_cache_basis_points > 10_000
         || u32::from(policy.graphics_basis_points)
             + u32::from(policy.translated_code_basis_points)
-            + u32::from(policy.asset_cache_basis_points) > 10_000
+            + u32::from(policy.asset_cache_basis_points)
+            > 10_000
     {
         return Err(BudgetError::InvalidPolicy);
     }
@@ -90,22 +95,29 @@ pub fn plan_resource_budget(
     // Android's largeMemoryClass applies only when the app opts into largeHeap.
     // Neither value is a hard cap on native allocations or total process PSS.
     let heap_guidance = if snapshot.large_heap_enabled {
-        snapshot.large_app_memory_class_bytes.max(snapshot.app_memory_class_bytes)
+        snapshot
+            .large_app_memory_class_bytes
+            .max(snapshot.app_memory_class_bytes)
     } else {
         snapshot.app_memory_class_bytes
     };
-    if heap_guidance == 0 { return Err(BudgetError::ZeroAppClass); }
+    if heap_guidance == 0 {
+        return Err(BudgetError::ZeroAppClass);
+    }
     let raw_cap = heap_guidance.min(snapshot.available_ram_bytes);
     let mut cap = mul_basis(raw_cap, policy.usable_basis_points)?;
     // Low-memory devices receive an additional conservative reduction.
-    if snapshot.low_memory_device { cap = mul_basis(cap, 8_000)?; }
+    if snapshot.low_memory_device {
+        cap = mul_basis(cap, 8_000)?;
+    }
     let safety = policy.safety_reserve_bytes.min(cap);
     let allocatable = cap - safety;
 
     let graphics = mul_basis(allocatable, policy.graphics_basis_points)?;
     let code = mul_basis(allocatable, policy.translated_code_basis_points)?;
     let assets = mul_basis(allocatable, policy.asset_cache_basis_points)?;
-    let transient = allocatable.checked_sub(graphics)
+    let transient = allocatable
+        .checked_sub(graphics)
         .and_then(|v| v.checked_sub(code))
         .and_then(|v| v.checked_sub(assets))
         .ok_or(BudgetError::ArithmeticOverflow)?;
@@ -124,7 +136,9 @@ pub fn plan_resource_budget(
 mod tests {
     use super::*;
 
-    fn mib(v: u64) -> u64 { v * 1024 * 1024 }
+    fn mib(v: u64) -> u64 {
+        v * 1024 * 1024
+    }
 
     #[test]
     fn caps_low_ram_device_and_keeps_safety_reserve() {
@@ -140,8 +154,11 @@ mod tests {
         assert!(b.process_cap_bytes <= mib(128));
         assert_eq!(b.safety_reserve_bytes, mib(48));
         assert_eq!(
-            b.graphics_bytes + b.translated_code_bytes + b.asset_cache_bytes
-                + b.transient_bytes + b.safety_reserve_bytes,
+            b.graphics_bytes
+                + b.translated_code_bytes
+                + b.asset_cache_bytes
+                + b.transient_bytes
+                + b.safety_reserve_bytes,
             b.process_cap_bytes
         );
         assert!(b.graphics_bytes < mib(30));
@@ -173,9 +190,13 @@ mod tests {
         };
         let normal = plan_resource_budget(base, BudgetPolicy::default()).unwrap();
         let large = plan_resource_budget(
-            MemorySnapshot { large_heap_enabled: true, ..base },
+            MemorySnapshot {
+                large_heap_enabled: true,
+                ..base
+            },
             BudgetPolicy::default(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(normal.process_cap_bytes, mib(128) * 7_000 / 10_000);
         assert_eq!(large.process_cap_bytes, mib(256) * 7_000 / 10_000);
     }
@@ -197,15 +218,27 @@ mod tests {
     #[test]
     fn rejects_inconsistent_measurements_and_policy() {
         let mut snapshot = MemorySnapshot {
-            total_ram_bytes: mib(1000), available_ram_bytes: mib(100),
-            app_memory_class_bytes: mib(128), large_app_memory_class_bytes: mib(256),
+            total_ram_bytes: mib(1000),
+            available_ram_bytes: mib(100),
+            app_memory_class_bytes: mib(128),
+            large_app_memory_class_bytes: mib(256),
             large_heap_enabled: false,
             low_memory_device: true,
         };
         snapshot.available_ram_bytes = mib(1001);
-        assert_eq!(plan_resource_budget(snapshot, BudgetPolicy::default()), Err(BudgetError::AvailableExceedsTotal));
+        assert_eq!(
+            plan_resource_budget(snapshot, BudgetPolicy::default()),
+            Err(BudgetError::AvailableExceedsTotal)
+        );
         snapshot.available_ram_bytes = mib(100);
-        let policy = BudgetPolicy { graphics_basis_points: 9000, translated_code_basis_points: 2000, ..BudgetPolicy::default() };
-        assert_eq!(plan_resource_budget(snapshot, policy), Err(BudgetError::InvalidPolicy));
+        let policy = BudgetPolicy {
+            graphics_basis_points: 9000,
+            translated_code_basis_points: 2000,
+            ..BudgetPolicy::default()
+        };
+        assert_eq!(
+            plan_resource_budget(snapshot, policy),
+            Err(BudgetError::InvalidPolicy)
+        );
     }
 }

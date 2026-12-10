@@ -45,10 +45,18 @@ pub fn map_integer_arguments(argument_count: u8) -> Vec<IntegerArgumentMapping> 
     (0..argument_count)
         .map(|index| {
             let guest = match index {
-                0 => Win64ArgumentLocation::Register { register: Win64IntegerRegister::Rcx },
-                1 => Win64ArgumentLocation::Register { register: Win64IntegerRegister::Rdx },
-                2 => Win64ArgumentLocation::Register { register: Win64IntegerRegister::R8 },
-                3 => Win64ArgumentLocation::Register { register: Win64IntegerRegister::R9 },
+                0 => Win64ArgumentLocation::Register {
+                    register: Win64IntegerRegister::Rcx,
+                },
+                1 => Win64ArgumentLocation::Register {
+                    register: Win64IntegerRegister::Rdx,
+                },
+                2 => Win64ArgumentLocation::Register {
+                    register: Win64IntegerRegister::R8,
+                },
+                3 => Win64ArgumentLocation::Register {
+                    register: Win64IntegerRegister::R9,
+                },
                 n => Win64ArgumentLocation::Stack {
                     offset_from_entry_rsp: 0x28 + (u32::from(n) - 4) * 8,
                 },
@@ -64,7 +72,11 @@ pub fn map_integer_arguments(argument_count: u8) -> Vec<IntegerArgumentMapping> 
                 7 => Some(Aapcs64IntegerRegister::X7),
                 _ => None,
             };
-            IntegerArgumentMapping { argument_index: index, guest, host }
+            IntegerArgumentMapping {
+                argument_index: index,
+                guest,
+                host,
+            }
         })
         .collect()
 }
@@ -77,10 +89,30 @@ mod tests {
     fn maps_first_four_windows_register_arguments_to_aapcs64() {
         let map = map_integer_arguments(4);
         assert_eq!(map.len(), 4);
-        assert_eq!(map[0].guest, Win64ArgumentLocation::Register { register: Win64IntegerRegister::Rcx });
-        assert_eq!(map[1].guest, Win64ArgumentLocation::Register { register: Win64IntegerRegister::Rdx });
-        assert_eq!(map[2].guest, Win64ArgumentLocation::Register { register: Win64IntegerRegister::R8 });
-        assert_eq!(map[3].guest, Win64ArgumentLocation::Register { register: Win64IntegerRegister::R9 });
+        assert_eq!(
+            map[0].guest,
+            Win64ArgumentLocation::Register {
+                register: Win64IntegerRegister::Rcx
+            }
+        );
+        assert_eq!(
+            map[1].guest,
+            Win64ArgumentLocation::Register {
+                register: Win64IntegerRegister::Rdx
+            }
+        );
+        assert_eq!(
+            map[2].guest,
+            Win64ArgumentLocation::Register {
+                register: Win64IntegerRegister::R8
+            }
+        );
+        assert_eq!(
+            map[3].guest,
+            Win64ArgumentLocation::Register {
+                register: Win64IntegerRegister::R9
+            }
+        );
         assert_eq!(map[0].host, Some(Aapcs64IntegerRegister::X0));
         assert_eq!(map[3].host, Some(Aapcs64IntegerRegister::X3));
     }
@@ -88,9 +120,24 @@ mod tests {
     #[test]
     fn maps_stack_arguments_after_return_address_and_shadow_space() {
         let map = map_integer_arguments(7);
-        assert_eq!(map[4].guest, Win64ArgumentLocation::Stack { offset_from_entry_rsp: 0x28 });
-        assert_eq!(map[5].guest, Win64ArgumentLocation::Stack { offset_from_entry_rsp: 0x30 });
-        assert_eq!(map[6].guest, Win64ArgumentLocation::Stack { offset_from_entry_rsp: 0x38 });
+        assert_eq!(
+            map[4].guest,
+            Win64ArgumentLocation::Stack {
+                offset_from_entry_rsp: 0x28
+            }
+        );
+        assert_eq!(
+            map[5].guest,
+            Win64ArgumentLocation::Stack {
+                offset_from_entry_rsp: 0x30
+            }
+        );
+        assert_eq!(
+            map[6].guest,
+            Win64ArgumentLocation::Stack {
+                offset_from_entry_rsp: 0x38
+            }
+        );
         assert_eq!(map[4].host, Some(Aapcs64IntegerRegister::X4));
         assert_eq!(map[6].host, Some(Aapcs64IntegerRegister::X6));
     }
@@ -99,9 +146,19 @@ mod tests {
     fn marks_arguments_beyond_aapcs_register_capacity_as_host_stack_work() {
         let map = map_integer_arguments(10);
         assert_eq!(map[7].host, Some(Aapcs64IntegerRegister::X7));
-        assert_eq!(map[8].guest, Win64ArgumentLocation::Stack { offset_from_entry_rsp: 0x48 });
+        assert_eq!(
+            map[8].guest,
+            Win64ArgumentLocation::Stack {
+                offset_from_entry_rsp: 0x48
+            }
+        );
         assert_eq!(map[8].host, None);
-        assert_eq!(map[9].guest, Win64ArgumentLocation::Stack { offset_from_entry_rsp: 0x50 });
+        assert_eq!(
+            map[9].guest,
+            Win64ArgumentLocation::Stack {
+                offset_from_entry_rsp: 0x50
+            }
+        );
         assert_eq!(map[9].host, None);
     }
 

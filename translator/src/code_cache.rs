@@ -281,4 +281,3 @@ mod tests {
         assert_eq!(cache.insert(block(0x2000, &[1], &[4])), Ok(1));
     }
 }
-

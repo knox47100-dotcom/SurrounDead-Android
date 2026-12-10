@@ -1,8 +1,7 @@
 use object::{Object, ObjectSection, SectionKind};
 use std::{
     collections::BTreeMap,
-    env,
-    fs,
+    env, fs,
     io::{Read, Seek, SeekFrom},
     process,
 };
@@ -59,14 +58,11 @@ fn merge_semantics(
     total.flag_write_instruction_count += next.flag_write_instruction_count;
 }
 
-
 fn run_pak_probe(path: &str) -> Result<(), String> {
-    let metadata =
-        fs::metadata(path).map_err(|e| format!("no se pudo consultar el PAK: {e}"))?;
+    let metadata = fs::metadata(path).map_err(|e| format!("no se pudo consultar el PAK: {e}"))?;
     let file_size = metadata.len();
-    let tail_len = file_size.min(
-        surroundead_x64_inspector::pak_probe::MAX_TAIL_SCAN_BYTES as u64,
-    ) as usize;
+    let tail_len =
+        file_size.min(surroundead_x64_inspector::pak_probe::MAX_TAIL_SCAN_BYTES as u64) as usize;
     let tail_offset = file_size - tail_len as u64;
     let mut file = fs::File::open(path).map_err(|e| format!("no se pudo abrir el PAK: {e}"))?;
     file.seek(SeekFrom::Start(tail_offset))
@@ -75,12 +71,9 @@ fn run_pak_probe(path: &str) -> Result<(), String> {
     file.read_exact(&mut tail)
         .map_err(|e| format!("no se pudo leer el footer del PAK: {e}"))?;
 
-    let footer = surroundead_x64_inspector::pak_probe::probe_pak_footer(
-        file_size,
-        tail_offset,
-        &tail,
-    )
-    .map_err(|error| format!("footer Pak no reconocido o inválido: {error:?}"))?;
+    let footer =
+        surroundead_x64_inspector::pak_probe::probe_pak_footer(file_size, tail_offset, &tail)
+            .map_err(|error| format!("footer Pak no reconocido o inválido: {error:?}"))?;
 
     let hash = footer
         .index_hash_sha1
@@ -261,7 +254,6 @@ fn run() -> Result<(), String> {
         }
     }
 
-
     // Static-only hint scan for APIs commonly used to load DLLs and resolve
     // symbols at runtime. It is bounded to the first 32 MiB of .rdata and does
     // not prove that a matching string is referenced or executed.
@@ -286,7 +278,9 @@ fn run() -> Result<(), String> {
                             surroundead_x64_inspector::dynamic_load_probe::StringEncoding::Ascii => "ASCII",
                             surroundead_x64_inspector::dynamic_load_probe::StringEncoding::Utf16Le => "UTF-16LE",
                         };
-                        let offsets = hint.offsets.iter()
+                        let offsets = hint
+                            .offsets
+                            .iter()
                             .map(|offset| format!("0x{offset:X}"))
                             .collect::<Vec<_>>()
                             .join(", ");
@@ -297,7 +291,9 @@ fn run() -> Result<(), String> {
             }
             Err(error) => println!("\nNo se pudo leer .rdata para la búsqueda estática: {error}"),
         },
-        None => println!("\nNo existe sección .rdata; se omite la búsqueda estática de carga dinámica."),
+        None => {
+            println!("\nNo existe sección .rdata; se omite la búsqueda estática de carga dinámica.")
+        }
     }
 
     let mut found = 0usize;

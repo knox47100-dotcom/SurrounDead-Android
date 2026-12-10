@@ -206,18 +206,9 @@ mod tests {
     #[test]
     fn rejects_stack_underflow_overflow_and_bad_alignment() {
         let mut stack = GuestStack::new(0x1000, 0x100, 0x1010).unwrap();
-        assert_eq!(
-            stack.reserve(0x20, 8),
-            Err(GuestStackError::OutOfBounds)
-        );
-        assert_eq!(
-            stack.reserve(8, 3),
-            Err(GuestStackError::Misaligned)
-        );
-        assert_eq!(
-            stack.release(0x1000),
-            Err(GuestStackError::OutOfBounds)
-        );
+        assert_eq!(stack.reserve(0x20, 8), Err(GuestStackError::OutOfBounds));
+        assert_eq!(stack.reserve(8, 3), Err(GuestStackError::Misaligned));
+        assert_eq!(stack.release(0x1000), Err(GuestStackError::OutOfBounds));
     }
 
     #[test]

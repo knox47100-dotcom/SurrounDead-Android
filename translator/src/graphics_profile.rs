@@ -70,9 +70,7 @@ pub fn plan_graphics_profile(
     } else {
         100
     };
-    let scaled = |v: u32| -> u32 {
-        ((u64::from(v) * u64::from(scale_x100) / 100).max(1)) as u32
-    };
+    let scaled = |v: u32| -> u32 { ((u64::from(v) * u64::from(scale_x100) / 100).max(1)) as u32 };
     let mut width = scaled(display_width);
     let mut height = scaled(display_height);
     let max_dim = caps.max_image_dimension_2d;
@@ -84,7 +82,11 @@ pub fn plan_graphics_profile(
     // Align down to 8 pixels where possible. Never round upward past the
     // device limit; tiny legal extents (< 8) remain unaligned.
     let align_extent = |value: u32| {
-        if value >= 8 { (value / 8) * 8 } else { value }
+        if value >= 8 {
+            (value / 8) * 8
+        } else {
+            value
+        }
     };
     width = align_extent(width).min(max_dim).max(1);
     height = align_extent(height).min(max_dim).max(1);
@@ -155,12 +157,16 @@ mod tests {
         let mut c = caps();
         c.supports_astc_ldr = false;
         assert_eq!(
-            plan_graphics_profile(1280, 720, c, budget(32 * 1024 * 1024)).unwrap().texture_format,
+            plan_graphics_profile(1280, 720, c, budget(32 * 1024 * 1024))
+                .unwrap()
+                .texture_format,
             TextureFormat::Etc2
         );
         c.supports_etc2 = false;
         assert_eq!(
-            plan_graphics_profile(1280, 720, c, budget(32 * 1024 * 1024)).unwrap().texture_format,
+            plan_graphics_profile(1280, 720, c, budget(32 * 1024 * 1024))
+                .unwrap()
+                .texture_format,
             TextureFormat::Rgba8
         );
     }

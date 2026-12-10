@@ -73,100 +73,104 @@ pub fn probe_pak_footer(
         // that can be stale data or arbitrary payload bytes.
         let pos = tail.len() - total_len;
         let magic_pos = pos + prefix_len;
-            if tail.get(magic_pos..magic_pos + 4) != Some(PAK_MAGIC_BYTES.as_slice()) {
-                continue;
-            }
-            let version = read_u32(tail, magic_pos + 4)?;
-            let expected = match version {
-                1..=3 => (44, 0, 0, false),
-                4..=6 => (45, 1, 0, false),
-                7 => (61, 17, 0, false),
-                8 if total_len == 189 => (189, 17, 4, false),
-                8 if total_len == 221 => (221, 17, 5, false),
-                9 => (222, 17, 5, true),
-                10..=11 => (221, 17, 5, false),
+        if tail.get(magic_pos..magic_pos + 4) != Some(PAK_MAGIC_BYTES.as_slice()) {
+            continue;
+        }
+        let version = read_u32(tail, magic_pos + 4)?;
+        let expected = match version {
+            1..=3 => (44, 0, 0, false),
+            4..=6 => (45, 1, 0, false),
+            7 => (61, 17, 0, false),
+            8 if total_len == 189 => (189, 17, 4, false),
+            8 if total_len == 221 => (221, 17, 5, false),
+            9 => (222, 17, 5, true),
+            10..=11 => (221, 17, 5, false),
+            _ => continue,
+        };
+        if (total_len, prefix_len, method_count, frozen_present) != expected {
+            continue;
+        }
+
+        let footer_offset = match tail_offset.checked_add(pos as u64) {
+            Some(value) => value,
+            None => continue,
+        };
+        let encrypted_index = if version >= 4 {
+            match tail[pos + if version >= 7 { 16 } else { 0 }] {
+                0 => Some(false),
+                1 => Some(true),
                 _ => continue,
-            };
-            if (total_len, prefix_len, method_count, frozen_present) != expected {
+            }
+        } else {
+            Some(false)
+        };
+        let encryption_key_guid = if version >= 7 {
+            let mut guid = [0u8; 16];
+            guid.copy_from_slice(&tail[pos..pos + 16]);
+            Some(guid)
+        } else {
+            None
+        };
+
+        let index_offset = read_u64(tail, magic_pos + 8)?;
+        let index_size = read_u64(tail, magic_pos + 16)?;
+        let mut index_hash_sha1 = [0u8; 20];
+        index_hash_sha1.copy_from_slice(&tail[magic_pos + 24..magic_pos + 44]);
+        let index_end = match index_offset.checked_add(index_size) {
+            Some(value) => value,
+            None => continue,
+        };
+        if index_size == 0 || index_end > footer_offset || index_end > file_size {
+            continue;
+        }
+
+        let mut cursor = magic_pos + COMMON_FIELDS_LEN;
+        let frozen_index = if frozen_present {
+            let flag = tail[cursor];
+            cursor += 1;
+            match flag {
+                0 => Some(false),
+                1 => Some(true),
+                _ => continue,
+            }
+        } else {
+            None
+        };
+
+        let mut compression_methods = if version < 8 {
+            vec!["Zlib".to_string(), "Gzip".to_string(), "Oodle".to_string()]
+        } else {
+            Vec::with_capacity(method_count)
+        };
+        if version >= 8 {
+            let names_bytes = method_count * 32;
+            if cursor
+                .checked_add(names_bytes)
+                .filter(|end| *end <= pos + total_len)
+                .is_none()
+            {
                 continue;
             }
-
-            let footer_offset = match tail_offset.checked_add(pos as u64) {
-                Some(value) => value,
-                None => continue,
-            };
-            let encrypted_index = if version >= 4 {
-                match tail[pos + if version >= 7 { 16 } else { 0 }] {
-                    0 => Some(false),
-                    1 => Some(true),
-                    _ => continue,
+            let mut valid = true;
+            for slot in 0..method_count {
+                let start = cursor + slot * 32;
+                let raw = &tail[start..start + 32];
+                let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
+                if end == 0 {
+                    continue;
                 }
-            } else {
-                Some(false)
-            };
-            let encryption_key_guid = if version >= 7 {
-                let mut guid = [0u8; 16];
-                guid.copy_from_slice(&tail[pos..pos + 16]);
-                Some(guid)
-            } else {
-                None
-            };
-
-            let index_offset = read_u64(tail, magic_pos + 8)?;
-            let index_size = read_u64(tail, magic_pos + 16)?;
-            let mut index_hash_sha1 = [0u8; 20];
-            index_hash_sha1.copy_from_slice(&tail[magic_pos + 24..magic_pos + 44]);
-            let index_end = match index_offset.checked_add(index_size) {
-                Some(value) => value,
-                None => continue,
-            };
-            if index_size == 0 || index_end > footer_offset || index_end > file_size {
+                if !raw[..end].iter().all(|byte| (0x20..=0x7e).contains(byte))
+                    || raw[end..].iter().any(|byte| *byte != 0)
+                {
+                    valid = false;
+                    break;
+                }
+                compression_methods.push(String::from_utf8_lossy(&raw[..end]).into_owned());
+            }
+            if !valid {
                 continue;
             }
-
-            let mut cursor = magic_pos + COMMON_FIELDS_LEN;
-            let frozen_index = if frozen_present {
-                let flag = tail[cursor];
-                cursor += 1;
-                match flag {
-                    0 => Some(false),
-                    1 => Some(true),
-                    _ => continue,
-                }
-            } else {
-                None
-            };
-
-            let mut compression_methods = if version < 8 {
-                vec!["Zlib".to_string(), "Gzip".to_string(), "Oodle".to_string()]
-            } else {
-                Vec::with_capacity(method_count)
-            };
-            if version >= 8 {
-                let names_bytes = method_count * 32;
-                if cursor.checked_add(names_bytes).filter(|end| *end <= pos + total_len).is_none() {
-                    continue;
-                }
-                let mut valid = true;
-                for slot in 0..method_count {
-                    let start = cursor + slot * 32;
-                    let raw = &tail[start..start + 32];
-                    let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
-                    if end == 0 {
-                        continue;
-                    }
-                    if !raw[..end].iter().all(|byte| (0x20..=0x7e).contains(byte))
-                        || raw[end..].iter().any(|byte| *byte != 0)
-                    {
-                        valid = false;
-                        break;
-                    }
-                    compression_methods.push(String::from_utf8_lossy(&raw[..end]).into_owned());
-                }
-                if !valid {
-                    continue;
-                }
-            }
+        }
 
         return Ok(PakFooter {
             footer_offset,
@@ -186,13 +190,17 @@ pub fn probe_pak_footer(
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, PakProbeError> {
     let end = offset.checked_add(4).ok_or(PakProbeError::NoValidFooter)?;
     let field = bytes.get(offset..end).ok_or(PakProbeError::NoValidFooter)?;
-    Ok(u32::from_le_bytes(field.try_into().expect("fixed-size slice")))
+    Ok(u32::from_le_bytes(
+        field.try_into().expect("fixed-size slice"),
+    ))
 }
 
 fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, PakProbeError> {
     let end = offset.checked_add(8).ok_or(PakProbeError::NoValidFooter)?;
     let field = bytes.get(offset..end).ok_or(PakProbeError::NoValidFooter)?;
-    Ok(u64::from_le_bytes(field.try_into().expect("fixed-size slice")))
+    Ok(u64::from_le_bytes(
+        field.try_into().expect("fixed-size slice"),
+    ))
 }
 
 #[cfg(test)]
@@ -200,7 +208,13 @@ mod tests {
     use super::*;
 
     fn make_footer(version: u32, encrypted: u8, names: usize, frozen: Option<u8>) -> Vec<u8> {
-        let prefix = if version >= 7 { 17 } else if version >= 4 { 1 } else { 0 };
+        let prefix = if version >= 7 {
+            17
+        } else if version >= 4 {
+            1
+        } else {
+            0
+        };
         let names_len = names * 32;
         let frozen_len = if frozen.is_some() { 1 } else { 0 };
         let mut bytes = vec![0xCC; 128];
@@ -215,13 +229,18 @@ mod tests {
         bytes.extend_from_slice(&16u64.to_le_bytes());
         bytes.extend_from_slice(&64u64.to_le_bytes());
         bytes.extend_from_slice(&[0x5A; 20]);
-        if let Some(flag) = frozen { bytes.push(flag); }
-        for name in ["Zlib", "Oodle", "LZ4", "Zstd", ""] .iter().take(names) {
+        if let Some(flag) = frozen {
+            bytes.push(flag);
+        }
+        for name in ["Zlib", "Oodle", "LZ4", "Zstd", ""].iter().take(names) {
             let mut slot = [0u8; 32];
             slot[..name.len()].copy_from_slice(name.as_bytes());
             bytes.extend_from_slice(&slot);
         }
-        assert_eq!(bytes.len(), 128 + prefix + COMMON_FIELDS_LEN + frozen_len + names_len);
+        assert_eq!(
+            bytes.len(),
+            128 + prefix + COMMON_FIELDS_LEN + frozen_len + names_len
+        );
         bytes
     }
 
@@ -267,7 +286,12 @@ mod tests {
         assert_eq!(parsed.frozen_index, Some(true));
         for version in [10, 11] {
             let bytes = make_footer(version, 0, 5, None);
-            assert_eq!(probe_pak_footer(bytes.len() as u64, 0, &bytes).unwrap().version, version);
+            assert_eq!(
+                probe_pak_footer(bytes.len() as u64, 0, &bytes)
+                    .unwrap()
+                    .version,
+                version
+            );
         }
     }
 
@@ -275,11 +299,17 @@ mod tests {
     fn rejects_noncanonical_flags_and_unknown_versions() {
         let mut bytes = make_footer(6, 0, 0, None);
         bytes[128] = 7;
-        assert_eq!(probe_pak_footer(bytes.len() as u64, 0, &bytes), Err(PakProbeError::NoValidFooter));
+        assert_eq!(
+            probe_pak_footer(bytes.len() as u64, 0, &bytes),
+            Err(PakProbeError::NoValidFooter)
+        );
         let mut unknown = make_footer(11, 0, 5, None);
         let magic = 128 + 17;
         unknown[magic + 4..magic + 8].copy_from_slice(&12u32.to_le_bytes());
-        assert_eq!(probe_pak_footer(unknown.len() as u64, 0, &unknown), Err(PakProbeError::NoValidFooter));
+        assert_eq!(
+            probe_pak_footer(unknown.len() as u64, 0, &unknown),
+            Err(PakProbeError::NoValidFooter)
+        );
     }
 
     #[test]
@@ -298,9 +328,18 @@ mod tests {
         let mut bytes = make_footer(11, 0, 5, None);
         let magic = 128 + 17;
         bytes[magic + 8..magic + 16].copy_from_slice(&u64::MAX.to_le_bytes());
-        assert_eq!(probe_pak_footer(bytes.len() as u64, 0, &bytes), Err(PakProbeError::NoValidFooter));
-        assert_eq!(probe_pak_footer(100, 0, &[0; 45]), Err(PakProbeError::TailDoesNotReachEndOfFile));
+        assert_eq!(
+            probe_pak_footer(bytes.len() as u64, 0, &bytes),
+            Err(PakProbeError::NoValidFooter)
+        );
+        assert_eq!(
+            probe_pak_footer(100, 0, &[0; 45]),
+            Err(PakProbeError::TailDoesNotReachEndOfFile)
+        );
         let oversized = vec![0; MAX_TAIL_SCAN_BYTES + 1];
-        assert_eq!(probe_pak_footer(oversized.len() as u64, 0, &oversized), Err(PakProbeError::TailTooLarge));
+        assert_eq!(
+            probe_pak_footer(oversized.len() as u64, 0, &oversized),
+            Err(PakProbeError::TailTooLarge)
+        );
     }
 }

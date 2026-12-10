@@ -207,22 +207,21 @@ mod tests {
     fn rejects_conditional_branch_that_falls_out_of_range() {
         let report = analyze_bounded_control_flow(&[0x74, 0x00], 0x1000).unwrap();
         assert!(!report.is_closed);
-        assert!(report.issues.iter().any(|i| {
-            i.kind == ControlFlowIssueKind::FallsThroughRange
-        }));
+        assert!(report
+            .issues
+            .iter()
+            .any(|i| { i.kind == ControlFlowIssueKind::FallsThroughRange }));
     }
 
     #[test]
     fn rejects_direct_branch_into_middle_of_instruction() {
-        let report = analyze_bounded_control_flow(
-            &[0xeb, 0x01, 0x48, 0x89, 0xd8, 0xc3],
-            0x2000,
-        )
-        .unwrap();
+        let report =
+            analyze_bounded_control_flow(&[0xeb, 0x01, 0x48, 0x89, 0xd8, 0xc3], 0x2000).unwrap();
         assert!(!report.is_closed);
-        assert!(report.issues.iter().any(|i| {
-            i.kind == ControlFlowIssueKind::BranchIntoInstruction
-        }));
+        assert!(report
+            .issues
+            .iter()
+            .any(|i| { i.kind == ControlFlowIssueKind::BranchIntoInstruction }));
     }
 
     #[test]
@@ -230,24 +229,27 @@ mod tests {
         let external =
             analyze_bounded_control_flow(&[0xe8, 0xfb, 0x0f, 0, 0, 0xc3], 0x1000).unwrap();
         assert_eq!(external.direct_external_edges, 1);
-        assert!(external.issues.iter().any(|i| {
-            i.kind == ControlFlowIssueKind::ExternalDirectTarget
-        }));
+        assert!(external
+            .issues
+            .iter()
+            .any(|i| { i.kind == ControlFlowIssueKind::ExternalDirectTarget }));
 
         let indirect = analyze_bounded_control_flow(&[0xff, 0xe0], 0x3000).unwrap();
         assert_eq!(indirect.indirect_edges, 1);
-        assert!(indirect.issues.iter().any(|i| {
-            i.kind == ControlFlowIssueKind::IndirectBranch
-        }));
+        assert!(indirect
+            .issues
+            .iter()
+            .any(|i| { i.kind == ControlFlowIssueKind::IndirectBranch }));
     }
 
     #[test]
     fn reports_invalid_bytes_and_range_overflow() {
         let invalid = analyze_bounded_control_flow(&[0x0f, 0xff], 0x4000).unwrap();
         assert!(!invalid.is_closed);
-        assert!(invalid.issues.iter().any(|i| {
-            i.kind == ControlFlowIssueKind::InvalidInstruction
-        }));
+        assert!(invalid
+            .issues
+            .iter()
+            .any(|i| { i.kind == ControlFlowIssueKind::InvalidInstruction }));
         assert_eq!(
             analyze_bounded_control_flow(&[0x90], u64::MAX),
             Err(ControlFlowError::AddressRangeOverflow)

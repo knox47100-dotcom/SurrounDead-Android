@@ -4,11 +4,11 @@
 //! remaps/rebases the PE at that address, copies it, and applies W^X page
 //! protections. The default path leaves imports unresolved; the strict path only binds
 //! imports from a caller-supplied registry. No entry point is called.
-use crate::page_plan::{build_page_protection_plan, PagePlanError};
 use crate::import_plan::{apply_import_bindings, plan_import_bindings, ImportPlanError};
-use std::collections::BTreeMap;
+use crate::page_plan::{build_page_protection_plan, PagePlanError};
 use crate::pe_image::{map_pe64_image, preferred_image_base, PeImage, PeImageError};
 use crate::runtime_memory::{host_page_size, RuntimeMemoryError, RuntimeRegion};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuntimeLoadError {
@@ -19,16 +19,24 @@ pub enum RuntimeLoadError {
 }
 
 impl From<PeImageError> for RuntimeLoadError {
-    fn from(value: PeImageError) -> Self { Self::Pe(value) }
+    fn from(value: PeImageError) -> Self {
+        Self::Pe(value)
+    }
 }
 impl From<RuntimeMemoryError> for RuntimeLoadError {
-    fn from(value: RuntimeMemoryError) -> Self { Self::Memory(value) }
+    fn from(value: RuntimeMemoryError) -> Self {
+        Self::Memory(value)
+    }
 }
 impl From<PagePlanError> for RuntimeLoadError {
-    fn from(value: PagePlanError) -> Self { Self::PagePlan(value) }
+    fn from(value: PagePlanError) -> Self {
+        Self::PagePlan(value)
+    }
 }
 impl From<ImportPlanError> for RuntimeLoadError {
-    fn from(value: ImportPlanError) -> Self { Self::Import(value) }
+    fn from(value: ImportPlanError) -> Self {
+        Self::Import(value)
+    }
 }
 
 /// Owns a rebased image and its host mapping. Import tables are only inventoried.
@@ -43,7 +51,10 @@ pub struct LoadedPeImage {
 impl std::fmt::Debug for LoadedPeImage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("LoadedPeImage")
-            .field("mapped_base", &format_args!("0x{:016X}", self.memory.base_address()))
+            .field(
+                "mapped_base",
+                &format_args!("0x{:016X}", self.memory.base_address()),
+            )
             .field("image_size", &self.image.size_of_image)
             .field("entry_point_rva", &self.image.entry_point_rva)
             .field("imports_bound", &self.imports_bound)
@@ -95,5 +106,9 @@ fn load_pe_image_internal(
     memory.populate(&image.image)?;
     memory.apply_protection_plan(&plan)?;
 
-    Ok(LoadedPeImage { image, memory, imports_bound: registry.is_some() })
+    Ok(LoadedPeImage {
+        image,
+        memory,
+        imports_bound: registry.is_some(),
+    })
 }

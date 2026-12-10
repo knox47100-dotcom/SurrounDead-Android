@@ -31,12 +31,7 @@ fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, TlsError> {
     Ok(u64::from_le_bytes(raw.try_into().unwrap()))
 }
 
-fn va_to_rva_range(
-    va: u64,
-    length: u64,
-    image_base: u64,
-    image_len: u64,
-) -> Result<u32, TlsError> {
+fn va_to_rva_range(va: u64, length: u64, image_base: u64, image_len: u64) -> Result<u32, TlsError> {
     let image_end = image_base
         .checked_add(image_len)
         .ok_or(TlsError::InvalidImageRange)?;
@@ -61,9 +56,7 @@ pub fn parse_tls_directory(
     }
 
     let directory_start = directory_rva as usize;
-    let directory_end = directory_start
-        .checked_add(40)
-        .ok_or(TlsError::Truncated)?;
+    let directory_end = directory_start.checked_add(40).ok_or(TlsError::Truncated)?;
     let directory = image
         .get(directory_start..directory_end)
         .ok_or(TlsError::Truncated)?;
@@ -96,7 +89,8 @@ pub fn parse_tls_directory(
             return Err(TlsError::MisalignedCallbackArray);
         }
         let callback_array_rva = va_to_rva_range(callbacks_va, 8, image_base, image_len)
-            .map_err(|_| TlsError::CallbackArrayOutsideImage)? as usize;
+            .map_err(|_| TlsError::CallbackArrayOutsideImage)?
+            as usize;
         let mut terminated = false;
 
         // Permit at most max_callbacks non-null entries plus one null slot.
@@ -105,8 +99,7 @@ pub fn parse_tls_directory(
                 .checked_mul(8)
                 .and_then(|n| callback_array_rva.checked_add(n))
                 .ok_or(TlsError::CallbackArrayOutsideImage)?;
-            let va = read_u64(image, offset)
-                .map_err(|_| TlsError::CallbackArrayOutsideImage)?;
+            let va = read_u64(image, offset).map_err(|_| TlsError::CallbackArrayOutsideImage)?;
             if va == 0 {
                 terminated = true;
                 break;
@@ -275,5 +268,4 @@ mod tests {
             Err(TlsError::CallbackArrayOutsideImage)
         );
     }
-
 }

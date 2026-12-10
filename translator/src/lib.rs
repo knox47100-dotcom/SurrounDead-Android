@@ -1,6 +1,6 @@
-pub mod pak_probe;
 pub mod code_cache;
 pub mod control_flow;
+pub mod pak_probe;
 #[rustfmt::skip]
 pub mod arm64;
 pub mod base_reloc;
@@ -10,18 +10,18 @@ pub mod import_plan;
 pub mod pe_image;
 #[rustfmt::skip]
 pub mod page_plan;
-pub mod runtime_memory;
-pub mod runtime_loader;
-pub mod guest_stack;
 pub mod abi_bridge;
-pub mod guest_thread;
-pub mod unwind_info;
-pub mod tls;
-pub mod tls_runtime;
-pub mod resource_budget;
-pub mod graphics_profile;
 pub mod api_requirements;
 pub mod dynamic_load_probe;
+pub mod graphics_profile;
+pub mod guest_stack;
+pub mod guest_thread;
+pub mod resource_budget;
+pub mod runtime_loader;
+pub mod runtime_memory;
+pub mod tls;
+pub mod tls_runtime;
+pub mod unwind_info;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,

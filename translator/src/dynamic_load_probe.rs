@@ -109,8 +109,7 @@ mod tests {
                 && hint.offsets == [2]
         }));
         assert!(hints.iter().any(|hint| {
-            hint.name == "GetProcAddress"
-                && hint.encoding == StringEncoding::Ascii
+            hint.name == "GetProcAddress" && hint.encoding == StringEncoding::Ascii
         }));
     }
 
@@ -133,9 +132,10 @@ mod tests {
     fn enforces_hit_limit_and_ignores_empty_input() {
         let bytes = b"LoadLibraryALoadLibraryALoadLibraryA";
         let hints = scan_dynamic_load_hints(bytes, 1);
-        let hint = hints.iter().find(|hint| {
-            hint.name == "LoadLibraryA" && hint.encoding == StringEncoding::Ascii
-        }).unwrap();
+        let hint = hints
+            .iter()
+            .find(|hint| hint.name == "LoadLibraryA" && hint.encoding == StringEncoding::Ascii)
+            .unwrap();
         assert_eq!(hint.offsets.len(), 1);
         assert!(scan_dynamic_load_hints(&[], 4).is_empty());
         assert!(scan_dynamic_load_hints(bytes, 0).is_empty());
