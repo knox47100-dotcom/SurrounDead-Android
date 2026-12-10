@@ -202,7 +202,7 @@ mod tests {
         let mut b = vec![0u8; 64];
         b[0..4].copy_from_slice(&0u32.to_le_bytes());
         b[4..8].copy_from_slice(&1u32.to_le_bytes());
-        assert_eq!(parse_delay_imports(&b, 0, 32),
+        assert_eq!(parse_delay_imports(&b, 1, 32),
             Err(ImportPlanError::UnsupportedDelayImportAttributes(0)));
     }
 
