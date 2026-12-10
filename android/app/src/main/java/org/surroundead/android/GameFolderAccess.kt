@@ -7,6 +7,15 @@ import android.system.Os
 import android.provider.DocumentsContract
 import java.io.FileNotFoundException
 
+/** Validates a SAF-relative path before any provider query is made. */
+internal fun validatedRelativeSegments(path: String): List<String> {
+    val segments = path.split('/').filter { it.isNotEmpty() }
+    require(segments.none { it == "." || it == ".." }) { "Ruta relativa no válida." }
+    require(segments.all { it.length <= 255 && !it.contains(0.toChar()) }) {
+        "Nombre de archivo no válido."
+    }
+    return segments
+}
 /**
  * Read-only access to the user's existing game directory through Android's
  * Storage Access Framework. Keeps game assets outside the APK and does not
@@ -94,9 +103,7 @@ class GameFolderAccess private constructor(
     }
 
     private fun resolveDocumentId(path: String, allowDirectory: Boolean?): String {
-        val segments = path.split('/').filter { it.isNotEmpty() }
-        require(segments.none { it == "." || it == ".." }) { "Ruta relativa no válida." }
-        require(segments.all { it.length <= 255 && !it.contains(0.toChar()) }) { "Nombre de archivo no válido." }
+        val segments = validatedRelativeSegments(path)
         var currentId = DocumentsContract.getTreeDocumentId(treeUri)
         var lastIsDirectory = true
 
