@@ -238,7 +238,7 @@ mod tests {
             Err(UnwindError::UnsupportedVersion)
         );
         assert_eq!(
-            parse_unwind_info(&[0x21, 0, 0, 0], 0, 8),
+            parse_unwind_info(&[0x29, 0, 0, 0], 0, 8),
             Err(UnwindError::InvalidFlags)
         );
         assert_eq!(
