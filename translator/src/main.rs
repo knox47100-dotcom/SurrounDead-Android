@@ -101,7 +101,8 @@ fn run() -> Result<(), String> {
                 mapped.relocation_report.highlow_applied,
                 mapped.relocation_report.absolute_entries_ignored
             );
-            println!("Importaciones normales: {}", mapped.imports.len());\n            println!("Importaciones delay-load: {}", mapped.delay_imports.len());
+            println!("Importaciones normales: {}", mapped.imports.len());
+            println!("Importaciones delay-load: {}", mapped.delay_imports.len());
             let mut categories = BTreeMap::<String, usize>::new();
             let mut dlls = BTreeMap::<String, usize>::new();
             for import in &mapped.imports {
