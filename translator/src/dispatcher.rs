@@ -7,7 +7,7 @@ use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_heap::GuestHeapManager;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::GuestVirtualMemory;
-use crate::interpreter::{step_with_memory, InterpreterError, StepOutcome};
+use crate::interpreter::{step_with_memory, step_with_memory_and_gs_base, InterpreterError, StepOutcome};
 use crate::win32_services::{ServiceError, Win32MemoryServices};
 use std::collections::BTreeMap;
 
@@ -121,7 +121,18 @@ impl GuestProgram {
         memory: &mut GuestMemory,
         instruction_budget: u64,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, None, None, None)
+        self.run_internal(thread, memory, instruction_budget, None, None, None, None)
+    }
+
+    /// Run guest code with an explicit per-thread guest TEB base for GS-relative operands.
+    pub fn run_with_gs_base(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        instruction_budget: u64,
+        gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal(thread, memory, instruction_budget, None, None, None, Some(gs_base))
     }
 
     /// Run with a registry for selected checked Win32 memory-service bridge calls.
@@ -132,7 +143,7 @@ impl GuestProgram {
         instruction_budget: u64,
         services: &Win32MemoryServices,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, Some(services), None, None)
+        self.run_internal(thread, memory, instruction_budget, Some(services), None, None, None)
     }
 
     /// Invoke a guest TLS callback with the Windows x64 callback ABI.
@@ -229,7 +240,7 @@ impl GuestProgram {
         services: &Win32MemoryServices,
         virtual_memory: &mut GuestVirtualMemory,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), None)
+        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), None, None)
     }
 
     /// Run with the VM allocator and guest heap manager for Windows heap APIs.
@@ -242,7 +253,7 @@ impl GuestProgram {
         virtual_memory: &mut GuestVirtualMemory,
         heaps: &mut GuestHeapManager,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), Some(heaps))
+        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory), Some(heaps), None)
     }
 
     fn run_internal(
@@ -253,13 +264,18 @@ impl GuestProgram {
         services: Option<&Win32MemoryServices>,
         mut virtual_memory: Option<&mut GuestVirtualMemory>,
         mut heaps: Option<&mut GuestHeapManager>,
+        gs_base: Option<u64>,
     ) -> Result<DispatchStop, DispatchError> {
         let mut steps = 0u64;
         while steps < instruction_budget {
             let Some(region) = self.region_for(thread.rip) else {
                 return Ok(DispatchStop::ExternalTarget { target: thread.rip, steps });
             };
-            let outcome = step_with_memory(thread, &region.bytes, region.start, memory)?;
+            let outcome = if let Some(gs_base) = gs_base {
+                step_with_memory_and_gs_base(thread, &region.bytes, region.start, memory, gs_base)?
+            } else {
+                step_with_memory(thread, &region.bytes, region.start, memory)?
+            };
             steps += 1;
             match outcome {
                 StepOutcome::Continue => {}
