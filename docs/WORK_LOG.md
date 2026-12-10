@@ -427,3 +427,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Callback invocation is now possible only for callback code already registered in `GuestProgram` and only within the currently implemented interpreter instruction subset. It is not yet a complete loader-managed process/thread attach-detach lifecycle, does not handle callback failures/SEH, and does not prove compatibility with the game's TLS callbacks.
 - Latest Android test run: Rust translator suite reported 243 passed, 0 failed; Kotlin unit-test compilation could not resolve JUnit because Maven Central returned HTTP 429. New GS/TLS-callback changes require a fresh CI run before validation.
 - Stage 1 remains OPEN: no full DLL/export/forwarder/API-set loader, no host GS integration, no complete x64 SEH/language handler or chained/XMM/machine-frame unwind, and no real game executable validation. No APK or game launch.
+
+
+## 73. Callback dispatcher wiring and GS call-site integration (2026-12-10)
+
+- Completed the explicit `gs_base` parameter plumbing through every interpreter memory-operand path; the earlier CI compile identified remaining call sites that had not been updated. All memory instructions now pass the same per-step GS base argument.
+- Connected `GuestProgram::run_tls_callback` inside the dispatcher (rather than leaving only test references). It sets Windows x64 callback arguments, reserves 32-byte shadow space and return slot, detects a guest sentinel return, restores caller context, and preserves LastError. This is a bounded callback invocation facility, not yet automatic loader/thread lifecycle orchestration.
+- The initial CI run caught two integration defects (missing GS argument at several interpreter call sites and callback method insertion at the wrong location). Both were corrected in the latest source commits; the new revision still needs a fresh CI result.
+- Stage 1 remains open and is not represented as 100%: DLL export/forwarder resolution, API-set mapping, loader lifecycle, host GS context switching, full unwind/SEH and real game validation are not implemented.
