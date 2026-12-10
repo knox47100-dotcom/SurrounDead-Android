@@ -151,6 +151,77 @@ pub fn collect_rip_relative_references(bytes: &[u8], ip: u64) -> Vec<RipRelative
     references
 }
 
+
+/// Maps preferred-image virtual addresses to the address at which a PE image
+/// is loaded in the Android process. This is a checked address calculation
+/// primitive only; it does not map sections, apply PE base relocations, or
+/// make an x64 instruction safe to execute after translation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageAddressMap {
+    pub preferred_base: u64,
+    pub mapped_base: u64,
+    pub image_size: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressMapError {
+    EmptyImage,
+    PreferredRangeOverflow,
+    MappedRangeOverflow,
+    AddressOutsideImage,
+    MappedAddressOverflow,
+    RelativeDisplacementOutOfRange,
+}
+
+impl ImageAddressMap {
+    pub fn new(
+        preferred_base: u64,
+        mapped_base: u64,
+        image_size: u64,
+    ) -> Result<Self, AddressMapError> {
+        if image_size == 0 {
+            return Err(AddressMapError::EmptyImage);
+        }
+        preferred_base
+            .checked_add(image_size)
+            .ok_or(AddressMapError::PreferredRangeOverflow)?;
+        mapped_base
+            .checked_add(image_size)
+            .ok_or(AddressMapError::MappedRangeOverflow)?;
+        Ok(Self {
+            preferred_base,
+            mapped_base,
+            image_size,
+        })
+    }
+
+    /// Translate an original preferred-base VA into the corresponding mapped
+    /// runtime VA, rejecting addresses outside SizeOfImage.
+    pub fn map_va(&self, original_va: u64) -> Result<u64, AddressMapError> {
+        let end = self.preferred_base + self.image_size;
+        if original_va < self.preferred_base || original_va >= end {
+            return Err(AddressMapError::AddressOutsideImage);
+        }
+        self.mapped_base
+            .checked_add(original_va - self.preferred_base)
+            .ok_or(AddressMapError::MappedAddressOverflow)
+    }
+
+    /// Resolve an x64 RIP-relative target after moving the image. The result is
+    /// the new signed disp32 from the translated instruction's next address.
+    /// Callers must still validate the target's section/permissions and choose
+    /// an instruction sequence that preserves x64 semantics.
+    pub fn relocated_rip_disp32(
+        &self,
+        original_target_va: u64,
+        translated_next_ip: u64,
+    ) -> Result<i32, AddressMapError> {
+        let mapped_target = self.map_va(original_target_va)?;
+        let delta = mapped_target as i128 - translated_next_ip as i128;
+        i32::try_from(delta).map_err(|_| AddressMapError::RelativeDisplacementOutOfRange)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BasicBlock {
     pub start_ip: u64,
@@ -295,6 +366,48 @@ pub fn is_control_flow(mnemonic: Mnemonic) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn maps_preferred_image_addresses_with_bounds_checks() {
+        let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x200000).unwrap();
+        assert_eq!(map.map_va(0x140001234), Ok(0x7000001234));
+        assert_eq!(map.map_va(0x13fffffff), Err(AddressMapError::AddressOutsideImage));
+        assert_eq!(map.map_va(0x140200000), Err(AddressMapError::AddressOutsideImage));
+    }
+
+    #[test]
+    fn computes_relocated_rip_disp32_from_translated_next_ip() {
+        let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x10000).unwrap();
+        assert_eq!(
+            map.relocated_rip_disp32(0x140001000, 0x7000000100),
+            Ok(0xF00)
+        );
+        assert_eq!(
+            map.relocated_rip_disp32(0x140001000, 0x9000000000),
+            Err(AddressMapError::RelativeDisplacementOutOfRange)
+        );
+        assert_eq!(
+            map.relocated_rip_disp32(0x140010000, 0x7000000100),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_image_address_map_ranges() {
+        assert_eq!(
+            ImageAddressMap::new(0, 0, 0),
+            Err(AddressMapError::EmptyImage)
+        );
+        assert_eq!(
+            ImageAddressMap::new(u64::MAX - 3, 0, 8),
+            Err(AddressMapError::PreferredRangeOverflow)
+        );
+        assert_eq!(
+            ImageAddressMap::new(0, u64::MAX - 3, 8),
+            Err(AddressMapError::MappedRangeOverflow)
+        );
+    }
 
     #[test]
     fn decodes_basic_x64_sequence() {
