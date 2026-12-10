@@ -626,3 +626,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Exact instruction-word tests cover normal and RSP-special-case behavior. The README and [WORK_LOG.md](WORK_LOG.md) record the scope.
 - Critical unresolved precondition: X4 must be a host-addressable pointer to mapped guest stack memory. The guest-memory allocator/translator integration is not implemented or proven by this patch. CI has not yet reported for this commit.
 - Next work must resolve/prove guest stack address mapping and execute translated output in a controlled ARM64 harness before broadening stack instruction support.
+
+
+## 48. Guest-to-host address mapping boundary (2026-12-10)
+
+- Review found that direct PUSH/POP lowering from commit `08af53523d1cc05c5b66af707d1f0ebfd42d755b` would dereference guest RSP as a host pointer, contradicting the integer-only `GuestMemory` design. The unsupported lowering and tests were withdrawn in `ce7b6d88cf8c8e952cbbd4c4bd48c6efabdc45e7`; PUSH/POP must not be listed as supported.
+- Commit `427316d785aa4d9d8b797d8d578db0948bf2f26d` adds checked guest-VA ↔ host-address calculations on `RuntimeRegion`, including range/overflow tests. It is a mapping primitive, not a complete guest-memory bridge or executable stack implementation.
+- CI was not yet visible for this commit when recorded. Detailed rationale and test scope are in [WORK_LOG.md](WORK_LOG.md).
+- Next: separate guest architectural RSP from the host backing address in runtime state and define safe load/store dispatch. Directly treating RSP as a host pointer is prohibited.
