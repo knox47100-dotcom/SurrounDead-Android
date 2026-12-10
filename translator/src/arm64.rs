@@ -736,6 +736,52 @@ mod tests {
     }
 
     #[test]
+    fn translates_rip_relative_lea_load_and_store_with_rebased_target() {
+        // lea rax, [rip+disp32]; the supplied mapped target is intentionally
+        // different from the source x64 VA to exercise rebasing.
+        let lea = translate_rip_relative_one(
+            &[0x48, 0x8D, 0x05, 0x10, 0x00, 0x00, 0x00],
+            0x140001000,
+            0x123456789ABCDEF0,
+        ).unwrap();
+        let lea_words: Vec<u32> = lea.code.chunks_exact(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+        assert_eq!(lea_words.len(), 4);
+        assert_eq!(lea_words[0] & 31, 0); // destination X0
+        assert_eq!(lea.instruction_count, 1);
+
+        // mov rax, [rip+disp32] -> materialize mapped address in X16, then LDR.
+        let load = translate_rip_relative_one(
+            &[0x48, 0x8B, 0x05, 0x10, 0x00, 0x00, 0x00],
+            0x140002000,
+            0x700012340,
+        ).unwrap();
+        let load_last = u32::from_le_bytes(load.code[load.code.len()-4..].try_into().unwrap());
+        assert_eq!(load_last, 0xF9400200);
+
+        // mov [rip+disp32], eax -> STR W0, [X16].
+        let store = translate_rip_relative_one(
+            &[0x89, 0x05, 0x10, 0x00, 0x00, 0x00],
+            0x140003000,
+            0x700056780,
+        ).unwrap();
+        let store_last = u32::from_le_bytes(store.code[store.code.len()-4..].try_into().unwrap());
+        assert_eq!(store_last, 0xB9000200);
+    }
+
+    #[test]
+    fn rejects_unsupported_or_malformed_rip_relative_forms() {
+        assert!(translate_rip_relative_one(&[], 0x1000, 0x2000).is_err());
+        // RIP-relative indexed addressing needs an additional register calculation.
+        assert!(translate_rip_relative_one(
+            &[0x48, 0x8B, 0x04, 0x05, 0x10, 0, 0, 0],
+            0x1000, 0x2000
+        ).is_err());
+        // CALL rel32 is not a RIP-relative data operation.
+        assert!(translate_rip_relative_one(&[0xE8, 0, 0, 0, 0], 0x1000, 0x2000).is_err());
+    }
+
+    #[test]
     fn translates_nop_ret() {
         let result = translate_x64_subset(&[0x90, 0xC3], 0x1000).unwrap();
         assert_eq!(result.instruction_count, 2);
