@@ -375,3 +375,9 @@ Only after the real game starts:
 - Follow-up commit 32476ea23829746a46afc08d82f562db81c58f56 corrects the new test's expected values to compare exact byte arithmetic. The policy multiplies the byte count by 7,000 basis points before integer division; comparing against rounded whole-MiB values would have made a valid implementation fail.
 - A repository source check found no additional `MemorySnapshot` construction sites in `translator/src/lib.rs`; the visible struct literals are in the resource planner's own tests. Full repository compilation is still required to prove there are no other call sites.
 - No build or test has been claimed. The branch needs an actual Cargo test run and Android build before this change is considered verified.
+
+
+## 26. Latest continuation — complete test fixture update (2026-12-10)
+
+- Commit 4b7fb894d93c10f3329e3086ca1f32f7efef4905 adds the explicit `large_heap_enabled: false` value to the remaining inconsistent-measurement test fixture after source review found that initializer had not been updated with the new struct field.
+- All visible `MemorySnapshot` literals in `resource_budget.rs` now provide the new flag. This is a source inspection, not a substitute for `cargo test`; repository-wide compile validation remains pending.
