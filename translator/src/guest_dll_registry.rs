@@ -422,8 +422,8 @@ mod tests {
         put32(&mut blob, 40, contract_len);
         put32(&mut blob, 44, 52);
         put32(&mut blob, 48, 1);
-        put32(&mut blob, 84, host);
-        put32(&mut blob, 88, host_len);
+        put32(&mut blob, 64, host);
+        put32(&mut blob, 68, host_len);
         let namespace = ApiSetNamespaceV6::parse(&blob).unwrap();
 
         let mut registry = GuestDllRegistry::new(8);
