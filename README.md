@@ -1,50 +1,42 @@
-# SurrounDead Android — native-port track
+# SurrounDead Android — independent port research
 
-**Product decision (2026-12-10): native Android port only.**
-
-The intended deliverable is a standalone Android APK dedicated to the original SurrounDead: branded for this game, with the game integrated into the package, no user-managed Windows environment, no Wine/Proton/RootFS downloads, and no generic Windows-game launcher as the product.
+**Product target:** a dedicated Android application for SurrounDead. The requested end product is not PanPlay, Winlator, Wine/Proton, or a generic Windows-game launcher.
 
 ## Current truth
 
-**There is not yet a SurrounDead Android port.** The previously built PanPlay-based APK is a Windows compatibility launcher and does not meet the product requirement. It is now a frozen research artifact, not the target product. Do not ask users to install RootFS, Proton, or other Windows runtime components as a step toward the requested native port.
+There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a device-diagnostics shell. It does not execute the game. A previous PanPlay-based APK was a compatibility runtime and did not meet the requested product, so it is not the deliverable.
 
-The separate Kotlin/NDK device-probe app is also only a diagnostic tool. Neither APK contains the game.
+The user's original game files must remain untouched. This repository must not contain proprietary game binaries/assets, extracted game code, credentials, or modified copies of the user's installation. Do not contact the developer/rightsholder, send emails, or make external requests on the user's behalf.
 
-## Native-port blocker
+## The technical boundary
 
-SurrounDead is a proprietary Unreal Engine 5.6 game. The Windows game folder and its shipping EXE are packaged outputs, not the Unreal project/source. They do not provide the game source, platform build files, plugin source, middleware SDKs, or the authorized ability to create a native Android build.
+SurrounDead is a packaged Windows Unreal Engine 5.6 game. Its shipping EXE and Pak/IoStore files are cooked runtime outputs, not an editable Unreal project. They do not provide the game's source code, Android target files, plugin source, middleware SDKs, or a native Android build pipeline.
 
-A genuine native port requires an Android-capable UE 5.6 project/build path from the developer/rightsholder, plus permission to build and distribute the required game content. A Windows executable cannot be transformed into a native Android game by wrapping it in an APK, changing its manifest, or lowering graphics settings.
+A real native UE Android build cannot be produced by putting the Windows EXE/Pak files inside an APK, changing Gradle settings, or reducing graphics settings. Those steps do not translate Windows machine code into Android ARM64 code.
 
-**The next critical dependency is developer/rightsholder cooperation.** Until that is obtained, work may continue on a standalone Android shell, UI/UX, device capability tests, and a documented porting plan, but no build may be labelled a playable port.
+Because developer cooperation is outside this project's scope, the native-source route is currently unavailable. The remaining independent route would be a **clean-room reimplementation** of the engine-facing/gameplay systems using independently written code. That is not a quick port: it would require recreating rendering/world streaming, gameplay, AI, inventory, UI, audio, saving, input and other systems. Proprietary code/assets must not be extracted, copied or redistributed. The Windows installation can be used only as the user's own reference/testing input within applicable rights.
 
-## Product acceptance criteria
+## Project rules
 
-The final deliverable must meet all of these:
-- One dedicated SurrounDead Android app, not a general Windows-game launcher.
-- Game-specific home screen, artwork/branding, settings and touch controls.
-- Original SurrounDead gameplay and content, not a clone or remake.
-- No separately installed Wine, Proton, RootFS, Box64, DXVK or user-downloaded runtime components.
-- No streaming requirement; execution is local on the device.
-- Game assets/content included only through an authorized build/distribution path.
-- Builds and startup claims backed by CI/device test evidence.
-- POCO C71 is the priority target, but 3 GB physical RAM is a serious feasibility risk; do not promise compatibility before measurement.
+- Keep all original game files intact; perform read-only inspection only.
+- Do not contact developers or rights holders.
+- Do not deliver a generic Windows-game launcher as the requested port.
+- Do not describe a diagnostic app, shell, renderer demo, or CI build as playable SurrounDead.
+- Do not claim the game runs until it is demonstrated on a physical device.
+- Keep research changes on the existing research branch; do not merge to `main` without explicit approval.
 
-## Repository tracks
+## What can be built independently
 
-- `android/`: native Android capability-probe / shell work. This is not the game.
-- PanPlay compatibility fork: retained only for research history; not the requested product and not the native-port delivery path.
-- `docs/TECHNICAL_FEASIBILITY.md`: engineering gates and device constraints.
-- `docs/LEGAL_BOUNDARIES.md`: proprietary game and third-party licensing boundaries.
-- `docs/IMPLEMENTATION_ROADMAP.md`: native-only milestones and hard blockers.
+1. Read-only package inventory and compatibility reports.
+2. An Android-native shell and device diagnostics, clearly labelled as such.
+3. Independent renderer/input/performance prototypes with original test assets.
+4. A clean-room implementation plan with separately implemented systems.
+5. Automated tests and CI for all original code in this repository.
 
-## What is needed to cross the blocker
+## Target device risk
 
-1. Obtain explicit authorization and an Android-capable UE 5.6 project/build handoff from the SurrounDead developer/rightsholder.
-2. Verify that the handoff includes required game code, plugins, middleware and build dependencies.
-3. Build an unmodified ARM64 Android development package from that project.
-4. Resolve Android renderer, shader, input, audio, save and platform-service issues.
-5. Profile and optimize for low-memory devices, then test on the POCO C71.
-6. Package the original game into the dedicated APK only under the rights-holder's distribution terms.
+The priority device is the POCO C71 with 3 GB physical RAM, Unisoc T7250 and Mali-G57. This is a severe performance and memory constraint for a UE5.6-scale open-world survival game. Android memory extension is not equivalent to physical RAM. No performance claim is valid until sustained real-device tests exist.
 
-No game binaries, proprietary assets, extracted code, or credentials belong in this repository.
+## Release gate
+
+No APK may be called a SurrounDead port until it launches the game itself and demonstrates working gameplay, world loading, controls, audio, save/load, stability, memory use and sustained performance on the target device. A shell opening or successful CI build is not enough.
