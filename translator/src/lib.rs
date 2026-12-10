@@ -1,3 +1,4 @@
+pub mod code_cache;
 pub mod control_flow;
 #[rustfmt::skip]
 pub mod arm64;
