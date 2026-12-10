@@ -765,3 +765,8 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - The first VirtualAlloc/Free/Protect integration failed ARM64 compile due to a missing `GuestMemoryAccess` import. Fixed in `35156873a177d8910cda91942aa0b83032239bd9`; full latest checks are running on `85265ee9438c359698b5a3c1b1156c3d64f49f50`.
 - Exact failure and run IDs are in [WORK_LOG.md](WORK_LOG.md).
+
+
+### Virtual-memory service CI result
+
+- Revision `85265ee9438c359698b5a3c1b1156c3d64f49f50` passed native ARM64 compilation and host translator tests (`48656786084`) and x64 inspector checks (`48656785988`). Android unit tests were still pending Gradle setup in `48656786028`.
