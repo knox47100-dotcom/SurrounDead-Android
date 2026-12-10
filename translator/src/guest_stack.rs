@@ -17,6 +17,19 @@ pub enum GuestStackError {
     StackPointerOutsideRange,
     Misaligned,
     OutOfBounds,
+    CallSiteMisaligned,
+}
+
+/// Layout of a Windows x64 callee-entry stack frame. This records addresses
+/// only; the caller still has to write the return address and marshal arguments
+/// into guest memory before transferring control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowsX64CallFrame {
+    pub callee_rsp: u64,
+    pub return_address_slot: u64,
+    pub return_address: u64,
+    pub shadow_space_start: u64,
+    pub shadow_space_size: u64,
 }
 
 impl GuestStack {
@@ -50,11 +63,45 @@ impl GuestStack {
         Ok(next)
     }
 
-    /// x64 CALL pushes an 8-byte return address. It is only modelled here;
-    /// callers must store/load the value in guest memory and dispatch it.
-    pub fn call_frame(&mut self, return_address: u64) -> Result<(u64, u64), GuestStackError> {
-        let slot = self.reserve(8, 8)?;
-        Ok((slot, return_address))
+    /// Model a Windows x64 call from a 16-byte-aligned caller stack.
+    ///
+    /// The callee enters with RSP % 16 == 8. The 8-byte return-address slot is
+    /// at [RSP], followed by the mandatory 32-byte home/shadow area at [RSP+8].
+    /// This does not write guest memory or execute a call instruction.
+    pub fn prepare_windows_x64_call(
+        &mut self,
+        return_address: u64,
+    ) -> Result<WindowsX64CallFrame, GuestStackError> {
+        if self.rsp % 16 != 0 {
+            return Err(GuestStackError::CallSiteMisaligned);
+        }
+        let callee_rsp = self.reserve(40, 8)?;
+        let shadow_space_start = callee_rsp
+            .checked_add(8)
+            .ok_or(GuestStackError::AddressOverflow)?;
+        Ok(WindowsX64CallFrame {
+            callee_rsp,
+            return_address_slot: callee_rsp,
+            return_address,
+            shadow_space_start,
+            shadow_space_size: 32,
+        })
+    }
+
+    /// Restore the caller's RSP after a modelled Windows x64 call returns.
+    /// The frame must be the most recently prepared call frame.
+    pub fn finish_windows_x64_call(
+        &mut self,
+        frame: WindowsX64CallFrame,
+    ) -> Result<u64, GuestStackError> {
+        if self.rsp != frame.callee_rsp
+            || frame.return_address_slot != frame.callee_rsp
+            || frame.shadow_space_start != frame.callee_rsp + 8
+            || frame.shadow_space_size != 32
+        {
+            return Err(GuestStackError::OutOfBounds);
+        }
+        self.release(40)
     }
 
     #[cfg(test)]
@@ -76,6 +123,36 @@ mod tests {
         assert_eq!(ret, 0x1234);
         assert_eq!(stack.release(8).unwrap(), 0x2000);
     }
+    #[test]
+    fn models_windows_x64_call_alignment_and_shadow_space() {
+        let mut stack = GuestStack::new(0x1000, 0x1000, 0x2000).unwrap();
+        let frame = stack.prepare_windows_x64_call(0x1234).unwrap();
+        assert_eq!(frame.callee_rsp, 0x1FD8);
+        assert_eq!(frame.return_address_slot, 0x1FD8);
+        assert_eq!(frame.return_address, 0x1234);
+        assert_eq!(frame.shadow_space_start, 0x1FE0);
+        assert_eq!(frame.shadow_space_size, 32);
+        assert_eq!(frame.callee_rsp % 16, 8);
+        assert_eq!(stack.finish_windows_x64_call(frame).unwrap(), 0x2000);
+    }
+
+    #[test]
+    fn rejects_misaligned_or_too_small_windows_call_frames_without_corruption() {
+        let mut misaligned = GuestStack::new(0x1000, 0x1000, 0x1FF8).unwrap();
+        assert_eq!(
+            misaligned.prepare_windows_x64_call(0x55),
+            Err(GuestStackError::CallSiteMisaligned)
+        );
+        assert_eq!(misaligned.rsp, 0x1FF8);
+
+        let mut too_small = GuestStack::new(0x1FE0, 0x20, 0x2000).unwrap();
+        assert_eq!(
+            too_small.prepare_windows_x64_call(0x55),
+            Err(GuestStackError::OutOfBounds)
+        );
+        assert_eq!(too_small.rsp, 0x2000);
+    }
+
     #[test]
     fn rejects_stack_underflow_overflow_and_bad_alignment() {
         let mut stack = GuestStack::new(0x1000, 0x100, 0x1010).unwrap();
