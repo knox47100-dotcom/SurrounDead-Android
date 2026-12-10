@@ -537,7 +537,7 @@ mod tests {
         let mut cpu = thread();
         cpu.gpr[1] = 0xA000; // LP_SYSTEM_INFO in RCX
         services.dispatch_call(BRIDGE + 27, &mut cpu, &mut memory).unwrap();
-        assert_eq!(memory.read_u16(0xA000), Ok(9)); // AMD64 guest
+        assert_eq!(memory.read(0xA000, 2), Ok(9u16.to_le_bytes().to_vec())); // AMD64 guest
         assert_eq!(memory.read_u32(0xA004), Ok(4096));
         assert_eq!(memory.read_u32(0xA020), Ok(1)); // processor count
         assert_eq!(memory.read_u32(0xA024), Ok(8664));
