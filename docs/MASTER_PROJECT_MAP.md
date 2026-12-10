@@ -930,3 +930,9 @@ Still not complete: full dependency DLL search/load graph, API-set schema resolu
 - Synthetic parser tests cover host selection and malformed schema inputs. CI for revision `14ef6ce7966436b15a960f548ca1d4ef9f926bfa` is pending; do not count this increment as validated until the run completes.
 - This is not API-set runtime integration: the schema is not yet acquired from the guest PEB, v4/v5 are unsupported, PE import and forwarder resolution do not consult this map, and selected host DLLs are not loaded automatically.
 - Stage 1 remains OPEN. The next work stays within Stage 1: connect API-set contract resolution to the guest DLL dependency loader, then continue the callable dynamic loader services and Windows-correct module lifecycle. No game launch or APK.
+
+
+
+## Stage 1 increment — API-set import bridge (2026-12-10)
+
+The v6 API-set parser is now connected to PE import resolution: `GuestDllRegistry::resolve_imports_with_api_set` maps API-set contract DLL names to the correct importer-specific/default host DLL before resolving exports. This works only for modules already registered in the guest DLL registry. The namespace is still caller-supplied rather than read from the guest PEB; forwarder strings are not API-set-aware; dependency search/loading and callable dynamic loader APIs remain absent. A fresh CI run is required after these source changes. Stage 1 remains OPEN; no game execution or APK.
