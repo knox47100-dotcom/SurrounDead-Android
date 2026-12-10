@@ -394,3 +394,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added `guest_unwind.rs`: validates a module's runtime-function table and UNWIND_INFO records, checks function ranges/overlap and chained-function references, registers metadata per module, and looks up the unwind record for a guest instruction pointer.
 - Important boundary: the TEB is guest memory only; GS-base installation/GS-relative execution is not implemented. TLS callback addresses are still returned as work items and are not executed. The unwind registry stores/looks up metadata but does not perform stack unwinding, restore nonvolatile registers, dispatch SEH handlers, or run language-specific exception personalities.
 - CI exposed a Rust derive error in the new TEB error enum (it owns non-Copy errors); removed the invalid Copy derive. A fresh compile/test run for the TEB + unwind additions is in progress. Earlier ARM64 compile attempt for the first TEB revision failed for that exact reason; do not count that revision as validated. No APK was built.
+
+
+### 2026-12-10 — coordinated TEB/TLS thread teardown
+
+- Added a guest-thread teardown path that first validates the TEB and TLS-vector mappings and every attached module TLS block, clears the corresponding TLS vector slots, detaches all per-thread module TLS blocks, then releases the TEB and vector mappings.
+- Added lookup of the module TLS indices currently attached to a guest thread and a test covering complete cleanup of all guest TLS blocks plus TEB/vector memory.
+- Validation milestone: GitHub Actions run `48668325370` on source revision `a7fc71277690` completed successfully for Android ARM64 compilation, host translator tests, and package-inspector tests. That success includes the TEB/TLS-vector and unwind-registry implementation, but predates the latest coordinated-teardown additions. Current run for the latest source is pending; no APK was built.
