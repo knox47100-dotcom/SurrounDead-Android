@@ -19,6 +19,8 @@ pub enum PeImageError {
     UnsupportedMachine(u16),
     UnsupportedOptionalHeader(u16),
     InvalidImageLayout,
+    EntryPointOutsideImage,
+    EntryPointNotExecutable,
     TooManySections,
     SectionOutsideImage,
     SectionRawDataOutsideFile,
@@ -254,6 +256,21 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
     virtual_ranges.sort_unstable();
     if virtual_ranges.windows(2).any(|w| w[0].1 > w[1].0) { return Err(PeImageError::OverlappingSections); }
 
+    // A nonzero PE entry point must land inside an executable section. This is
+    // a structural check only; it does not establish that translated code can run.
+    if entry != 0 {
+        if entry >= image_size {
+            return Err(PeImageError::EntryPointOutsideImage);
+        }
+        let executable = sections.iter().any(|section| {
+            if !section.executable() { return false; }
+            let start = section.virtual_address as u64;
+            let end = start + section.virtual_size.max(section.raw_size) as u64;
+            (entry as u64) >= start && (entry as u64) < end
+        });
+        if !executable { return Err(PeImageError::EntryPointNotExecutable); }
+    }
+
     let mut image = vec![0u8; image_size as usize];
     let headers = range(file.len(), 0, headers_size as usize, PeImageError::InvalidImageLayout)?;
     image[..headers_size as usize].copy_from_slice(&file[headers]);
@@ -340,6 +357,22 @@ mod tests {
         assert!(m.sections[0].executable());
         assert!(!m.sections[1].executable());
     }
+    #[test]
+    fn rejects_entry_point_outside_image_or_in_non_executable_section() {
+        let mut b = fixture();
+        p32(&mut b, 0x98 + 16, 0x3000);
+        assert_eq!(map_pe64_image(&b, 0x140000000), Err(PeImageError::EntryPointOutsideImage));
+        let mut b = fixture();
+        p32(&mut b, 0x98 + 16, 0x2000);
+        assert_eq!(map_pe64_image(&b, 0x140000000), Err(PeImageError::EntryPointNotExecutable));
+    }
+
+    #[test]
+    fn accepts_entry_point_inside_executable_section() {
+        let mapped = map_pe64_image(&fixture(), 0x140000000).unwrap();
+        assert_eq!(mapped.entry_point_rva, 0x1000);
+    }
+
     #[test]
     fn rejects_wrong_architecture_and_overlapping_sections() {
         let mut b=fixture(); p16(&mut b,0x84,0x14c);
