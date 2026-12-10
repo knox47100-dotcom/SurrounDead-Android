@@ -50,7 +50,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - `android/app/src/main/AndroidManifest.xml` — Android application manifest.
 - `android/app/src/main/java/org/surroundead/android/MainActivity.kt` — current Android activity and folder-selection flow.
 - `android/app/src/main/java/org/surroundead/android/GamePackageInspector.kt` — read-only game-folder inventory and bounded executable/package metadata inspection.
-- `android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt` — Storage Access Framework (SAF) access helper. Remembers a granted folder URI, lists directory entries, validates relative paths and opens selected files read-only.
+- `android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt` — Storage Access Framework (SAF) access helper. Remembers a granted folder URI, lists directory entries, validates relative paths, opens selected files read-only and now supports bounded positional reads up to 1 MiB via `Os.pread` (requires a seekable provider descriptor).
 - `android/app/src/main/cpp/device_probe.cpp` — native device capability probe, including Vulkan capability reporting.
 - Other Kotlin/Gradle files under `android/` — bootstrap app and diagnostic build configuration.
 
@@ -78,9 +78,10 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - Device capability and process-memory diagnostic reporting.
 - Read-only game-folder selection/inventory using SAF.
 - Persisted SAF folder permission and safe relative-path checks.
-- Read-only file-descriptor opening for files in the selected folder.
+- Read-only file-descriptor opening and bounded positional byte reads (maximum 1 MiB per call) for files in the selected folder; this code has not yet been verified by a successful Android build.
 - Bounded PE metadata inspection: executable headers/sections, imports, selected exception/TLS/relocation metadata.
 - Rust x64 instruction analysis and a **small** set of translation experiments, including selected MOV-immediate and TEST register forms.
+- A bounded Unreal Pak common-footer probe in `translator/src/pak_probe.rs`, with synthetic tests for magic, version, index bounds, SHA-1 field and encrypted-index flag. It has not yet been run against the actual game Pak files.
 - Unit tests for research helpers and planners.
 - Pure planning modules for TLS layout, graphics policy and memory/resource budgets.
 
@@ -101,15 +102,15 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 
 ### Gate A — stabilize the foundation
 1. Build the Android app and Rust crate from the current branch.
-2. Fix compile/test/workflow failures and record the exact successful commit and run.
+2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded native research workflow for the Pak probe commit failed; its job logs were not retrievable from GitHub, so the cause is unresolved.
 3. Add a repeatable repository status/test checklist.
 **Pass condition:** current branch builds; Rust tests pass; Android diagnostics APK builds. This still does not mean the game runs.
 
 ### Gate B — make external game-folder access dependable
 1. Test SAF permission persistence after app restart.
 2. Add bounded file metadata queries (name, size, timestamps where available).
-3. Add a safe read-only random-access abstraction for large files, with explicit offset/length bounds and file-descriptor lifetime handling.
-4. Add tests for invalid paths, missing files, huge offsets, short reads and permission revocation.
+3. **Initial implementation added:** `GameFolderAccess.readAt` uses positional reads with a 1 MiB per-call limit, checked offset arithmetic and descriptor cleanup. It expects the SAF provider to supply a seekable descriptor; pipe-backed providers may reject it.
+4. Add tests for invalid paths, missing files, huge offsets, short reads, non-seekable descriptors and permission revocation.
 **Pass condition:** APK can safely read bounded byte ranges from the user's existing game folder without copying or modifying it.
 
 ### Gate C — identify the actual Pak format
@@ -165,7 +166,7 @@ Only after the real game starts:
 
 ## 7. Immediate next task (the only active task)
 
-**Complete Gate A, then Gate B, then Gate C.** A first bounded Pak footer probe has now been added, but it has not yet been compiled or run against the user's real Pak files. The immediate next task is to get current CI green, add safe random-access reads over the persisted SAF file descriptor, connect those reads to this probe, and report metadata for both real Pak files. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
+**Complete Gate A, then Gate B, then Gate C.** Bounded SAF positional reads and a first Rust Pak-footer probe now exist, but neither has been verified by a successful current build, and the probe has not been run against the real Pak files. The immediate next task is to diagnose the failed CI run, verify Android and Rust builds, then connect the SAF byte reader to the Pak probe (including a Rust/JNI integration decision) and report metadata for both real Pak files. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
 
 ## 8. Fixed project rules / update protocol
 
