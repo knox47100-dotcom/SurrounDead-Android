@@ -799,10 +799,13 @@ mod tests {
         assert_eq!(step_with_memory(&mut cpu, &[0x51], 0x11000, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
         assert_eq!(cpu, before);
 
+        let mut write_only_memory = GuestMemory::new();
+        write_only_memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess { read: false, write: true, execute: false }, &[]).unwrap();
+        cpu.rip = 0x11100;
         cpu.stack.set_rsp(0x7ff8).unwrap();
         cpu.gpr[4] = 0x7ff8;
         let before_pop = cpu.clone();
-        assert_eq!(step_with_memory(&mut cpu, &[0x5A], 0x11100, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
+        assert_eq!(step_with_memory(&mut cpu, &[0x5A], 0x11100, &mut write_only_memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
         assert_eq!(cpu, before_pop);
     }
     #[test]
