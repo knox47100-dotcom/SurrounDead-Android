@@ -701,3 +701,9 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - CALL/RET implementation after the stack-test fixture correction passed native ARM64 compilation and all host translator tests in push run `48654211333`; x64 inspector passed in `48654211352`. Android unit tests were still pending SDK setup.
 - A subsequent increment adds checked memory arithmetic/logical operations and LOCK rejection; its CI runs `48654495841`, `48654495798`, `48654495726` were still in progress at last check. Detailed scope and status are in [WORK_LOG.md](WORK_LOG.md).
+
+
+### Checked memory arithmetic CI result
+
+- Commit `6e11402c63bd4bba43a4b7020c95c015378f7dc8`: x64 inspector run `48654495798` passed; native ARM64 compilation and host translator tests passed in `48654495726`. Android/Kotlin unit tests were still pending SDK installation in `48654495841`.
+- This validates only the bounded checked-memory arithmetic/logical subset. Remaining CPU gaps are listed in [WORK_LOG.md](WORK_LOG.md).
