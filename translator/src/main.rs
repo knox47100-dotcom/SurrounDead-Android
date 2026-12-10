@@ -110,16 +110,47 @@ fn run_pak_probe(path: &str) -> Result<(), String> {
     println!("No se leyó el índice; no se descifró, descomprimió ni extrajo ningún recurso.");
     Ok(())
 }
+fn run_imports_tsv(path: &str) -> Result<(), String> {
+    let metadata = fs::metadata(path).map_err(|e| format!("no se pudo consultar el EXE: {e}"))?;
+    if metadata.len() > MAX_IMAGE_BYTES {
+        return Err("ejecutable supera el límite de lectura de 2 GiB".into());
+    }
+    let bytes = fs::read(path).map_err(|e| format!("error leyendo EXE: {e}"))?;
+    let pe = object::File::parse(&*bytes).map_err(|e| format!("PE no válido: {e}"))?;
+    if pe.architecture() != object::Architecture::X86_64 {
+        return Err(format!("arquitectura no compatible: {:?}", pe.architecture()));
+    }
+    let mapped = surroundead_x64_inspector::pe_image::map_pe64_image(
+        &bytes,
+        pe.relative_address_base(),
+    ).map_err(|e| format!("no se pudo inventariar PE/importaciones: {e:?}"))?;
+    let requirements = surroundead_x64_inspector::api_requirements::build_import_requirements(
+        &mapped.imports,
+        &mapped.delay_imports,
+    );
+    println!("kind\\tdll_symbol\\tfamily\\treadiness\\tiat_rva");
+    for item in requirements {
+        println!(
+            "{:?}\\t{}\\t{:?}\\t{:?}\\t0x{:08X}",
+            item.kind, item.key, item.family, item.readiness, item.iat_rva
+        );
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     let path = match args.as_slice() {
         [command, pak_path] if command == "pak-probe" => {
             return run_pak_probe(pak_path);
         }
+        [command, exe_path] if command == "imports-tsv" => {
+            return run_imports_tsv(exe_path);
+        }
         [executable] => executable,
         _ => {
             return Err(
-                "uso: surroundead-x64-inspector <SurrounDead-Win64-Shipping.exe> | pak-probe <archivo.pak>"
+                "uso: surroundead-x64-inspector <SurrounDead-Win64-Shipping.exe> | pak-probe <archivo.pak> | imports-tsv <Shipping.exe>"
                     .to_string(),
             );
         }
