@@ -381,3 +381,13 @@ Only after the real game starts:
 
 - Commit 4b7fb894d93c10f3329e3086ca1f32f7efef4905 adds the explicit `large_heap_enabled: false` value to the remaining inconsistent-measurement test fixture after source review found that initializer had not been updated with the new struct field.
 - All visible `MemorySnapshot` literals in `resource_budget.rs` now provide the new flag. This is a source inspection, not a substitute for `cargo test`; repository-wide compile validation remains pending.
+
+
+## 27. Latest continuation — Pak footer EOF validation hardening (2026-12-10)
+
+- Commit bc49c1cde0f0e66f7fd26c88d507fd4d912c527c changes the Rust footer probe to consider only the candidate layout whose serialized footer ends exactly at physical EOF. A footer-like sequence embedded earlier in the final 1 MiB is no longer accepted.
+- Commits 588480683f6884c049c4aeb3ce293bc00257c2f7 and 73987c8820bdc896ac17ef9fb02ef815bc8c77ad apply the same EOF rule to the Android/Kotlin parser.
+- Commit 63cba763b9cdc74e857a1baa4b6d75ee7ebb7ef4 adds a Kotlin regression test for a valid-looking footer followed by trailing bytes; the Rust parser change adds the matching regression test.
+- Commit ba0f5e314f1871911fa3e7739ee6e90198260c1a documents the rule and validation status in `docs/PAK_FORMAT_NOTES.md`.
+- The change is source-level only. Rust and Android tests have not been executed, and no real game PAK has been parsed. Gate A remains blocked on an actual runner/build; Gate C remains blocked on a successful app run against the two real PAK files.
+- Next: inspect current branch/CI state, verify parser source structure, then resume Gate A without blind workflow reruns. Do not start Pak index parsing until real footer metadata is confirmed.
