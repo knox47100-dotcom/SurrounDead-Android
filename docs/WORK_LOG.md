@@ -502,3 +502,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added `language_handler_for_ip` to the guest unwind registry. It returns a validated guest handler address and distinguishes EHANDLER, UHANDLER and combined flags for the function containing the guest IP.
 - Added a synthetic metadata lookup test. This is only handler discovery: it does not construct complete EXCEPTION_RECORD/CONTEXT structures, invoke `__C_specific_handler` or C++ personalities, dispatch VEH/SEH, or implement exception continuation/search/unwind semantics.
+
+
+## 84. Registered DLL entry-point dispatch bridge (2026-12-10)
+
+- Connected the guest DLL registry's validated entry-point address to `GuestProgram::run_dll_main`. Callers can invoke a registered module's DllMain with an explicit loader reason and reserved argument; modules without an entry point return `None`.
+- Added bounded entry-point setter validation (address must lie inside the registered image) and an integration test for a synthetic guest DllMain returning TRUE.
+- This still leaves loader lifecycle orchestration to the caller. The runtime does not yet automatically load dependency graphs, run process/thread notifications in Windows-correct order, handle DllMain failure rollback, or unload modules safely.
