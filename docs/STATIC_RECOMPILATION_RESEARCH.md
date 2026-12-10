@@ -153,3 +153,17 @@ This is an analysis milestone only:
 - The current block builder is not yet a verified translator input and must not be used to emit executable ARM64 code.
 
 A focused unit test covers a conditional branch with two successors and a return terminator. CI must pass before this milestone is considered validated.
+
+## Semantic inventory milestone (x64 memory and flags)
+
+The host-side inspector now supplements mnemonic/control-flow totals with a bounded semantic pass using iced-x86 InstructionInfoFactory and decoded instruction metadata. It counts:
+- valid decoded instructions;
+- instructions with memory operands and total memory operands;
+- RIP-relative memory operands, which matter when relocating x64 code;
+- instructions that read or write RFLAGS.
+
+This is still static analysis only. It does not translate instructions, prove that a function is reachable, resolve indirect calls/jump tables, model Windows exception handling, or establish ABI correctness. RIP-relative counts are not a relocation implementation. The function-table path remains bounded to at most 500,000 .pdata entries and 128 MiB of code bytes per section; the current game report's approximately 512,585 .pdata records therefore exceed the present per-run function cap and require a later chunked analysis pass before claiming complete coverage.
+
+### Translation gate
+
+No instruction should be emitted as ARM64 merely because it decodes. A future translator must separately validate operand widths, partial-register behavior, flags, memory ordering, atomic operations, exceptions, stack/unwind semantics, and all branch targets. The semantic inventory is intended to quantify those dependencies before any machine-code generation is attempted.
