@@ -56,3 +56,9 @@ The current static classifier explicitly recognizes OpenGL32, GDI32 and DWMAPI a
 6. Keep graphics and runtime execution blocked until CPU, ABI, memory, threading and API dependencies have independent proof-of-concept tests.
 
 A complete Windows compatibility layer is a major runtime project. The present classifier is an inventory aid, not an emulator and not a playable port.
+
+## Bounded dynamic-loader string probe
+
+The Rust inspector now scans up to the first 32 MiB of the PE `.rdata` section for known loader/symbol-resolution names in ASCII and UTF-16LE: LoadLibraryA/W and Ex variants, GetProcAddress, GetModuleHandleA/W, LdrLoadDll, LdrGetProcedureAddress and AddDllDirectory. It reports section-relative offsets and caps matches per encoding.
+
+This is only a static string hint. It can miss strings outside the scanned window or constructed at runtime, and it can report unused strings. It does not prove a call site, recover dynamically requested DLL names, resolve symbols, or execute code. A future step should correlate these hints with disassembly and import/call references before prioritizing any bridge.
