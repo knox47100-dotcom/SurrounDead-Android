@@ -26,6 +26,7 @@ import java.util.Locale
 
 class MainActivity : Activity() {
     companion object {
+        private const val REQUEST_GAME_FOLDER = 7412
         private const val BG = 0xFF101411.toInt()
         private const val SURFACE = 0xFF1A211C.toInt()
         private const val SURFACE_ALT = 0xFF232D25.toInt()
