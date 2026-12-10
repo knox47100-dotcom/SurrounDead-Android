@@ -99,3 +99,8 @@ The Rust memory planner now accepts an explicit `large_heap_enabled` flag and se
 - The graphics profile now rounds extents downward and clamps to the physical device maximum; a 7-pixel maximum regression case prevents an 8-pixel alignment step from exceeding the reported limit.
 - The memory planner validates the selected heap-guidance class, rather than always requiring a nonzero normal class even when largeHeap is explicitly enabled. A regression test covers the selected large class. The app still does not opt into largeHeap; this test validates policy consistency only.
 - Required validation remains `cargo fmt --manifest-path translator/Cargo.toml -- --check` and `cargo test --manifest-path translator/Cargo.toml --all-targets` on a working runner. Neither test is marked passed.
+
+
+## Inventory boundary correctness (2026-12-10)
+
+The SAF inventory now detects a further row in the current directory after reaching the 40,000-document cap. This prevents the final directory from being silently truncated when no queued subdirectories remain. Device/provider testing remains pending.
