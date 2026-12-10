@@ -401,3 +401,11 @@ Only after the real game starts:
 - Do not run more blind retries. Gate A remains blocked by Actions execution/runner provisioning; no diagnostics APK or game APK was built in this continuation.
 - PR #2 remains draft and unmerged. Keep it that way.
 - Next: wait for a real Actions runner execution or use an available reproducible host build environment; only after a successful Cargo and Android build should Gate B/C validation continue. Real game Pak files still have not been parsed.
+
+
+## 29. Latest continuation — memory and graphics planner edge cases (2026-12-10)
+
+- Commit 5dd4220362083fe7f34a2cb9907b32700bbdf39a hardens `translator/src/graphics_profile.rs`: render extents are aligned downward where possible and clamped to the Vulkan-reported maximum. Added a regression test with a synthetic 7-pixel maximum to ensure the alignment step cannot exceed the device limit.
+- Commit fe57156236bf16e0ba1eda6da397fa39dc81a839 hardens `translator/src/resource_budget.rs`: validation now checks the selected heap-guidance class. An explicitly enabled largeHeap profile can use a valid large class even if the normal class field is zero; normal app mode still requires the normal class. Added a regression test. This does not enable largeHeap in the Android manifest.
+- Updated `docs/LOW_RAM_3GB_STRATEGY.md` and `docs/BUILD_AND_VALIDATION_CHECKLIST.md` with the policy and verification status.
+- These are source-level corrections only. Cargo formatting/tests and Android builds have not run successfully; no playable APK exists. Continue with static review and wait for a runner that actually executes steps; do not interpret runner-start failures as compiler diagnostics.
