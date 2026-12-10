@@ -157,3 +157,16 @@ Diagnostics artifact:
 - Download: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48631762904/artifacts/16447433023
 
 This completes the CI/build recovery task and Gate A for the diagnostic/research foundation. **It does not produce a playable SurrounDead port.** The artifact is explicitly a diagnostics APK. Gate B still requires real-device SAF provider tests; Gate C still requires reading and validating the two actual game Pak files. No Pak index, VFS, game runtime, renderer or gameplay has been implemented.
+
+
+## Task 3 — POCO C71 SAF and real Pak footer validation (2026-12-10)
+
+The existing Android diagnostics app already runs `GamePackageInspector` against the selected SAF tree and calls `PakFooterProbe` for each discovered Pak (up to eight). The Kotlin probe reads only the final 1 MiB using positional reads and accepts only a known footer layout ending at physical EOF. It reports version, footer offset, index offset/size, encryption state, key GUID, frozen flag and declared compression method names. It does not parse or mount the Pak index.
+
+- Added `docs/DEVICE_PAK_VALIDATION.md` with the exact on-device procedure and Gate B/C acceptance criteria.
+- Automated foundation is green on validated commit d286ae94f22aca25d4f01e465e3270114d856b45: 126 Rust tests, 5 Python tests, ARM64 target check and Android Gradle assembleDebug/artifact upload.
+- **Gate B is pending:** the diagnostics APK must be installed and exercised on the actual POCO C71; persisted SAF permission and the selected provider's seekable descriptor behavior cannot be verified by hosted CI.
+- **Gate C is pending:** no real game Pak footer report has been returned yet. Synthetic tests do not prove the user's actual Pak versions or layout.
+- Keep all game files on the user's device. Do not upload or commit Pak files, EXEs or extracted assets to this public repository. Only the PAK FOOTER report section and any exact provider error are needed.
+- The known successful diagnostics artifact is run 48631762904, artifact 16447433023. A later successful Android run may provide a newer artifact.
+- Do not start index parsing until actual footer metadata is captured and reviewed. Even a footer pass does not mean the index is parsed, decryptable or mountable.
