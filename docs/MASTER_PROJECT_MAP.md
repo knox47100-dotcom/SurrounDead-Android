@@ -544,3 +544,13 @@ Task 3 must not be described as a simple API-wrapper exercise: it depends on a v
 | H — Release APK | **Not started** | Requires real game startup and repeatable gameplay on POCO C71; no playable APK exists. |
 
 Do not assign an overall percentage to A–H by counting files or planned modules. Gates E–H depend on real execution evidence, not documentation volume. Keep the branch draft/unmerged and do not produce a diagnostics APK under the current no-artifact policy.
+
+
+## 41. Task 3A — on-device import census completed in source (2026-12-10)
+
+- Commit 2d51b58ca9a1a706b97ae93b9eb2a0b4d31da495 extends the Android PE metadata inspector's import records with the corresponding IAT RVA for both normal and delay-load imports.
+- Commit 9851cf6c4329647a5b8ffdbb24cb98b1e3db7def adds a bounded TSV section to the existing phone-side inventory report: kind, DLL, symbol/ordinal and IAT RVA, capped at 20,000 records with an explicit truncation warning.
+- Commit 86130e0bc697c9865c99355a42cf12093d93d232 ensures unresolved/bound IAT name entries remain typed records instead of mixing raw strings with parsed symbols.
+- The focused host-side `imports-tsv` command remains available as a second path. Neither path executes or modifies the original executable.
+- CI for the Android-side Kotlin change is running at this note; no compile/test pass is claimed until the workflow completes. A new report from the actual POCO C71 is still required to observe the exact 38-DLL symbol inventory and its IAT RVAs.
+- This advances Task 3A source support. It does not complete Task 3: dynamic lookup reachability, full ABI thunks, real Win32 implementations and startup execution remain blocked by the missing x64 guest runtime and Gate E NO-GO.
