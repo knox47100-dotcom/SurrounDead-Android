@@ -294,9 +294,10 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words[0], 0x2A0103E0); // ORR W0, WZR, W1
-        assert_eq!(words[1], 0x72A24680); // MOVK W2, #0x1234, LSL #16
-        assert_eq!(words[2], 0xB9400460); // LDR W0, [X3, #4]
-        assert_eq!(words[3], 0xB9000AC0); // STR W0, [X6, #8]
+        assert_eq!(words[1], 0x528ACF02); // MOVZ W2, #0x5678
+        assert_eq!(words[2], 0x72A24682); // MOVK W2, #0x1234, LSL #16
+        assert_eq!(words[3], 0xB9400460); // LDR W0, [X3, #4]
+        assert_eq!(words[4], 0xB90008C0); // STR W0, [X6, #8]
     }
 
     #[test]
