@@ -327,3 +327,8 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `269050571bda7118a21751bf1ea1b9e804d03db8`: added a bounded `GetSystemInfo` bridge handler that writes the 48-byte x64 `SYSTEM_INFO` layout into guest memory. It reports AMD64 guest architecture, 4 KiB pages, 64 KiB allocation granularity and a conservative single-processor guest view, rather than leaking the ARM64 host architecture.
 - Added a bridge-call test checking guest architecture, page size, processor fields, allocation granularity and return flow.
 - First CI exposed a test-only compile error: the test called a nonexistent 16-bit read helper. Fixed the assertion to use the checked byte-read API in commit `df4a475745d2339deb81a85026b8b9624399a031`. The initial implementation also passed the ARM64 compile step; full CI for the correction remains to be confirmed. This is a compatibility shim, not a complete Windows system-information implementation.
+### 2026-12-10 — native system-information alias
+
+- Commit `13335e26598a1990bc017ae52cac71b0c8a2d6d4`: added `GetNativeSystemInfo` as an alias of the bounded x64 guest `SYSTEM_INFO` response. This is the correct guest-facing behavior when the process itself is AMD64; the handler does not expose the ARM64 host architecture.
+- Extended the bridge test to call both `GetSystemInfo` and `GetNativeSystemInfo`, verify the full 48-byte result is identical, and verify each guest call returns through its own stack frame.
+- The previous `GetSystemInfo` correction commit `df4a475745d2339deb81a85026b8b9624399a031` has successful native, x64-inspector and Android/translator workflow runs (`48663461427`, `48663461537`, `48663461422`). The new alias commit still requires its own CI validation. No APK was packaged.
