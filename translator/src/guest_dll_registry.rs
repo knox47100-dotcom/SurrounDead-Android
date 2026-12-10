@@ -20,6 +20,8 @@ pub struct GuestDllModule {
     pub image_size: u64,
     pub entry_point: Option<u64>,
     pub exports: PeExportTable,
+    /// Windows-style LoadLibrary reference count; mapping ownership stays with the loader.
+    pub reference_count: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,6 +41,8 @@ pub enum GuestDllError {
     Dispatch(DispatchError),
     GuestMemory(GuestMemoryError),
     InvalidGuestSymbolString,
+    InvalidGuestModuleString,
+    ModuleReferenceCountOverflow,
     ApiSet(ApiSetError),
     Peb(GuestPebError),
 }
@@ -59,6 +63,41 @@ impl GuestDllRegistry {
     }
 
     pub fn module_count(&self) -> usize { self.modules.len() }
+
+    pub fn get_module_handle_a_from_guest(&self, pointer: u64, memory: &GuestMemory) -> Result<u64, GuestDllError> {
+        let bytes = read_guest_ansi_z(pointer, memory)?;
+        let name = std::str::from_utf8(&bytes).map_err(|_| GuestDllError::InvalidGuestModuleString)?;
+        self.module_handle(name)
+    }
+
+    pub fn get_module_handle_w_from_guest(&self, pointer: u64, memory: &GuestMemory) -> Result<u64, GuestDllError> {
+        let units = read_guest_utf16_z(pointer, memory)?;
+        let name = String::from_utf16(&units).map_err(|_| GuestDllError::InvalidGuestModuleString)?;
+        self.module_handle(&name)
+    }
+
+    pub fn acquire_module(&mut self, name: &str) -> Result<u32, GuestDllError> {
+        let key = normalize_module(name)?;
+        let module = self.modules.get_mut(&key).ok_or(GuestDllError::UnknownModule(key))?;
+        module.reference_count = module.reference_count.checked_add(1)
+            .ok_or(GuestDllError::ModuleReferenceCountOverflow)?;
+        Ok(module.reference_count)
+    }
+
+    /// At zero, removes registry metadata only; the owning loader must perform
+    /// notifications, prove the module is idle, and unmap its guest regions.
+    pub fn release_module_reference(&mut self, name: &str) -> Result<(u32, Option<GuestDllModule>), GuestDllError> {
+        let key = normalize_module(name)?;
+        let module = self.modules.get_mut(&key).ok_or(GuestDllError::UnknownModule(key.clone()))?;
+        if module.reference_count == 0 { return Err(GuestDllError::InvalidImageRange); }
+        module.reference_count -= 1;
+        let remaining = module.reference_count;
+        if remaining == 0 {
+            Ok((0, self.modules.remove(&key)))
+        } else {
+            Ok((remaining, None))
+        }
+    }
 
     /// Resolve GetProcAddress' LPCSTR argument directly from bounded guest memory.
     /// Values <= 0xffff are treated as MAKEINTRESOURCE-style ordinals.
@@ -215,7 +254,7 @@ impl GuestDllRegistry {
             return Err(GuestDllError::DuplicateModule(normalized));
         }
         self.modules.insert(normalized.clone(), GuestDllModule {
-            name: normalized, guest_base, image_size, entry_point: None, exports,
+            name: normalized, guest_base, image_size, entry_point: None, exports, reference_count: 1,
         });
         Ok(())
     }
@@ -369,6 +408,38 @@ impl GuestDllRegistry {
         }
         Ok(resolved)
     }
+}
+
+fn read_guest_ansi_z(pointer: u64, memory: &GuestMemory) -> Result<Vec<u8>, GuestDllError> {
+    if pointer == 0 { return Err(GuestDllError::InvalidGuestModuleString); }
+    let mut bytes = Vec::new();
+    for offset in 0..32_768u64 {
+        let address = pointer.checked_add(offset).ok_or(GuestDllError::AddressOverflow)?;
+        let byte = memory.read(address, 1).map_err(GuestDllError::GuestMemory)?[0];
+        if byte == 0 {
+            if bytes.is_empty() { return Err(GuestDllError::InvalidGuestModuleString); }
+            return Ok(bytes);
+        }
+        bytes.push(byte);
+    }
+    Err(GuestDllError::InvalidGuestModuleString)
+}
+
+fn read_guest_utf16_z(pointer: u64, memory: &GuestMemory) -> Result<Vec<u16>, GuestDllError> {
+    if pointer == 0 || pointer % 2 != 0 { return Err(GuestDllError::InvalidGuestModuleString); }
+    let mut units = Vec::new();
+    for index in 0..16_384u64 {
+        let offset = index.checked_mul(2).ok_or(GuestDllError::AddressOverflow)?;
+        let address = pointer.checked_add(offset).ok_or(GuestDllError::AddressOverflow)?;
+        let bytes = memory.read(address, 2).map_err(GuestDllError::GuestMemory)?;
+        let unit = u16::from_le_bytes([bytes[0], bytes[1]]);
+        if unit == 0 {
+            if units.is_empty() { return Err(GuestDllError::InvalidGuestModuleString); }
+            return Ok(units);
+        }
+        units.push(unit);
+    }
+    Err(GuestDllError::InvalidGuestModuleString)
 }
 
 fn normalize_module(name: &str) -> Result<String, GuestDllError> {
@@ -569,6 +640,38 @@ mod tests {
         memory.map(0xB0000, 16, GuestMemoryAccess::READ_ONLY, b"Open\0").unwrap();
         assert_eq!(registry.get_proc_address_from_guest(0xA000, 0xB0000, &memory), Ok(0xA200));
         assert_eq!(registry.get_proc_address_from_guest(0xA000, 1, &memory), Ok(0xA200));
+    }
+
+
+    #[test]
+    fn get_module_handle_reads_bounded_ansi_and_utf16_names() {
+        let mut registry = GuestDllRegistry::new(8);
+        registry.register_module("kernel32.dll", 0x7100_0000, 0x10000,
+            exports(&[("Sleep", 0x1200)], &[])).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x20_000, 0x1000,
+            crate::guest_memory::GuestMemoryAccess { read: true, write: true, execute: false }, &[]).unwrap();
+        memory.write(0x20_100, b"KERNEL32.DLL\\0").unwrap();
+        let wide: Vec<u8> = "kernel32.dll".encode_utf16().flat_map(u16::to_le_bytes).chain([0, 0]).collect();
+        memory.write(0x20_200, &wide).unwrap();
+        assert_eq!(registry.get_module_handle_a_from_guest(0x20_100, &memory), Ok(0x7100_0000));
+        assert_eq!(registry.get_module_handle_w_from_guest(0x20_200, &memory), Ok(0x7100_0000));
+        assert_eq!(registry.get_module_handle_a_from_guest(0, &memory), Err(GuestDllError::InvalidGuestModuleString));
+    }
+
+    #[test]
+    fn module_reference_counts_remove_only_registry_metadata_at_zero() {
+        let mut registry = GuestDllRegistry::new(8);
+        registry.register_module("kernel32", 0x7100_0000, 0x10000,
+            exports(&[("Sleep", 0x1200)], &[])).unwrap();
+        assert_eq!(registry.acquire_module("KERNEL32.DLL"), Ok(2));
+        let (remaining, removed) = registry.release_module_reference("kernel32").unwrap();
+        assert_eq!(remaining, 1);
+        assert!(removed.is_none());
+        let (remaining, removed) = registry.release_module_reference("kernel32.dll").unwrap();
+        assert_eq!(remaining, 0);
+        assert_eq!(removed.unwrap().reference_count, 0);
+        assert_eq!(registry.module_count(), 0);
     }
 
 }
