@@ -177,11 +177,7 @@ mod tests {
     #[test]
     fn translates_simple_64_bit_memory_load_and_store() {
         // mov rax, [rcx]; mov [rdx], rax
-        let result = translate_x64_subset(
-            &[0x48, 0x8B, 0x01, 0x48, 0x89, 0x02],
-            0x1000,
-        )
-        .unwrap();
+        let result = translate_x64_subset(&[0x48, 0x8B, 0x01, 0x48, 0x89, 0x02], 0x1000).unwrap();
         assert_eq!(result.instruction_count, 2);
         let words: Vec<u32> = result
             .code
