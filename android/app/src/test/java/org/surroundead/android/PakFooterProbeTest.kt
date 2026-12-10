@@ -73,7 +73,7 @@ class PakFooterProbeTest {
             val bytes = footerFile(version = 8, methodCount = methodCount)
             val result = requireNotNull(PakFooterProbe.parse(bytes.size.toLong(), 0L, bytes))
             assertEquals(8L, result.version)
-            assertEquals(listOf("Zlib", "Oodle", "LZ4", "Zstd").take(methodCount), result.compressionMethods)
+            assertEquals(listOf("Zlib", "Oodle", "LZ4", "Zstd", "Extra").take(methodCount), result.compressionMethods)
         }
     }
 
@@ -133,7 +133,7 @@ class PakFooterProbeTest {
 
         val malformed = footerFile(version = 11, methodCount = 5)
         val methodStart = 128 + 17 + 44
-        malformed[methodStart + 4] = 0x41
+        malformed[methodStart + 2] = 0
         assertNull(PakFooterProbe.parse(malformed.size.toLong(), 0L, malformed))
     }
 }
