@@ -1,5 +1,11 @@
 use object::{Object, ObjectSection, SectionKind};
-use std::{collections::BTreeMap, env, fs, io::{Read, Seek, SeekFrom}, process};
+use std::{
+    collections::BTreeMap,
+    env,
+    fs,
+    io::{Read, Seek, SeekFrom},
+    process,
+};
 
 const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 128 * 1024 * 1024;
@@ -54,9 +60,12 @@ fn merge_semantics(
 
 
 fn run_pak_probe(path: &str) -> Result<(), String> {
-    let metadata = fs::metadata(path).map_err(|e| format!("no se pudo consultar el PAK: {e}"))?;
+    let metadata =
+        fs::metadata(path).map_err(|e| format!("no se pudo consultar el PAK: {e}"))?;
     let file_size = metadata.len();
-    let tail_len = file_size.min(surroundead_x64_inspector::pak_probe::MAX_TAIL_SCAN_BYTES as u64) as usize;
+    let tail_len = file_size.min(
+        surroundead_x64_inspector::pak_probe::MAX_TAIL_SCAN_BYTES as u64,
+    ) as usize;
     let tail_offset = file_size - tail_len as u64;
     let mut file = fs::File::open(path).map_err(|e| format!("no se pudo abrir el PAK: {e}"))?;
     file.seek(SeekFrom::Start(tail_offset))
@@ -72,26 +81,41 @@ fn run_pak_probe(path: &str) -> Result<(), String> {
     )
     .map_err(|error| format!("footer Pak no reconocido o inválido: {error:?}"))?;
 
-    let hash = footer.index_hash_sha1.iter().map(|byte| format!("{byte:02X}")).collect::<String>();
-    let guid = footer.encryption_key_guid.map(|bytes| {
-        bytes.iter().map(|byte| format!("{byte:02X}")).collect::<String>()
-    }).unwrap_or_else(|| "no presente".to_string());
+    let hash = footer
+        .index_hash_sha1
+        .iter()
+        .map(|byte| format!("{byte:02X}"))
+        .collect::<String>();
+    let guid = footer
+        .encryption_key_guid
+        .map(|bytes| {
+            bytes
+                .iter()
+                .map(|byte| format!("{byte:02X}"))
+                .collect::<String>()
+        })
+        .unwrap_or_else(|| "no presente".to_string());
 
     println!("PAK FOOTER — SOLO LECTURA");
     println!("Archivo: {path}");
     println!("Tamaño: {file_size} bytes");
     println!("Versión: {}", footer.version);
     println!("Inicio del footer: {}", footer.footer_offset);
-    println!("Índice: offset={} tamaño={}", footer.index_offset, footer.index_size);
+    println!(
+        "Índice: offset={} tamaño={}",
+        footer.index_offset, footer.index_size
+    );
     println!("SHA-1 declarado del índice: {hash}");
     println!("Índice cifrado: {:?}", footer.encrypted_index);
     println!("GUID de clave: {guid}");
     println!("Índice congelado: {:?}", footer.frozen_index);
-    println!("Métodos declarados: {}", footer.compression_methods.join(", "));
+    println!(
+        "Métodos declarados: {}",
+        footer.compression_methods.join(", ")
+    );
     println!("No se leyó el índice; no se descifró, descomprimió ni extrajo ningún recurso.");
     Ok(())
 }
-
 fn run() -> Result<(), String> {
     let args: Vec<String> = env::args().skip(1).collect();
     let path = match args.as_slice() {
