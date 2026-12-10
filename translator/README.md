@@ -27,7 +27,7 @@ The CLI now also reads x64 `.pdata` runtime-function records and, when ranges ma
 The `arm64` module is a deliberately fail-closed encoder prototype, not yet a usable recompiler. It currently translates only:
 - `NOP` and plain `RET`;
 - direct unconditional `JMP` within a bounded function;
-- register-to-register `CMP` (32/64-bit) and a limited set of direct conditional branches (`JE/JNE`, unsigned/signed comparisons, sign and overflow), using two-pass internal-target fixups;
+- register-to-register `CMP` and `SUB` (32/64-bit) plus a limited set of direct conditional branches (`JE/JNE`, unsigned/signed comparisons, sign and overflow), using two-pass internal-target fixups;
 - 64-bit register-to-register `MOV`;
 - 64-bit immediate `MOV`;
 - simple 64-bit `MOV` loads/stores through one base register with no index or displacement.
@@ -39,4 +39,4 @@ The CI suite checks emitted AArch64 instruction words for the supported 32-bit a
 
 ## Internal direct-branch fixup proof
 
-`translate_x64_function_subset` now performs a bounded two-pass translation for the tiny supported instruction subset, direct unconditional `JMP`, register-to-register `CMP`, and a limited set of direct conditional branches. It records each x64 instruction boundary, emits placeholder AArch64 `B` words, and patches only targets that map to an instruction boundary inside the same function. It rejects external targets, targets into the middle of an instruction, and branches outside the AArch64 imm26 range. Tests cover forward and backward unconditional and conditional branches, compare encodings, and rejected unsupported conditions/targets. The supported conditional branches consume flags set by the immediately preceding supported CMP unless intervening translated instructions are flag-neutral. This is a control-flow/linking primitive only; it is not a complete function translator and does not make the game executable.
+`translate_x64_function_subset` now performs a bounded two-pass translation for the tiny supported instruction subset, direct unconditional `JMP`, register-to-register `CMP`/`SUB`, and a limited set of direct conditional branches. It records each x64 instruction boundary, emits placeholder AArch64 `B` words, and patches only targets that map to an instruction boundary inside the same function. It rejects external targets, targets into the middle of an instruction, and branches outside the AArch64 imm26 range. Tests cover forward and backward unconditional and conditional branches, compare/subtract encodings, and rejected unsupported conditions/targets. The supported conditional branches consume flags set by the immediately preceding supported CMP unless intervening translated instructions are flag-neutral. This is a control-flow/linking primitive only; it is not a complete function translator and does not make the game executable.
