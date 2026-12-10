@@ -298,3 +298,14 @@ Only after the real game starts:
 - This improves the import inventory only. No Windows API function is implemented or bound; dynamic LoadLibrary/GetProcAddress use is not fully discovered; the x64-to-ARM64 ABI bridge remains a description/prototype, not a callable trampoline.
 - CI/build remains unverified until a workflow actually starts a runner and executes tests. Do not infer compile success from a GitHub source commit.
 - Next sequence: validate CI; run the inspector on the actual Shipping EXE and capture exact symbol-level import data; then deepen static dynamic-load discovery and select one bounded subsystem for a tested proof of concept. Graphics/runtime execution remain blocked.
+
+
+## 19. Latest continuation — static dynamic-loader hints (2026-12-10)
+
+- Commit aa5c8c84f6787ed3e1029db9f822bb3b792c1867 adds `translator/src/dynamic_load_probe.rs`, a bounded static scanner for known Windows dynamic-loader API-name strings in ASCII and UTF-16LE.
+- Commit 351335e637fd42ff9f7490f6ecc0078fe4f334d4 registers the module.
+- Commit 19d6ed94da6e0652b5f8188f4fad88a55dfa978c integrates the scan into the PE inspector. It examines at most the first 32 MiB of `.rdata`, reports section-relative offsets and caps hits per encoding.
+- Commit 63d1822c95fa8975da70047d1859ad4ac269cf30 documents the limits in `docs/WINDOWS_API_BRIDGE_MATRIX.md`.
+- Synthetic unit tests cover ASCII, UTF-16LE, case-insensitive matching, empty input and hit limits. They have not been executed in CI because the current Actions jobs still fail before any runner is assigned.
+- A matching string is not proof of a call site or runtime use; strings can be unused, constructed dynamically, or outside the scanned 32 MiB window. No dynamic DLL resolution is implemented.
+- Next: inspect the latest Actions jobs; if still pre-runner, preserve the evidence and do not retry blindly. Then obtain a successful host build/test and run this scanner on the actual Shipping executable. Continue correlating loader hints with disassembly and exact imported symbols before implementing any API bridge.
