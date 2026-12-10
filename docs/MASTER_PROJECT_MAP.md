@@ -255,3 +255,13 @@ Only after the real game starts:
 - Current branch Actions runs still fail before runner assignment. Latest sampled jobs show runner_id 0, zero steps and no job logs. No compile/test result is available.
 - No real game Pak footer has been inspected. No Pak index parser, decryption, decompression or virtual filesystem is implemented.
 - Next: successful build/test execution, then real-Pak footer verification. Keep Gates D–H blocked until earlier evidence exists.
+
+
+## 15. Latest continuation — remembered-folder lifecycle (2026-12-10)
+
+- Commit 08a229d29171b703125f0eb65e5e97b362587ad5 adds an explicit `GameFolderAccess.forget(context)` path. It releases the app's persisted read permission when possible and removes the stored SAF tree URI. If Android/provider already revoked access, the cleanup still removes the stale preference.
+- Commit d713788b54a2d1ed7007f0d46d53d3a5d8539639 exposes the remembered tree URI internally for the UI's rescan action.
+- Commit 5a94b1845fcafce965c35d5442a408e86ee861ea adds two controls to Diagnostics: rescan the previously selected folder without opening the picker again, and revoke/forget the saved folder permission.
+- These changes preserve read-only access to game data. They do not copy, modify, execute or extract the user's files.
+- Current Android push runs 48612484397 and 48612503001 still fail before runner assignment. Both jobs report runner_id 0, empty runner name and zero steps. This is not a Kotlin compile result; current branch remains unverified.
+- Next: restore actual build execution, then test SAF persistence, rescan, permission revocation, short reads and provider errors on Android. Do not start a Pak index parser until real footer reports are available.
