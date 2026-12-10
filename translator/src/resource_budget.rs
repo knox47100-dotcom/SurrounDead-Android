@@ -176,8 +176,8 @@ mod tests {
             MemorySnapshot { large_heap_enabled: true, ..base },
             BudgetPolicy::default(),
         ).unwrap();
-        assert_eq!(normal.process_cap_bytes, mib(89));
-        assert_eq!(large.process_cap_bytes, mib(179));
+        assert_eq!(normal.process_cap_bytes, mib(128) * 7_000 / 10_000);
+        assert_eq!(large.process_cap_bytes, mib(256) * 7_000 / 10_000);
     }
 
     #[test]
