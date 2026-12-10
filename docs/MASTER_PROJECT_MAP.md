@@ -782,3 +782,8 @@ Do not assign an overall percentage to A–H by counting files or planned module
 ### Guest thread metadata migration correction
 
 - Adding per-thread LastError/ProcessId/ThreadId exposed one additional test initializer in `abi_marshalling.rs`; corrected in `69d5593b34682be854b4c5c116c32799f10b8350`. Re-run CI before validating this increment.
+
+
+### Per-thread Win32 state CI result
+
+- Revision `fbdae2af5d2961993af723e44f98e7a1f702ee9e` passed host translator tests and Android ARM64 compilation in native run `48657371681`. The missing ABI-test initializer was corrected first. Android/Kotlin tests were not part of this run.
