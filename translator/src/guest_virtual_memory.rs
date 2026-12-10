@@ -235,6 +235,28 @@ mod tests {
     }
 
     #[test]
+    fn protect_with_output_supports_output_inside_the_protected_allocation() {
+        let mut memory = GuestMemory::new();
+        let mut allocator = GuestVirtualMemory::default();
+        let base = allocator
+            .allocate(&mut memory, None, 0x1000, GuestMemoryAccess::READ_WRITE)
+            .unwrap();
+        assert_eq!(
+            allocator.protect_with_output(
+                &mut memory,
+                base,
+                0x1000,
+                GuestMemoryAccess::READ_ONLY,
+                base,
+                0x04,
+            ),
+            Ok(GuestMemoryAccess::READ_WRITE)
+        );
+        assert_eq!(memory.read_u32(base), Ok(0x04));
+        assert_eq!(memory.write_u32(base, 0), Err(GuestMemoryError::AccessDenied));
+    }
+
+    #[test]
     fn requested_addresses_require_windows_allocation_granularity() {
         let mut memory = GuestMemory::new();
         let mut allocator = GuestVirtualMemory::default();
