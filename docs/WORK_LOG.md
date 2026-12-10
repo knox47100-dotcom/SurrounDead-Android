@@ -177,3 +177,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Corrected stack-test commit `546d236811307abb235de9ba2fda94e23e8584fe`: x64 inspector push run `48654211352` passed; native research push run `48654211333` passed both Android ARM64 compilation and all host translator tests. The Android source-test push run `48654211318` was still installing Android SDK packages at last check; Kotlin unit tests had not started.
 - The PR checks on `1ac94dc8991798d9a30289f6b4fa6b66e877a975` were still in progress at last check (native run `48654276837`, x64 run `48654276847`, Android run `48654276915`).
 - Later code commit `6e11402c63bd4bba43a4b7020c95c015378f7dc8` adds checked memory ADD/SUB/CMP/AND/OR/XOR/TEST and rejects LOCK-prefixed operations. Its push workflows `48654495841`, `48654495798`, and `48654495726` were running; ARM64 compilation, host tests and x64 tests were not yet complete. Do not mark this increment validated yet.
+
+
+### CI checkpoint — checked memory arithmetic/logical subset
+
+- Code commit `6e11402c63bd4bba43a4b7020c95c015378f7dc8`: x64 inspector push run `48654495798` passed; native research push run `48654495726` passed Android ARM64 compilation and host translator tests. The Android source-test push run `48654495841` was still installing SDK platform/build tools at last check; Kotlin unit tests had not started.
+- The memory arithmetic tests cover memory-destination ADD, register-destination ADD from memory, CMP flags, XOR memory, TEST without destination write, LOCK rejection, and no state mutation on write permission fault.
+- This subset is now validated on host and ARM64 compile, but Android/Kotlin tests are still pending. It is not a full x64 CPU: byte/word register views, immediate forms, indirect branches, SIMD, atomics and broad memory semantics remain missing.
