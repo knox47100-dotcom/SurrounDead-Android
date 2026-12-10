@@ -1004,7 +1004,7 @@ mod tests {
         let words: Vec<u32> = negative.code.chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(words, [0xD2800000, 0xF2BFFFE0, 0xF2DFFFE0, 0xF2FFFFE0]);
+        assert_eq!(words, [0xD29FFFE0, 0xF2BFFFE0, 0xF2DFFFE0, 0xF2FFFFE0]);
 
         // A positive imm32 must remain zero-extended.
         let positive = translate_x64_subset(
@@ -1014,7 +1014,7 @@ mod tests {
         let positive_words: Vec<u32> = positive.code.chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(positive_words, [0xD282AF00, 0xF2A24680]);
+        assert_eq!(positive_words, [0xD28ACF00, 0xF2A24680]);
     }
 
     #[test]
