@@ -78,7 +78,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 
 ## Recent bounded translator increment
 
-The function-level x64-to-AArch64 subset now includes register-source `MOVSXD r64, r32`, lowered to AArch64 `SXTW`. Tests cover sign extension, extended registers, and fail-closed rejection of memory-source forms. This is a narrow instruction-coverage increment only; it does not change the runtime readiness or playable-port status. CI validation is required before treating the change as verified.
+The function-level x64-to-AArch64 subset now includes `MOVSXD r64, r/m32`: register sources lower to AArch64 `SXTW`, and a bounded base-plus-positive-displacement memory source lowers to `LDRSW`. Tests cover sign extension, extended registers, the memory load encoding, and fail-closed rejection of indexed/negative-displacement forms. This is a narrow instruction-coverage increment only; it does not change runtime readiness or playable-port status. CI validation is required before treating the change as verified.
 
 ## 5. Implementation status — distinguish real code from plans
 
