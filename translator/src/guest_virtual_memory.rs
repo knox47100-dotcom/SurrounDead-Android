@@ -145,6 +145,31 @@ impl GuestVirtualMemory {
         Ok(())
     }
 
+    /// Change protection and write the old Windows protection value as one
+    /// checked operation. The output pointer may alias the target allocation.
+    pub fn protect_with_output(
+        &mut self,
+        memory: &mut GuestMemory,
+        base: u64,
+        size: usize,
+        access: GuestMemoryAccess,
+        output_address: u64,
+        old_protection: u32,
+    ) -> Result<GuestMemoryAccess, GuestVirtualMemoryError> {
+        let allocation = self
+            .allocations
+            .get(&base)
+            .copied()
+            .ok_or(GuestVirtualMemoryError::UnknownAllocation)?;
+        if size != allocation.requested_size {
+            return Err(GuestVirtualMemoryError::SizeMismatch);
+        }
+        let old_access =
+            memory.protect_with_u32_output(base, access, output_address, old_protection)?;
+        self.allocations.get_mut(&base).expect("allocation checked above").access = access;
+        Ok(old_access)
+    }
+
     /// Change protection for one complete allocation. Partial-page protection
     /// is deliberately rejected until GuestMemory supports page subranges.
     pub fn protect(
