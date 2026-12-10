@@ -66,7 +66,8 @@ Task 3 is not complete until all of the following are true:
 - [x] Subsystem classification model exists in `translator/src/api_requirements.rs`.
 - [x] PE mapper inventories normal and delay-load imports and preserves IAT RVAs.
 - [x] Focused CLI mode emits a tab-separated per-symbol import census without executing the PE.
-- [x] Inspector can print a deterministic per-symbol TSV census (normal/delay kind, DLL!symbol-or-ordinal, family, readiness, IAT RVA); synthetic tests cover unknown imports and repeated symbols at distinct IAT slots. The CLI now also has a focused `imports-tsv <Shipping.exe>` mode, so the import census can be captured without the full instruction report. The actual proprietary Shipping EXE has not yet been run through this output.
+- [x] Android folder inspector now includes normal/delay import kind and each symbol's IAT RVA in a bounded TSV report.
+- [x] Inspector can print a deterministic per-symbol TSV census (normal/delay kind, DLL!symbol-or-ordinal, family, readiness, IAT RVA); synthetic tests cover unknown imports and repeated symbols at distinct IAT slots. The CLI now also has a focused `imports-tsv <Shipping.exe>` mode, so the import census can be captured without the full instruction report. The Android on-device PE inspector now also emits a bounded TSV section (up to 20,000 records) with import kind, DLL, symbol/ordinal and IAT RVA. This lets the existing phone-side report capture the exact imports without copying the proprietary EXE elsewhere. The new Kotlin path is awaiting CI and a fresh on-device report.
 - [ ] Dynamic import/GetProcAddress target inventory confirmed from the actual Shipping EXE (bounded .rdata strings are only candidates, not call-site proof).
 - [ ] Guest ABI and call-thunk implementation.
 - [ ] Real Windows API replacements.
