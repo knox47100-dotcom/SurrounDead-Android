@@ -13,6 +13,7 @@ pub struct GuestDllModule {
     pub name: String,
     pub guest_base: u64,
     pub image_size: u64,
+    pub entry_point: Option<u64>,
     pub exports: PeExportTable,
 }
 
@@ -49,6 +50,12 @@ impl GuestDllRegistry {
 
     pub fn module_count(&self) -> usize { self.modules.len() }
 
+    pub fn entry_point(&self, name: &str) -> Result<Option<u64>, GuestDllError> {
+        let key = normalize_module(name)?;
+        self.modules.get(&key).map(|module| module.entry_point)
+            .ok_or(GuestDllError::UnknownModule(key))
+    }
+
     /// Parse and register a PE DLL's exports for its chosen guest base.
     /// The caller must separately map this DLL into GuestMemory before executing
     /// code or publishing its addresses to another image's IAT.
@@ -62,7 +69,14 @@ impl GuestDllRegistry {
         let image = map_pe64_image(file, guest_base)?;
         let (export_rva, export_size) = read_pe_data_directory(file, 0)?;
         let exports = parse_pe_exports(&image.image, export_rva, export_size, max_exports)?;
-        self.register_module(name, guest_base, u64::from(image.size_of_image), exports)
+        let entry_point = if image.entry_point_rva == 0 { None } else {
+            Some(guest_base.checked_add(u64::from(image.entry_point_rva)).ok_or(GuestDllError::AddressOverflow)?)
+        };
+        self.register_module(name, guest_base, u64::from(image.size_of_image), exports)?;
+        if let Some(module) = self.modules.get_mut(&normalize_module(name)?) {
+            module.entry_point = entry_point;
+        }
+        Ok(())
     }
 
 
@@ -81,7 +95,7 @@ impl GuestDllRegistry {
             return Err(GuestDllError::DuplicateModule(normalized));
         }
         self.modules.insert(normalized.clone(), GuestDllModule {
-            name: normalized, guest_base, image_size, exports,
+            name: normalized, guest_base, image_size, entry_point: None, exports,
         });
         Ok(())
     }
