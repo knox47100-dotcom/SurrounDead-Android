@@ -188,13 +188,22 @@ mod tests {
         let mut image = [0u8; 128];
         put_u64(&mut image, 0x10, 0x1040);
         put_u64(&mut image, 0x18, 0x1040);
-        put_u64(&mut image, 0x28, 0x1080);
-        put_u64(&mut image, 0x80, 0x1048);
-        put_u64(&mut image, 0x88, 0x1050);
+        put_u64(&mut image, 0x28, 0x1060);
+        put_u64(&mut image, 0x60, 0x1048);
+        put_u64(&mut image, 0x68, 0x1050);
+        put_u64(&mut image, 0x70, 0);
 
         assert_eq!(
             parse_tls_directory(&image, 0x1000, 0x10, 2),
-            Err(TlsError::CallbackArrayOutsideImage)
+            Ok(Some(TlsDirectory {
+                raw_data_start_va: 0x1040,
+                raw_data_end_va: 0x1040,
+                index_va: 0,
+                callbacks_va: 0x1060,
+                zero_fill: 0,
+                characteristics: 0,
+                callback_rvas: vec![0x48, 0x50],
+            }))
         );
         assert_eq!(
             parse_tls_directory(&image, 0x1000, 0x10, 1),
