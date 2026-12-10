@@ -64,6 +64,20 @@ fn emit_word(out: &mut Vec<u8>, word: u32) {
     out.extend_from_slice(&word.to_le_bytes());
 }
 
+fn emit_add_imm(out: &mut Vec<u8>, rd: u32, rn: u32, value: u32, is_64: bool) {
+    let (base, shift_bit) = if is_64 {
+        (0x91000000u32, 0x00400000u32)
+    } else {
+        (0x11000000u32, 0x00400000u32)
+    };
+    let (imm12, shift) = if value <= 0xFFF {
+        (value, 0)
+    } else {
+        (value >> 12, shift_bit)
+    };
+    emit_word(out, base | shift | (imm12 << 10) | (rn << 5) | rd);
+}
+
 fn emit_mov_imm32(out: &mut Vec<u8>, rd: u32, value: u32) {
     let low = value as u16;
     emit_word(out, 0x52800000 | ((low as u32) << 5) | rd);
@@ -110,6 +124,38 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
             });
         }
         match ins.mnemonic() {
+            Mnemonic::Lea
+                if ins.op_count() == 2
+                    && ins.op1_kind() == OpKind::Memory
+                    && ins.memory_index() == Register::None
+                    && ins.memory_displacement64() <= (0xFFFu64 << 12) =>
+            {
+                let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                    offset,
+                    reason: "LEA base must be a 64-bit GPR without index",
+                })?;
+                let displacement = ins.memory_displacement64() as u32;
+                let rd64 = gpr64(ins.op0_register());
+                let rd32 = gpr32(ins.op0_register());
+                if let Some(rd) = rd64 {
+                    if displacement == 0 {
+                        emit_word(&mut out, 0xAA0003E0 | (rn << 16) | rd);
+                    } else {
+                        emit_add_imm(&mut out, rd, rn, displacement, true);
+                    }
+                } else if let Some(rd) = rd32 {
+                    if displacement == 0 {
+                        emit_word(&mut out, 0x2A0003E0 | (rn << 16) | rd);
+                    } else {
+                        emit_add_imm(&mut out, rd, rn, displacement, false);
+                    }
+                } else {
+                    return Err(TranslationError {
+                        offset,
+                        reason: "LEA destination must be a 32-bit or 64-bit GPR",
+                    });
+                }
+            }
             Mnemonic::Nop if ins.op_count() == 0 => emit_word(&mut out, 0xD503201F),
             Mnemonic::Ret if ins.op_count() == 0 => emit_word(&mut out, 0xD65F03C0),
             Mnemonic::Mov if ins.op_count() == 2 && ins.op0_kind() == OpKind::Register => {
@@ -299,6 +345,27 @@ mod tests {
         assert_eq!(words[2], 0x72A24682); // MOVK W2, #0x1234, LSL #16
         assert_eq!(words[3], 0xB9400460); // LDR W0, [X3, #4]
         assert_eq!(words[4], 0xB90008C0); // STR W0, [X6, #8]
+    }
+
+    #[test]
+    fn translates_simple_lea_base_plus_displacement() {
+        // lea rax, [rcx+8] -> add x0, x1, #8
+        let x64 = translate_x64_subset(&[0x48, 0x8D, 0x41, 0x08], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(x64.code[..4].try_into().unwrap()),
+            0x91002020
+        );
+
+        // lea eax, [rbx+4] -> add w0, w3, #4 (zero-extends to X0).
+        let x32 = translate_x64_subset(&[0x8D, 0x43, 0x04], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(x32.code[..4].try_into().unwrap()),
+            0x11001060
+        );
+
+        // Indexed LEA and negative displacement remain unsupported.
+        assert!(translate_x64_subset(&[0x48, 0x8D, 0x04, 0x51], 0x1000).is_err());
+        assert!(translate_x64_subset(&[0x48, 0x8D, 0x41, 0xF8], 0x1000).is_err());
     }
 
     #[test]
