@@ -27,12 +27,12 @@ The CLI now also reads x64 `.pdata` runtime-function records and, when ranges ma
 The `arm64` module is a deliberately fail-closed encoder prototype, not yet a usable recompiler. It currently translates only:
 - `NOP` and plain `RET`;
 - direct unconditional `JMP` within a bounded function;
-- register-to-register `CMP` and `SUB` (32/64-bit) plus a limited set of direct conditional branches (`JE/JNE`, unsigned/signed comparisons, sign and overflow), using two-pass internal-target fixups;
+- register-to-register `CMP`, `SUB`, `AND`, `OR` and `XOR` (32/64-bit) plus a limited set of direct conditional branches (`JE/JNE`, unsigned/signed comparisons, sign and overflow), using two-pass internal-target fixups;
 - 64-bit register-to-register `MOV`;
 - 64-bit immediate `MOV`;
 - simple 64-bit `MOV` loads/stores through one base register with no index or displacement.
 
-It rejects arithmetic, conditional branches, indexed/displaced memory, SIMD, atomics, exceptions, calls, and all other forms. This is intentional: x86 flags, Windows x64 ABI, stack/unwind semantics, RIP-relative addressing and ARM64 register/state mapping need explicit implementations and tests. The emitted bytes are not executable as a game function: no code cache, general relocation/linker, calling-convention bridge, exception handling, import shims or Android process integration exists. The function-level entry point only resolves supported direct branch targets inside the supplied byte range; it does not yet translate calls, jump tables, or the full x86 flag model.
+It rejects most arithmetic, unsupported conditional branches, indexed or RIP-relative memory, SIMD, atomics, exceptions, calls, and all other forms. This is intentional: x86 flags, Windows x64 ABI, stack/unwind semantics, RIP-relative addressing and ARM64 register/state mapping need explicit implementations and tests. The emitted bytes are not executable as a game function: no code cache, general relocation/linker, calling-convention bridge, exception handling, import shims or Android process integration exists. The function-level entry point only resolves supported direct branch targets inside the supplied byte range; it does not yet translate calls, jump tables, or the full x86 flag model.
 
 The CI suite checks emitted AArch64 instruction words for the supported 32-bit and 64-bit MOV cases and verifies that unsupported addressing forms fail rather than being mistranslated. These tests validate instruction encoding only; they do not yet validate execution against x86 reference semantics.
 
@@ -40,3 +40,10 @@ The CI suite checks emitted AArch64 instruction words for the supported 32-bit a
 ## Internal direct-branch fixup proof
 
 `translate_x64_function_subset` now performs a bounded two-pass translation for the tiny supported instruction subset, direct unconditional `JMP`, register-to-register `CMP`/`SUB`, and a limited set of direct conditional branches. It records each x64 instruction boundary, emits placeholder AArch64 `B` words, and patches only targets that map to an instruction boundary inside the same function. It rejects external targets, targets into the middle of an instruction, and branches outside the AArch64 imm26 range. Tests cover forward and backward unconditional and conditional branches, compare/subtract encodings, and rejected unsupported conditions/targets. The supported conditional branches consume flags set by the immediately preceding supported CMP unless intervening translated instructions are flag-neutral. This is a control-flow/linking primitive only; it is not a complete function translator and does not make the game executable.
+
+
+## Per-function translation coverage probe
+
+The PE CLI now attempts the current fail-closed ARM64 subset on each bounded `.pdata` function range and reports accepted functions, translated instruction counts, rejection reasons and the percentage of accepted function ranges. This is a coverage measurement only: an accepted function is **not** thereby proven ABI-correct or safe to execute in the game. `.pdata` can omit leaf functions, and the report does not include all reachable code, indirect targets or dynamically generated code. When no usable `.pdata` ranges exist, the CLI falls back to linear inventory and does not claim a translation-coverage percentage.
+
+The new report should be run locally against the user's own `SurrounDead-Win64-Shipping.exe`. It reads the executable only and does not patch it or write generated game code to disk.
