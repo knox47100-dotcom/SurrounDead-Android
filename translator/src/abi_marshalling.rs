@@ -81,7 +81,7 @@ mod tests {
         gpr[9] = 0x99; // R9
         gpr[4] = rsp;  // RSP
         GuestThreadContext {
-            gpr, rip: 0x1234, rflags: 2,
+            gpr, rip: 0x1234, rflags: 2, last_error: 0, process_id: 1, thread_id: 1,
             stack: GuestStack::new(0x7000, 0x2000, rsp).unwrap(),
             state: ThreadState::Running, exit_code: None,
         }
