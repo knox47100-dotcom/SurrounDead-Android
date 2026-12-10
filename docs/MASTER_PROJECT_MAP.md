@@ -409,3 +409,9 @@ Only after the real game starts:
 - Commit fe57156236bf16e0ba1eda6da397fa39dc81a839 hardens `translator/src/resource_budget.rs`: validation now checks the selected heap-guidance class. An explicitly enabled largeHeap profile can use a valid large class even if the normal class field is zero; normal app mode still requires the normal class. Added a regression test. This does not enable largeHeap in the Android manifest.
 - Updated `docs/LOW_RAM_3GB_STRATEGY.md` and `docs/BUILD_AND_VALIDATION_CHECKLIST.md` with the policy and verification status.
 - These are source-level corrections only. Cargo formatting/tests and Android builds have not run successfully; no playable APK exists. Continue with static review and wait for a runner that actually executes steps; do not interpret runner-start failures as compiler diagnostics.
+
+
+## 30. Latest continuation — inventory truncation reporting fix (2026-12-10)
+
+- Commit f59e81bf1d080454f5e5e6399ada3654710bb247 fixes a boundary condition in `GamePackageInspector`: if the 40,000-document limit is reached while the current directory cursor still has another row, the report now marks the inventory incomplete even when the breadth-first directory queue is empty. Previously that final-directory case could be silently reported as complete.
+- This is a source-level correctness fix. Android unit/build validation has not run because recent Actions jobs still fail before steps; no APK artifact is claimed.
