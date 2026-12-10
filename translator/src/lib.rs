@@ -29,7 +29,7 @@ pub mod x64_flags;
 /// Bounded interpreter; checked guest memory, stack, register and immediate operations.
 pub mod interpreter;
 pub mod dispatcher;
-/// Checked guest-call service registry for bounded memory APIs; arbitrary host pointers are never invoked.
+/// Checked guest-call registry for bounded memory and virtual-memory APIs; arbitrary host pointers are never invoked.
 pub mod win32_services;
 /// Guest VA allocation, release, and protection bookkeeping for Windows APIs.
 pub mod guest_virtual_memory;
