@@ -516,3 +516,31 @@ Task 3 must not be described as a simple API-wrapper exercise: it depends on a v
 - No fake-success stubs will be added. A bridge must preserve Windows semantics and fail closed for unknown imports.
 - Task 3 is **scoped, not implemented**. Exact imported symbols and dynamic API targets from the proprietary executable are not yet available; more importantly, a guest x64-to-ARM64 ABI/runtime is still missing.
 - Keep graphics, audio, input and networking behind dedicated subsystem interfaces. Do not start broad wrappers before a minimal real startup path and ABI proof exist.
+
+
+## 40. Continuation — task 3 import census and eight-gate status (2026-12-10)
+
+### Task 3 progress
+- Commit 2353f9afbe7e814c80cb2892ac8ea054314fbc58 added a per-symbol TSV inventory to the full PE report.
+- Commit 6aa6b625f7b82d084ea77179ee4cf4d928163208 corrected TSV separators. All three CI workflows completed successfully for that commit.
+- Commit 47e28ccfc9165621da82dadbf838fec9ca33cf8f added fail-closed tests for unknown DLL/name and ordinal imports, plus repeated symbols at distinct IAT slots.
+- Commit 3bc3e7e0035fb0a412f50af1efe602db2b0cb688 added a focused `imports-tsv <Shipping.exe>` command. It emits deterministic normal/delay import records without the full instruction report.
+- Commit 726ae48442b72615736e257a51fb72f00d5e8c4a updated the bridge plan to record the new report path and its limitations. The x64 and native CI workflows completed successfully for this source state; Android CI was still running at the time of this note.
+- The actual Shipping EXE has not been run through the new command in this session. The full game-specific import census and dynamic call-site reachability remain pending.
+- Existing ABI work remains descriptive only: integer argument locations and guest stack frame bookkeeping. There is no callable x64-to-ARM64 thunk, complete FP/vector ABI, register/flags preservation engine, callback bridge or exception propagation.
+- The x64 workflow's formatter previously attempted to push formatting commits from concurrent jobs and lost a race with branch updates. Commit 25356d50e6a6b795e62167cb2a9c932d6c774493 removes that self-committing step; CI now formats only its temporary checkout before running tests. This avoids CI writing commits into the active branch.
+
+### Eight-gate status — source readiness versus real acceptance
+
+| Gate | Current status | Remaining proof/blocker |
+|---|---|---|
+| A — Foundation/build | **Passed on validated commit d286ae94f22aca25d4f01e465e3270114d856b45** | Re-run full checks after later source changes; no game build implied. |
+| B — External folder access | **Implemented foundation; device acceptance pending** | Verify permission persistence after restart, missing/short reads, non-seekable SAF providers and permission revocation on the POCO C71. |
+| C — Pak format | **Real v11 footer metadata confirmed by user report; primary-index parser added** | Run the new primary and directory-index probes against both real PAKs and confirm SHA-1/structure results. |
+| D — Read-only Pak VFS | **Partial parser groundwork only** | Validate actual index layout first; then decode encoded entries, validate file ranges, add bounded supported decompression and stream selected assets. No mounted VFS yet. |
+| E — Execution architecture | **NO-GO with current implementation** | No source/Android-cooked build; x64 translation coverage and engine-function proof absent; no complete DX12-to-Vulkan renderer. |
+| F — Runtime integration | **Blocked / not started as a real runtime** | Requires Gate E proof; loader primitives, TLS/stack planners and import planning do not make a Windows process executable. |
+| G — Low-memory gameplay | **Planning only** | Requires original game to boot and world/gameplay/save-load to work before meaningful profiling. |
+| H — Release APK | **Not started** | Requires real game startup and repeatable gameplay on POCO C71; no playable APK exists. |
+
+Do not assign an overall percentage to A–H by counting files or planned modules. Gates E–H depend on real execution evidence, not documentation volume. Keep the branch draft/unmerged and do not produce a diagnostics APK under the current no-artifact policy.
