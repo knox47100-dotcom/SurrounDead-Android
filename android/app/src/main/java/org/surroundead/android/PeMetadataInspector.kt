@@ -131,19 +131,21 @@ object PeMetadataInspector {
 
                     fun importTable(
                         tableRva: Long,
+                        tableSize: Long,
                         descriptorSize: Int,
                         nameFieldOffset: Long,
                         thunkFieldOffset: Long,
                         isDelayTable: Boolean
                     ): List<ImportedLibrary> {
-                        if (tableRva == 0L) return emptyList()
+                        if (tableRva == 0L || tableSize < descriptorSize.toLong()) return emptyList()
                         val tableOffset = rvaToOffset(tableRva)
+                        val descriptorLimit = minOf(256L, tableSize / descriptorSize).toInt()
                         val libraries = ArrayList<ImportedLibrary>()
                         val thunkSize = if (is64) 8L else 4L
                         val ordinalFlag = if (is64) Long.MIN_VALUE else 0x80000000L
                         val ordinalMask = 0xffffL
 
-                        for (descriptorIndex in 0 until 256) {
+                        for (descriptorIndex in 0 until descriptorLimit) {
                             val descriptor = tableOffset + descriptorIndex * descriptorSize
                             val fields = (0 until descriptorSize step 4).map { u32(descriptor + it) }
                             if (fields.all { it == 0L }) break
@@ -202,11 +204,13 @@ object PeMetadataInspector {
                         return libraries
                     }
 
+                    val normalDirectory = directory(1)
                     val normal = importTable(
-                        directory(1).first, 20, 12, 0, false
+                        normalDirectory.first, normalDirectory.second, 20, 12, 0, false
                     )
+                    val delayDirectory = directory(13)
                     val delay = importTable(
-                        directory(13).first, 32, 4, 16, true
+                        delayDirectory.first, delayDirectory.second, 32, 4, 16, true
                     )
                     val exceptionDirectory = directory(3)
                     val runtimeFunctionCount = if (exceptionDirectory.first != 0L) {
