@@ -1,6 +1,7 @@
-pub mod pe_image;
 pub mod arm64;
 pub mod base_reloc;
+#[rustfmt::skip]
+pub mod pe_image;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
