@@ -565,3 +565,13 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - The earlier under-300-MB APK target is provisional because bundling a lawful Windows compatibility stack may exceed it.
 - **Architecture selected for investigation only. No Box64/Wine/VKD3D runtime has been integrated, no Windows x64 smoke test runs in the APK, and no SurrounDead launch is claimed.**
 - Next real gates: (R1) Android 15 process/userspace feasibility; (R2) self-authored Windows x64 smoke program through Box64+Wine inside the APK; (R3) D3D12/Vulkan feature proof on Mali-G57; (R4) actual Unreal title-screen launch; (R5) measured low-RAM stability. Stop or revise the route if a gate fails.
+
+## 43. Product architecture correction — native Android engine required (2026-12-10)
+
+- The user clarified that the target is **not** a Winlator-like Windows compatibility environment. The required deliverable is one dedicated APK with a native ARM64 Android game runtime/engine.
+- Added `docs/NATIVE_ANDROID_PORT_ARCHITECTURE.md` as the new architecture source of truth. It explains the ValDroid comparison accurately and defines gates N0–N5.
+- ValDroid's native route is not a universal Windows-game engine: it uses Valheim's Linux build, a matching Unity Android player, ARM64 Unity Mono and a managed-code bridge. SurrounDead is an Unreal Engine 5 Windows x64 native-code game; its inspected folder contains Windows EXE/DLL/Pak files but no Unreal project/source tree or Android game binaries.
+- This difference is decisive: the current Windows EXE + PAK inventory is insufficient to produce a faithful native UE5 Android build. A real native build requires the game project/source and Android-compatible modules/plugins, or an independently proven authorized native recompilation/reimplementation path. Paks alone are content, not game code or an Android engine.
+- Marked `docs/INTERNAL_WINDOWS_RUNTIME_ARCHITECTURE.md` as **SUPERSEDED**. Box64/Wine work is historical research only and must not be presented as the requested engine. The latest Box64 Android compile attempt failed; the Wine Bionic build was still running at the time of this update. Neither is part of the selected product path.
+- No playable APK, native Unreal runtime, or successful SurrounDead launch is claimed.
+- Next: audit the repository and available official/source inputs for a legitimate native-buildable game target (Gate N0), then establish exact UE version/RHI requirements. Do not create another diagnostic APK or continue the Windows compatibility stack as the main route.
