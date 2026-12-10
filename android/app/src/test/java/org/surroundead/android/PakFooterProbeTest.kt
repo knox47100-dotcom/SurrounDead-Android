@@ -48,4 +48,37 @@ class PakFooterProbeTest {
         val result = requireNotNull(PakFooterProbe.parse(bytes.size.toLong(), 0L, bytes))
         assertNull(result.encryptedIndex)
     }
+    @Test
+    fun rejectsNegativeDeclaredFileSize() {
+        val bytes = footerFile()
+        assertNull(PakFooterProbe.parse(-1L, 0L, bytes))
+    }
+
+    @Test
+    fun rejectsTailWindowOutsideDeclaredFile() {
+        val bytes = footerFile()
+        assertNull(PakFooterProbe.parse(bytes.size.toLong(), -1L, bytes))
+        assertNull(PakFooterProbe.parse(bytes.size.toLong(), bytes.size.toLong() + 1L, bytes))
+        assertNull(PakFooterProbe.parse(bytes.size.toLong(), 0L, ByteArray(bytes.size + 1)))
+    }
+
+    @Test
+    fun rejectsFalseMagicWithoutPlausibleIndex() {
+        val bytes = ByteArray(128 + 45)
+        val footer = ByteBuffer.wrap(bytes, 128, 45).order(ByteOrder.LITTLE_ENDIAN)
+        footer.putInt(0x5A6F12E1)
+        footer.putInt(11)
+        footer.putLong(Long.MAX_VALUE)
+        footer.putLong(64L)
+        footer.put(ByteArray(20))
+        footer.put(0)
+        assertNull(PakFooterProbe.parse(bytes.size.toLong(), 0L, bytes))
+    }
+
+    @Test
+    fun rejectsIndexRangeOverflow() {
+        val bytes = footerFile(indexOffset = Long.MAX_VALUE - 4L, indexSize = 16L)
+        assertNull(PakFooterProbe.parse(bytes.size.toLong(), 0L, bytes))
+    }
+
 }
