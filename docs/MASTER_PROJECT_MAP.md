@@ -337,3 +337,12 @@ Only after the real game starts:
 - Commit edbf447f6c262f4a88ca77217b1531d3ff04d837 records this evidence in the build checklist.
 - Do not continue blind reruns. The account/repository owner must inspect the GitHub Actions UI for runner provisioning, account quota/billing, policy or service errors. This session cannot change those administrative settings.
 - Current active branch remains `work/pe-api-bridge-audit`; PR #2 remains draft and must not be merged or marked ready.
+
+
+## 23. Latest continuation — README and final CI recheck (2026-12-10)
+
+- Commit a8868b778813240e1bbbcdde3acb8b2fa72352be updates the README with the expanded normal/delay import audit and bounded dynamic-loader string scan, including their limits.
+- Android push run 48614326634 for that commit failed at job startup: raw metadata reports runner_id 0, empty runner name and zero steps. No build or test command ran.
+- PR #2 remains open, draft, and unmerged. It must stay draft until real CI and review are available.
+- The new static audit code is source-only and unverified. No actual Shipping EXE scan has been run by this session, no real Pak footer has been verified, and no virtual filesystem or executable runtime exists.
+- This is the current hard stop for code-level validation: the next required action is owner-side GitHub Actions runner/account troubleshooting, then a successful host test/build. In parallel, the only game-specific evidence still missing is the actual local EXE/PAK report produced by the diagnostics app; this session cannot directly read the user's phone storage.
