@@ -5,6 +5,7 @@
 //! process setup path and mapped read-only into guest memory.
 use crate::api_set_v6::{ApiSetError, ApiSetNamespaceV6};
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
+use crate::guest_teb::{GuestTebError, GuestTebManager};
 use std::collections::BTreeMap;
 
 pub const WINDOWS_X64_PEB_MIN_SIZE: usize = 0x1000;
@@ -23,6 +24,7 @@ pub enum GuestPebError {
     DuplicateProcess(u32),
     UnknownProcess(u32),
     NullPebPointer,
+    Teb(GuestTebError),
 }
 
 impl From<GuestMemoryError> for GuestPebError {
@@ -89,6 +91,20 @@ impl GuestPebManager {
         let record = GuestPeb { process_id, peb_base, api_set_map: api_set_base, api_set_size: api_set_bytes.len() };
         self.processes.insert(process_id, record);
         Ok(record)
+    }
+
+    /// Publish this process's PEB pointer into a newly created guest thread TEB.
+    pub fn attach_thread(
+        &self,
+        process_id: u32,
+        thread_id: u32,
+        tebs: &GuestTebManager,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestPebError> {
+        let process = self.processes.get(&process_id)
+            .ok_or(GuestPebError::UnknownProcess(process_id))?;
+        tebs.set_process_environment_block(thread_id, process.peb_base, memory)
+            .map_err(GuestPebError::Teb)
     }
 
     pub fn destroy_process(
@@ -168,6 +184,19 @@ mod tests {
         let parsed = read_api_set_namespace_from_peb(peb.peb_base, &memory).unwrap();
         assert_eq!(parsed.resolve("api-ms-win-core-file-l1-1-0", None), Ok("kernelbase.dll"));
         assert_eq!(manager.destroy_process(1, &mut memory), Ok(peb));
+    }
+
+    #[test]
+    fn attaches_process_peb_to_each_guest_thread_teb() {
+        use crate::guest_teb::GuestTebManager;
+        let mut memory = GuestMemory::new();
+        let mut pebs = GuestPebManager::new();
+        let bytes = namespace_fixture();
+        pebs.create_process(7, 0x10000, 0x20000, &bytes, &mut memory).unwrap();
+        let mut tebs = GuestTebManager::new(0x30000, 8);
+        let teb = tebs.create_thread(11, 7, 0x9000, 0x8000, &mut memory).unwrap();
+        pebs.attach_thread(7, 11, &tebs, &mut memory).unwrap();
+        assert_eq!(memory.read_u64(teb.teb_base + WINDOWS_X64_TEB_PEB_OFFSET), Ok(0x10000));
     }
 
     #[test]
