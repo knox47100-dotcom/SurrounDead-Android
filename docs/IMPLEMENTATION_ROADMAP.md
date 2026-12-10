@@ -1,119 +1,74 @@
-# Implementation roadmap
+# Roadmap — independent Android port research
 
-This roadmap is organized around meaningful engineering deliverables rather than cosmetic milestones.
+This roadmap follows the user's explicit direction: work independently, do not contact the developers, preserve original game files, and do not substitute a generic Windows compatibility launcher for the requested dedicated Android port.
 
-## Phase 0 — product quality and UX definition
-- [x] Define the premium beginner-first product experience and navigation.
-- [x] Compare Winlator, GameHub, Mali-focused Winlator forks and Mobox using public feature descriptions.
-- [x] Define performance profiles, measurement rules and quality gates without inventing performance claims.
-- [x] Define the original adaptive launcher icon and visual direction.
+## Phase 1 — verified repository foundation
 
-**Exit criteria:** design and quality requirements documented in `docs/PRODUCT_EXPERIENCE.md` and `docs/PERFORMANCE_STRATEGY.md`.
+- [x] Android Kotlin/NDK diagnostics shell exists.
+- [x] Native Vulkan and EGL/OpenGL ES capability probes exist.
+- [x] Read-only Unreal package inventory script exists.
+- [x] Unit tests and GitHub Actions validation exist.
+- [x] Project scope and release truth are documented.
 
-## Phase 1 — repository and CI baseline
-- Preserve the existing bootstrap.
-- Make Android SDK setup explicit in CI.
-- [x] Build a debug APK on GitHub Actions.
-- [x] Retain the APK as a workflow artifact.
-- Record that the artifact is only a bootstrap shell.
+## Phase 2 — verify the input package structure
 
-**Exit criteria:** met for the research/bootstrap APK; CI runs #50, #79 and #91 succeeded. Run #91 includes the first Spanish dashboard and diagnostics navigation, not the later adaptive-icon/profile-screen changes.
+- [x] Detect packaged Windows executables and Pak/IoStore containers.
+- [x] Detect Unreal project descriptors, plugin descriptors, Build.cs and Target.cs files.
+- [x] Detect source-code files and populated Source directories.
+- [x] Ensure the inspector never modifies or extracts game files.
+- [ ] Run the inspector against the user's local game copy and review the resulting report. This is a read-only check; original files remain untouched.
 
-## Phase 2 — Android capability probe
-- Add a native diagnostic screen that reports ABI, Android release/API, OS-reported memory, OpenGL ES feature flags and Vulkan feature flags.
-- Add an NDK/JNI EGL/OpenGL ES probe for renderer/vendor/version/extensions and a Vulkan enumerator for physical-device name/vendor, API and driver versions, memory heaps, queue families, device limits, extension inventory, core shader features and ASTC/ETC2/BC texture-format support.
-- Record device model, total/available memory and supported texture/compression extensions where accessible.
-- Keep diagnostics read-only and avoid privileged access.
-- Add a report export to app-private storage for future automated testing.
+**Gate:** determine whether the user possesses only a cooked Windows build or also a legitimate project/source tree. A cooked build alone is not an Android build target.
 
-**Exit criteria:** reproducible capability report from ARM64 Android devices, including the physical Vulkan device when the driver is exposed. A report from a generic emulator is not proof of POCO C71 compatibility.
+## Phase 3 — Android-native engineering baseline
 
-## Phase 3 — UE 5.6 compatibility gate
-- Match Epic's UE 5.6 Android toolchain baseline (SDK 34, NDK r27c, Build-tools 34.0.0, OpenJDK 21.0.3). The diagnostic APK independently pins NDK r27c for its JNI probe.
-- Determine whether Mali-G57 is supported by the engine's renderer/device profiles and whether the actual firmware driver exposes the required Vulkan/GLES features. Use the native probe's exact device, API, driver and extension report rather than model-name assumptions.
-- Establish a minimal UE 5.6 Android test project from a legitimate engine installation.
-- Do not import game files into the repository.
+- [ ] Build and validate the diagnostics APK on the physical POCO C71.
+- [ ] Capture exact Vulkan physical-device, driver, extension and texture-format capabilities.
+- [ ] Capture EGL/GLES renderer and extension details.
+- [ ] Measure memory and thermal behavior under original, lightweight 3D test workloads.
+- [ ] Build a minimal original-code Android Vulkan renderer test using non-proprietary test assets.
+- [ ] Add touch input, controller input and frame-time instrumentation to that test.
 
-**Exit criteria:** a minimal UE 5.6 Android project launches on the target GPU, or a specific blocker is documented.
+**Gate:** establish what the device can actually render and sustain. A successful renderer test does not mean SurrounDead runs.
 
-## Phase 4 — game-specific native port gate
-- Obtain a legally authorized Android-capable SurrounDead UE project/build path.
-- Inventory Windows-only plugins, middleware, third-party libraries, input, save, audio, networking and platform services.
-- Audit the original game's renderer/features against UE's Android Mobile Renderer. Determine whether the game can use the mobile renderer or would depend on the Experimental Android Vulkan desktop renderer.
-- Audit materials, shaders, post-processing, lighting and render features for mobile compatibility; low scalability settings alone do not convert desktop rendering to mobile.
-- Build a minimal game-specific Android package before attempting optimization.
+## Phase 4 — clean-room game implementation feasibility
 
-**Exit criteria:** authorized game-specific Android package boots to the title/menu screen.
+Because developer source handoff/contact is not part of this project, the only independent native path is to implement new systems from scratch. This must not copy proprietary code or extract/repackage proprietary assets.
 
-If the rights-holder project/source is unavailable, this phase cannot be completed as a native port from the current repository.
+Required research/prototype areas:
+1. Android ARM64 application and asset pipeline.
+2. Original-code 3D renderer and world/terrain streaming.
+3. Character movement, camera and collision.
+4. Inventory, items, crafting and interaction.
+5. NPC/zombie AI and combat.
+6. UI, audio, save/load and settings.
+7. Performance/memory streaming for 3 GB devices.
 
-## Phase 5 — low-memory optimization
-Only after the game-specific package boots:
-- test 720p and lower internal render scales;
-- reduce shadow quality/distance and post-processing;
-- use conservative texture sizes and supported compression formats;
-- tune texture/mesh streaming pools and asynchronous loading;
-- limit worker threads based on measured CPU/memory pressure;
-- reduce foliage, draw distance, effects and NPC density only where game code/configuration permits;
-- measure peak resident memory, GPU time, frame pacing, thermal throttling and crash rate.
+Each system must have a separately scoped prototype and acceptance test. A visual demo is not the full game.
 
-**Exit criteria:** sustained repeatable gameplay session with measured memory and frame-time data. No target is declared achieved from editor settings alone.
+**Gate:** do not claim compatibility with the original SurrounDead until the original gameplay/content is actually running through a lawful, technically valid path. A clean-room survival-game prototype is not the original game.
 
-## Phase 6 — fallback compatibility research
-- [x] Establish SurrounDead's experimental D3D11 and Vulkan launch modes from public Steam metadata/developer troubleshooting.
-- [x] Match the public POCO C71 Mali-G57 r49p1 record against public Mali-focused Vortek configuration notes.
-- [x] Identify FristOneRR PanVK 3.7.0 as a Mali-G57 Valhall driver candidate and its FristOneRR Wrapper 3.1.0 + DXVK 2.7/3.x D3D11 path.
-- [x] Record PanVK's limitations, supported-device list, BCn texture rule and memory-heap tuning notes.
-- [x] Keep Vortek/WineD3D and the game's Vulkan RHI as separate fallback experiments.
-- [ ] Verify runtime startup, exact firmware driver compatibility and actual GPU detection on the POCO C71.
-- [ ] Verify SurrounDead reaches menu, loads a world and completes a sustained gameplay session.
-- Keep this path separate from a native Android port and obey all third-party licenses.
+## Phase 5 — target-device optimization
 
-**Exit criteria:** reproducible evidence for each compatibility stage, or a documented blocker. Public configuration notes alone do not count as a pass.
+Only after a real game-capable build exists:
+- measure peak resident memory and allocation spikes;
+- test texture and geometry streaming;
+- tune render resolution, shadows, post-processing and foliage;
+- measure GPU/CPU frame times and frame pacing;
+- test heat, throttling, save/load and long sessions;
+- test crash recovery and data integrity.
 
-## Phase 7 — product UI and runtime integration
-- [x] Implement first Spanish-first native dashboard with Inicio, Planes and Diagnóstico sections.
-- [x] Add original adaptive launcher icon and monochrome variant.
-- [x] Explain Safe/Smooth/Balanced/Quality profiles without presenting them as active game settings.
-- [ ] Add persistent profile/settings storage and accessible appearance/language settings.
-- [ ] Build touch layout editor and gamepad mapper.
-- [ ] Add real launch adapters only after a lawful native or compatibility runtime path is available.
-- Make all UI controls truthful: unavailable runtime features must be disabled or explained.
+## Explicit non-goals
 
-**Exit criteria:** accessible Spanish-first UI, functional settings and input mapping, and no placeholder action presented as working gameplay.
+- No PanPlay, Winlator, Wine, Proton, Box64, DXVK or generic Windows launcher as the final product.
+- No developer contact, emails, or external requests.
+- No modification of the user's original game directory.
+- No proprietary asset/code extraction or redistribution.
+- No claim that the current diagnostics APK is a game port.
+- No merge to `main` without explicit approval.
 
-## Phase 8 — managed runtime architecture
-- [x] Define the third-party runtime licensing/provenance requirements in `docs/LEGAL_BOUNDARIES.md`.
-- [ ] Decide whether to use a documented installed-runtime integration or build a managed Wine/Box64/graphics stack.
-- [ ] Pin runtime, driver, wrapper and DXVK versions; generate a dependency manifest and SBOM.
-- [ ] Implement per-game container profiles, storage quotas, shader-cache management and recovery.
-- [ ] Implement a truthful launch state machine: runtime missing, game files missing, renderer unavailable, booting, menu, world loaded, failed.
-- Do not bundle community binaries until every dependency and distribution obligation is audited.
+## Current blocker
 
-**Exit criteria:** reproducible, legally reviewed runtime build with safe update and recovery paths.
+The current Windows game folder is a packaged Windows build, not an Android-capable Unreal project. The user does not want developer cooperation or a Windows compatibility runtime. Therefore there is no quick technical conversion path from the available files to a native APK. Independent clean-room implementation is a substantial rebuild, not a one-click port.
 
-## Product reset — native Android port only (2026-12-10)
-
-The requested product is a standalone Android port of the original SurrounDead, not a generic Windows-game launcher. The PanPlay/Wine/Proton/RootFS track is frozen as compatibility research and is not an acceptable final deliverable for this project. Do not direct the user to download or configure RootFS, Proton, Wine, Box64, DXVK or other Windows runtime components.
-
-### Native-only milestones
-
-1. [ ] **Rights-holder handoff:** obtain explicit authorization and an Android-capable Unreal Engine 5.6 project/build path for SurrounDead, including required game code, plugins, middleware, SDKs and content rights. The user's Windows game folder is not a substitute.
-2. [ ] **Native Android baseline:** build an unmodified ARM64 Android development APK from the authorized project. No launcher wrapper or compatibility layer counts.
-3. [ ] **Game-specific adaptation:** resolve UE Android renderer/device profile, shaders/materials, input, audio, save system, platform services and plugin dependencies.
-4. [ ] **Dedicated product shell:** build a game-specific Android UI, icon, touch controls and settings around the native game package. Do not expose generic Windows-game import flows.
-5. [ ] **Low-memory optimization:** profile real memory peaks, GPU/CPU frame times, loading, thermals and crashes. The POCO C71 3 GB variant is a high-risk target; no performance promise before tests.
-6. [ ] **Authorized packaging:** include game content only under developer/rightsholder distribution terms; deliver a standalone APK with no user-managed runtime downloads.
-7. [ ] **Device validation:** verify install, boot, menu, world load and sustained gameplay on the POCO C71; report each milestone separately.
-
-**Hard blocker:** steps 2–7 cannot honestly be completed from the current Windows shipping files alone. Until step 1 is met, permitted progress is limited to the native app shell, UI/UX, device probes, engineering documentation and developer outreach. Do not describe a shell build as a game port.
-
-## Current priority — native-only
-
-1. Request an authorized Android project/build path from the SurrounDead rights holder using `docs/RIGHTS_HOLDER_REQUEST.md`.
-2. Keep the native Android shell and POCO C71 device-probe work independent of proprietary game files.
-3. Prepare an isolated UE 5.6 ARM64 Android build pipeline that can accept a rights-holder-approved project handoff; do not fabricate a game project or substitute a Windows executable.
-4. Once authorized project access exists, inventory plugins/middleware and build an unmodified Android baseline before changing graphics or gameplay.
-5. Keep PanPlay/Wine/Proton work frozen as historical compatibility research only. It is not the requested product and must not be the next user-facing setup path.
-
-**Immediate dependency:** a developer/rightsholder response. The project cannot manufacture the missing Unreal project, proprietary game source, or distribution permission from the Windows installation folder.
+The immediate engineering work is to validate the package inventory, complete Android GPU/device testing, and prototype original Android-native rendering/gameplay systems. The project must report honestly if the original game cannot be reproduced from the available lawful inputs.
