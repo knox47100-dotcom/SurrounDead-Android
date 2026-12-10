@@ -319,4 +319,384 @@ for old, new in {
     launch_text = launch_text.replace(old, new)
 launch.write_text(launch_text)
 
-print("SurrounDead branding, Spanish navigation and D3D11/DXVK first-test defaults applied.")
+
+# Version 0.5 adds an automated runtime installer and reversible game graphics profiles.
+build_text = build_file.read_text()
+build_text = build_text.replace("versionCode = 4", "versionCode = 5", 1)
+build_text = build_text.replace('versionName = "0.4.0-alpha"', 'versionName = "0.5.0-alpha"', 1)
+build_file.write_text(build_text)
+
+def replace_once(path, old, new, label):
+    content = path.read_text()
+    if old not in content:
+        raise SystemExit(f"Could not patch {label}: source anchor not found")
+    path.write_text(content.replace(old, new, 1))
+
+# One-tap installer for the two external core packages.
+components_screen = next((app / "src/main/java").rglob("ComponentsScreen.kt"))
+components_text = components_screen.read_text()
+replace_once(
+    components_screen,
+    "    onDelete: (InstalledContent) -> Unit\n) {",
+    "    onDelete: (InstalledContent) -> Unit,\n    onInstallRequired: () -> Unit\n) {",
+    "ComponentsScreen installer callback"
+)
+components_text = components_screen.read_text()
+components_text = components_text.replace(
+    "    var confirmDelete by remember { mutableStateOf<InstalledContent?>(null) }",
+    "    var confirmDelete by remember { mutableStateOf<InstalledContent?>(null) }\n    var confirmCoreSetup by remember { mutableStateOf(false) }",
+    1
+)
+components_text = components_text.replace(
+    "    val states = remember(catalog, installedList) { catalog.map { ContentManager.stateFor(it, installedList) } }",
+    "    val states = remember(catalog, installedList) { catalog.map { ContentManager.stateFor(it, installedList) } }\n    val coreReady = listOf(\"imagefs\", \"Proton\").all { type -> installedList.any { it.type == type } }",
+    1
+)
+audio_anchor = '        item { SectionTitle("Game audio") }'
+core_card = '''        if (!coreReady) item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Preparar el motor para SurrounDead", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Los ocho componentes gráficos ya están incluidos. Este paso descarga el sistema base Bionic y Proton, verifica sus archivos y prepara el entorno automáticamente.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Aviso: el sistema base Bionic procede de GameNative y su licencia no ha sido verificada por este proyecto.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Button(onClick = { confirmCoreSetup = true }, enabled = !busy) {
+                        Text("Preparar compatibilidad automáticamente")
+                    }
+                }
+            }
+        }
+
+'''
+if components_text.count(audio_anchor) != 1:
+    raise SystemExit("Could not locate ComponentsScreen audio section")
+components_text = components_text.replace(audio_anchor, core_card + audio_anchor, 1)
+components_text = components_text.replace(
+    "                onDownload = { onDownload(st) },",
+    """                onDownload = {
+                    if (st.entry.type == "imagefs" || st.entry.type == "Proton") confirmCoreSetup = true
+                    else onDownload(st)
+                },""",
+    1
+)
+components_screen_marker = "\n@Composable\nprivate fun ComponentCard"
+component_fn_end = components_text.find(components_screen_marker)
+if component_fn_end < 0:
+    raise SystemExit("Could not locate end of ComponentsScreen")
+prefix = components_text[:component_fn_end]
+fn_close = prefix.rfind("\n}")
+if fn_close < 0:
+    raise SystemExit("Could not locate ComponentsScreen closing brace")
+dialog = '''
+    if (confirmCoreSetup) {
+        AlertDialog(
+            onDismissRequest = { confirmCoreSetup = false },
+            title = { Text("Descarga de componentes externos") },
+            text = {
+                Text(
+                    "Se descargarán Proton y el sistema base Bionic de GameNative. La descarga se verifica mediante SHA-256. La licencia del sistema base no ha sido verificada por este proyecto. Necesitas conexión a Internet y espacio libre. SurrounDead no está incluido."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCoreSetup = false
+                    onInstallRequired()
+                }) { Text("Aceptar y descargar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmCoreSetup = false }) { Text("Cancelar") }
+            }
+        )
+    }
+'''
+components_text = components_text[:fn_close] + dialog + components_text[fn_close:]
+components_screen.write_text(components_text)
+
+# Sequentially download/install rootfs and Proton; container setup runs automatically afterward.
+main = next((app / "src/main/java").rglob("MainActivity.kt"))
+main_text = main.read_text()
+install_anchor = "    // First start after each install/update: unpack bundled components that are missing, broken or older."
+installer = '''    fun installRequiredComponents() {
+        if (isComponentBusy) return
+        isComponentBusy = true
+        componentError = null
+        addLog("Preparing the Windows compatibility runtime for SurrounDead...")
+        scope.launch {
+            try {
+                for (type in listOf("imagefs", "Proton")) {
+                    val entry = ContentManager.CATALOG.firstOrNull { it.type == type } ?: continue
+                    val state = ContentManager.stateFor(entry, installedComponents)
+                    if (state.status != ComponentStatus.Installed) installEntry(state)
+                    if (componentError != null) break
+                }
+            } finally {
+                isComponentBusy = false
+                busyEntryType = null
+                componentProgressText = null
+                isContainerSetup = ContainerManager.isSetup(context)
+            }
+        }
+    }
+
+'''
+if main_text.count(install_anchor) != 1:
+    raise SystemExit("Could not locate MainActivity bundled-component setup section")
+main_text = main_text.replace(install_anchor, installer + install_anchor, 1)
+main_text = main_text.replace(
+    "                onDelete = { component -> deleteComponent(component) }\n            )",
+    "                onDelete = { component -> deleteComponent(component) },\n                onInstallRequired = { installRequiredComponents() }\n            )",
+    1
+)
+main_text = main_text.replace(
+    "                onLaunch = { runShortcut(it) }\n            )",
+    "                onLaunch = { runShortcut(it) },\n                containerReady = isContainerSetup && !isSettingUp,\n                onOpenComponents = { selectedTab = AppTab.Components }\n            )",
+    1
+)
+run_anchor = "                GameSession.set(sc, exePath)"
+run_patch = '''                GameSession.set(sc, exePath)
+                if (sc?.name?.equals("SurrounDead", ignoreCase = true) == true ||
+                    File(exePath).name.contains("SurrounDead", ignoreCase = true)) {
+                    val profile = SurrounDeadGraphics.getProfile(context, sc?.id ?: "default")
+                    val message = if (profile == SurrounDeadGraphics.ORIGINAL) {
+                        SurrounDeadGraphics.restore(context)
+                    } else {
+                        SurrounDeadGraphics.apply(context, profile)
+                    }
+                    mainHandler.post { addLog(message) }
+                }'''
+if main_text.count(run_anchor) != 1:
+    raise SystemExit("Could not locate Wine launch hook for graphics profile")
+main_text = main_text.replace(run_anchor, run_patch, 1)
+main.write_text(main_text)
+
+# Guide users from the game library to the one-tap runtime setup.
+games = next((app / "src/main/java").rglob("GamesScreen.kt"))
+games_text = games.read_text()
+replace_once(
+    games,
+    "    onLaunch: (Shortcut) -> Unit\n) {",
+    "    onLaunch: (Shortcut) -> Unit,\n    containerReady: Boolean,\n    onOpenComponents: () -> Unit\n) {",
+    "GamesScreen setup navigation"
+)
+games_text = games.read_text()
+grid_anchor = "                    if (games.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {"
+setup_banner = '''                    if (!containerReady) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Primero prepara el motor", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Los ocho componentes gráficos ya están incluidos. Falta descargar el sistema base y Proton; el instalador puede hacerlo por ti.",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Button(onClick = onOpenComponents) { Text("Preparar compatibilidad") }
+                            }
+                        }
+                    }
+'''
+if games_text.count(grid_anchor) != 1:
+    raise SystemExit("Could not locate GamesScreen game-grid insertion point")
+games_text = games_text.replace(grid_anchor, setup_banner + grid_anchor, 1)
+games.write_text(games_text)
+
+# Reversible Unreal Engine graphics profiles for the original SurrounDead Windows build.
+java_dir = next((app / "src/main/java").rglob("MainActivity.kt")).parent
+graphics_path = java_dir / "SurrounDeadGraphics.kt"
+graphics_code = r'''package org.surroundead.android
+
+import android.content.Context
+import java.io.File
+
+object SurrounDeadGraphics {
+    const val ORIGINAL = "Original"
+    private const val SMOOTH = "Fluido"
+    private const val BALANCED = "Equilibrado"
+    private const val QUALITY = "Calidad"
+    private const val PREFS = "surroundead_graphics"
+    private const val MARKER = "; SurrounDead Android profile - generated by the launcher"
+
+    val options = listOf(ORIGINAL, SMOOTH, BALANCED, QUALITY)
+
+    private data class Preset(
+        val screen: Int, val view: String, val shadows: Int, val post: Int,
+        val bloom: Int, val ssr: Int, val ao: Int, val foliage: String,
+        val grass: String, val anisotropy: Int, val sgView: Int,
+        val sgShadow: Int, val sgPost: Int, val sgEffects: Int,
+        val sgFoliage: Int, val sgShading: Int
+    )
+
+    private val presets = mapOf(
+        SMOOTH to Preset(70, "0.65", 0, 2, 0, 0, 0, "0.65", "0.60", 4, 1, 0, 0, 1, 0, 1),
+        BALANCED to Preset(82, "0.80", 1, 2, 1, 0, 0, "0.80", "0.80", 4, 1, 1, 1, 2, 1, 1),
+        QUALITY to Preset(100, "1.00", 2, 3, 1, 1, 1, "1.00", "1.00", 8, 2, 2, 2, 3, 2, 2)
+    )
+
+    fun getProfile(context: Context, gameId: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("profile_$gameId", SMOOTH) ?: SMOOTH
+
+    fun setProfile(context: Context, gameId: String, profile: String) {
+        if (profile in options) context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("profile_$gameId", profile).apply()
+    }
+
+    fun description(profile: String): String = when (profile) {
+        ORIGINAL -> "Restaura tus archivos de configuración anteriores."
+        BALANCED -> "Equilibrado: escala interna 82%, sombras bajas y distancia media."
+        QUALITY -> "Calidad: escala 100% y más efectos. Puede provocar tirones o cierres en este teléfono."
+        else -> "Fluido: escala interna 70%, sombras y efectos costosos reducidos; conserva la calidad de las texturas."
+    }
+
+    private fun configRoot(context: Context) = File(
+        context.filesDir,
+        "container/.wine/drive_c/users/xuser/AppData/Local/SurrounDead/Saved/Config"
+    )
+
+    fun apply(context: Context, profileName: String): String {
+        if (profileName == ORIGINAL) return restore(context)
+        val preset = presets[profileName] ?: presets.getValue(SMOOTH)
+        val root = configRoot(context)
+        var written = 0
+        for (folder in listOf("Windows", "WindowsNoEditor")) {
+            val dir = File(root, folder)
+            if (!dir.exists() && !dir.mkdirs()) continue
+            val userSettings = File(dir, "GameUserSettings.ini")
+            val engineSettings = File(dir, "Engine.ini")
+            backupOnce(userSettings)
+            backupOnce(engineSettings)
+
+            var gameText = if (userSettings.exists()) userSettings.readText() else ""
+            gameText = addMarker(gameText)
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "ResolutionSizeX", "1280")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "ResolutionSizeY", "720")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "LastUserConfirmedResolutionSizeX", "1280")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "LastUserConfirmedResolutionSizeY", "720")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "ResolutionQuality", "\${preset.screen}.000000")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "FrameRateLimit", "30.000000")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "bUseVSync", "False")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "bUseDynamicResolution", "False")
+            gameText = setIniValue(gameText, "/Script/Engine.GameUserSettings", "FullscreenMode", "0")
+            gameText = setIniValue(gameText, "ScalabilityGroups", "sg.ViewDistanceQuality", preset.sgView.toString())
+            gameText = setIniValue(gameText, "ScalabilityGroups", "sg.ShadowQuality", preset.sgShadow.toString())
+            gameText = setIniValue(gameText, "ScalabilityGroups", "sg.PostProcessQuality", preset.sgPost.toString())
+            gameText = setIniValue(gameText, "ScalabilityGroups", "sg.EffectsQuality", preset.sgEffects.toString())
+            gameText = setIniValue(gameText, "ScalabilityGroups", "sg.FoliageQuality", preset.sgFoliage.toString())
+            gameText = setIniValue(gameText, "ScalabilityGroups", "sg.ShadingQuality", preset.sgShading.toString())
+            userSettings.writeText(gameText)
+
+            var engineText = if (engineSettings.exists()) engineSettings.readText() else ""
+            engineText = addMarker(engineText)
+            engineText = setIniValue(engineText, "SystemSettings", "r.ScreenPercentage", preset.screen.toString())
+            engineText = setIniValue(engineText, "SystemSettings", "r.ViewDistanceScale", preset.view)
+            engineText = setIniValue(engineText, "SystemSettings", "r.ShadowQuality", preset.shadows.toString())
+            engineText = setIniValue(engineText, "SystemSettings", "r.PostProcessAAQuality", preset.post.toString())
+            engineText = setIniValue(engineText, "SystemSettings", "r.MotionBlurQuality", "0")
+            engineText = setIniValue(engineText, "SystemSettings", "r.DepthOfFieldQuality", "0")
+            engineText = setIniValue(engineText, "SystemSettings", "r.BloomQuality", preset.bloom.toString())
+            engineText = setIniValue(engineText, "SystemSettings", "r.SSR.Quality", preset.ssr.toString())
+            engineText = setIniValue(engineText, "SystemSettings", "r.AmbientOcclusionLevels", preset.ao.toString())
+            engineText = setIniValue(engineText, "SystemSettings", "foliage.LODDistanceScale", preset.foliage)
+            engineText = setIniValue(engineText, "SystemSettings", "grass.CullDistanceScale", preset.grass)
+            engineText = setIniValue(engineText, "SystemSettings", "grass.DensityScale", preset.grass)
+            engineText = setIniValue(engineText, "SystemSettings", "grass.DisableDynamicShadows", "1")
+            engineText = setIniValue(engineText, "SystemSettings", "r.MaxAnisotropy", preset.anisotropy.toString())
+            engineSettings.writeText(engineText)
+            written++
+        }
+        return "Perfil $profileName aplicado en $written carpetas de configuración. Se guardó una copia de los ajustes anteriores; los valores son experimentales."
+    }
+
+    fun restore(context: Context): String {
+        val root = configRoot(context)
+        var restored = 0
+        for (folder in listOf("Windows", "WindowsNoEditor")) {
+            val dir = File(root, folder)
+            for (name in listOf("GameUserSettings.ini", "Engine.ini")) {
+                val target = File(dir, name)
+                val backup = File(dir, "$name.surroundead-android-backup")
+                if (backup.exists()) {
+                    backup.copyTo(target, overwrite = true)
+                    backup.delete()
+                    restored++
+                } else if (target.exists() && target.readText().contains(MARKER)) {
+                    target.delete()
+                    restored++
+                }
+            }
+        }
+        return if (restored > 0) "Se restauraron $restored archivos de configuración originales."
+        else "No había cambios de SurrounDead Android que restaurar."
+    }
+
+    private fun backupOnce(file: File) {
+        if (!file.exists()) return
+        val backup = File(file.parentFile, "\${file.name}.surroundead-android-backup")
+        if (!backup.exists()) file.copyTo(backup, overwrite = false)
+    }
+
+    private fun addMarker(content: String): String =
+        if (content.contains(MARKER)) content else MARKER + "\n" + content
+
+    private fun setIniValue(content: String, section: String, key: String, value: String): String {
+        val header = if (section.startsWith("[")) section else "[$section]"
+        val lines = content.split("\n").toMutableList()
+        var start = lines.indexOfFirst { it.trim().equals(header, ignoreCase = true) }
+        if (start < 0) {
+            if (lines.isNotEmpty() && lines.last().isNotBlank()) lines.add("")
+            lines.add(header)
+            start = lines.lastIndex
+        }
+        val end = (start + 1 until lines.size).firstOrNull { lines[it].trim().startsWith("[") } ?: lines.size
+        val existing = (start + 1 until end).firstOrNull {
+            lines[it].substringBefore("=").trim().equals(key, ignoreCase = true)
+        }
+        if (existing != null) lines[existing] = "$key=$value"
+        else lines.add(end, "$key=$value")
+        return lines.joinToString("\n").trimEnd() + "\n"
+    }
+}
+'''
+graphics_path.write_text(graphics_code)
+
+# Add a per-game selector to the launch sheet.
+launch = next((app / "src/main/java").rglob("LaunchSheet.kt"))
+launch_text = launch.read_text()
+render_anchor = "    var renderApi by remember(game.id)"
+if launch_text.count(render_anchor) != 1:
+    raise SystemExit("Could not locate LaunchSheet render API state")
+launch_text = launch_text.replace(
+    render_anchor,
+    "    var graphicsProfile by remember(game.id) { mutableStateOf(SurrounDeadGraphics.getProfile(ctx, game.id)) }\n" + render_anchor,
+    1
+)
+profile_note = '''                Text(
+                    "Perfil inicial: DirectX 11 experimental + DXVK. Aún no está verificado en este teléfono.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )'''
+profile_controls = profile_note + '''
+                DropdownField("Perfil gráfico", graphicsProfile, SurrounDeadGraphics.options) {
+                    graphicsProfile = it
+                    SurrounDeadGraphics.setProfile(ctx, game.id, it)
+                }
+                Text(
+                    SurrounDeadGraphics.description(graphicsProfile) + " Se aplica al iniciar el juego.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )'''
+if profile_note not in launch_text:
+    raise SystemExit("Could not locate SurrounDead launch profile note")
+launch_text = launch_text.replace(profile_note, profile_controls, 1)
+launch.write_text(launch_text)
+
+print("SurrounDead v0.5 setup wizard, reversible graphics profiles and low-memory defaults applied.")
