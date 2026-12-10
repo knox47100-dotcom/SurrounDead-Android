@@ -6,7 +6,7 @@
 
 ## Why this research was added
 
-The requested product is one dedicated Android APK that runs the user's original SurrounDead installation without Winlator, PanPlay, a separate Windows launcher, or first-run downloads. The user cited unofficial Skyrim and Dark Souls ports as examples.
+The requested product is one dedicated Android APK that runs the user's original SurrounDead installation without Winlator, PanPlay, a separate Windows launcher, or first-run downloads. The user cited ValDroid/Valheim as the model for a native ARM64 game runtime. ValDroid achieves this because Valheim's game logic is managed C# and can run under Unity's ARM64 Mono; SurrounDead is a native-code Unreal Engine 5.6 AMD64 executable, so its equivalent path would require game-specific static recompilation plus native UE/platform replacements.
 
 Those examples must not be treated as one generic technique:
 
