@@ -1,0 +1,134 @@
+package org.surroundead.android.probe
+
+import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import java.io.FileNotFoundException
+
+/**
+ * Read-only access to the user's existing game directory through Android's
+ * Storage Access Framework. Keeps game assets outside the APK and does not
+ * copy, extract, rename, or modify them.
+ *
+ * This is a file-access foundation only: no Unreal Pak/IoStore reader or game
+ * runtime is implemented here yet.
+ */
+class GameFolderAccess private constructor(
+    private val context: Context,
+    private val treeUri: Uri
+) {
+    data class Entry(val name: String, val isDirectory: Boolean, val sizeBytes: Long?)
+
+    fun list(relativeDirectory: String = ""): List<Entry> {
+        val parentId = resolveDocumentId(relativeDirectory, allowDirectory = true)
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+        )
+        val result = ArrayList<Entry>()
+        context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+            val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(nameCol) ?: continue
+                val mime = cursor.getString(mimeCol) ?: ""
+                val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else null
+                result += Entry(name, mime == DIRECTORY_MIME, size)
+            }
+        } ?: throw FileNotFoundException("El proveedor no pudo listar la carpeta.")
+        return result
+    }
+
+    /**
+     * Opens an existing file as a read-only descriptor. The caller must close
+     * the returned descriptor. Relative paths use '/' separators.
+     */
+    fun openReadOnly(relativeFile: String): ParcelFileDescriptor {
+        val documentId = resolveDocumentId(relativeFile, allowDirectory = false)
+        val documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+        return context.contentResolver.openFileDescriptor(documentUri, "r")
+            ?: throw FileNotFoundException("No se pudo abrir: $relativeFile")
+    }
+
+    fun contains(relativePath: String): Boolean = try {
+        resolveDocumentId(relativePath, allowDirectory = null)
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun resolveDocumentId(path: String, allowDirectory: Boolean?): String {
+        val segments = path.split('/').filter { it.isNotEmpty() }
+        require(segments.none { it == "." || it == ".." }) { "Ruta relativa no válida." }
+        require(segments.all { it.length <= 255 && !it.contains('\\u0000') }) { "Nombre de archivo no válido." }
+        var currentId = DocumentsContract.getTreeDocumentId(treeUri)
+        var lastIsDirectory = true
+
+        for (segment in segments) {
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            )
+            var matchId: String? = null
+            var matchDirectory = false
+            context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(nameCol) == segment) {
+                        matchId = cursor.getString(idCol)
+                        matchDirectory = cursor.getString(mimeCol) == DIRECTORY_MIME
+                        break
+                    }
+                }
+            } ?: throw FileNotFoundException("No se pudo consultar la carpeta.")
+            currentId = matchId ?: throw FileNotFoundException("No existe: $segment")
+            lastIsDirectory = matchDirectory
+        }
+
+        if (allowDirectory == true && !lastIsDirectory) {
+            throw FileNotFoundException("La ruta no es una carpeta.")
+        }
+        if (allowDirectory == false && lastIsDirectory) {
+            throw FileNotFoundException("La ruta no es un archivo.")
+        }
+        return currentId
+    }
+
+    companion object {
+        private const val PREFS = "surroundead_game_folder"
+        private const val TREE_URI = "tree_uri"
+        private const val DIRECTORY_MIME = "vnd.android.document/directory"
+
+        /** Call with the URI returned by ACTION_OPEN_DOCUMENT_TREE. */
+        fun remember(context: Context, uri: Uri): GameFolderAccess {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(TREE_URI, uri.toString())
+                .apply()
+            return GameFolderAccess(context.applicationContext, uri)
+        }
+
+        /** Reopens the previously selected folder without asking again. */
+        fun remembered(context: Context): GameFolderAccess? {
+            val value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(TREE_URI, null) ?: return null
+            val uri = Uri.parse(value)
+            val permissionHeld = context.contentResolver.persistedUriPermissions.any {
+                it.uri == uri && it.isReadPermission
+            }
+            return if (permissionHeld) GameFolderAccess(context.applicationContext, uri) else null
+        }
+    }
+}
