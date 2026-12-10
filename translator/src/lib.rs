@@ -16,6 +16,7 @@ pub mod api_requirements;
 pub mod dynamic_load_probe;
 pub mod graphics_profile;
 pub mod guest_memory;
+/// Guest virtual stack bounds and exact architectural RSP updates.
 pub mod guest_stack;
 pub mod guest_thread;
 pub mod resource_budget;
