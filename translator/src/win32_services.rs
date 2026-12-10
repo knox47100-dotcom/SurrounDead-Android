@@ -10,6 +10,7 @@ use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
 use std::collections::BTreeMap;
 
 pub const MAX_MEMORY_SERVICE_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_VIRTUAL_ALLOCATION_BYTES: usize = 1024 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Win32MemoryService {
@@ -184,7 +185,7 @@ impl Win32MemoryServices {
                 let access = windows_page_access(thread.gpr[9] as u32)?;
                 let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
                 let requested_base = if destination == 0 { None } else { Some(destination) };
-                let base = vm.allocate(memory, requested_base, checked_length(second)?, access)?;
+                let base = vm.allocate(memory, requested_base, checked_virtual_size(second)?, access)?;
                 Some(base)
             }
             Win32MemoryService::VirtualFree => {
@@ -245,6 +246,14 @@ fn windows_page_protection(access: GuestMemoryAccess) -> Result<u32, ServiceErro
         (true, false, true) => Ok(0x20),
         _ => Err(ServiceError::UnsupportedProtection),
     }
+}
+
+fn checked_virtual_size(value: u64) -> Result<usize, ServiceError> {
+    let size = usize::try_from(value).map_err(|_| ServiceError::LengthLimitExceeded)?;
+    if size > MAX_VIRTUAL_ALLOCATION_BYTES {
+        return Err(ServiceError::LengthLimitExceeded);
+    }
+    Ok(size)
 }
 
 fn checked_length(value: u64) -> Result<usize, ServiceError> {
@@ -435,6 +444,21 @@ mod tests {
         assert_eq!(memory.read(base, 1), Err(GuestMemoryError::UnmappedAddress));
     }
 
+    #[test]
+    fn virtual_alloc_reserves_large_sparse_regions_without_eager_backing() {
+        let mut memory = stack_memory();
+        let mut vm = GuestVirtualMemory::default();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::VirtualAlloc).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0;
+        cpu.gpr[2] = 64 * 1024 * 1024;
+        cpu.gpr[8] = 0x3000;
+        cpu.gpr[9] = 0x04;
+        services.dispatch_call_with_virtual_memory(BRIDGE, &mut cpu, &mut memory, &mut vm).unwrap();
+        assert_eq!(vm.allocation(cpu.gpr[0]).unwrap().mapped_size, 64 * 1024 * 1024);
+        assert_eq!(memory.resident_page_count(), 1); // only the pre-existing stack return page is resident.
+    }
     #[test]
     fn virtual_memory_services_reject_wx_and_unsupported_flags() {
         let mut memory = stack_memory();
