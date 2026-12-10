@@ -40,7 +40,7 @@ pub enum DispatchStop {
     InstructionBudgetExhausted { rip: u64, steps: u64 },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DispatchError {
     Step(InterpreterError),
 }
