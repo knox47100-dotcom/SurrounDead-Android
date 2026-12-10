@@ -105,7 +105,7 @@ pub fn analyze_bounded_control_flow(
         };
 
         match flow {
-            FlowControl::CallIndirect => {
+            FlowControl::IndirectCall => {
                 indirect_edges += 1;
                 issues.push(ControlFlowIssue {
                     source_ip,
