@@ -135,6 +135,46 @@ impl GuestProgram {
         self.run_internal(thread, memory, instruction_budget, Some(services), None, None)
     }
 
+    /// Invoke a guest TLS callback with the Windows x64 callback ABI.
+    /// RCX=module base, RDX=reason, R8=reserved; a guest sentinel detects RET.
+    pub fn run_tls_callback(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        callback: u64,
+        module_base: u64,
+        reason: u32,
+        reserved: u64,
+        instruction_budget: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
+        let original = thread.clone();
+        if original.gpr[4] & 0xF != 0 { return Err(DispatchError::InvalidCallbackStack); }
+        // 32-byte shadow space plus the return-address slot; entry RSP is 8 mod 16.
+        let entry_rsp = original.gpr[4].checked_sub(0x28)
+            .ok_or(DispatchError::InvalidCallbackStack)?;
+        let stack_end = original.stack.end().map_err(|_| DispatchError::InvalidCallbackStack)?;
+        if entry_rsp < original.stack.base || entry_rsp >= stack_end {
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        memory.write_u64(entry_rsp, RETURN_SENTINEL)?;
+        thread.write_gpr_value(4, entry_rsp, 64)
+            .map_err(|_| DispatchError::InvalidCallbackStack)?;
+        thread.gpr[1] = module_base;
+        thread.gpr[2] = u64::from(reason);
+        thread.gpr[8] = reserved;
+        thread.rip = callback;
+        let result = self.run_internal(thread, memory, instruction_budget, None, None, None)?;
+        if !matches!(result, DispatchStop::ExternalTarget { target: RETURN_SENTINEL, .. }) {
+            *thread = original;
+            return Err(DispatchError::TlsCallbackDidNotReturn { target: callback });
+        }
+        let last_error = thread.last_error;
+        *thread = original;
+        thread.last_error = last_error;
+        Ok(result)
+    }
+
     /// Run with import services and the guest virtual-memory allocator.
     pub fn run_with_services_and_vm(
         &self,
