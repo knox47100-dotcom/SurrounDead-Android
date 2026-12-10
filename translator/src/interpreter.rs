@@ -315,46 +315,122 @@ fn step_inner(
         thread.rip = next_ip;
     } else if matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub)
         && ins.op_count() == 2
-        && ins.op0_kind() == OpKind::Register
-        && ins.op1_kind() == OpKind::Register
     {
-        let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
-        let (_, src_width, rhs) = read_register(thread, ins.op1_register())?;
-        if width != src_width {
-            return Err(InterpreterError::UnsupportedInstruction);
-        }
-        if ins.mnemonic() == Mnemonic::Add {
-            thread.add_gpr(dst, rhs, width)?;
-        } else {
-            thread.sub_gpr(dst, rhs, width)?;
+        match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Register) => {
+                let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+                let (_, src_width, rhs) = read_register(thread, ins.op1_register())?;
+                if width != src_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                if ins.mnemonic() == Mnemonic::Add {
+                    thread.add_gpr(dst, rhs, width)?;
+                } else {
+                    thread.sub_gpr(dst, rhs, width)?;
+                }
+            }
+            (OpKind::Register, OpKind::Memory) => {
+                let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+                let src_width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                if width != src_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                let rhs = read_memory_value(memory, address, width)?;
+                if ins.mnemonic() == Mnemonic::Add {
+                    thread.add_gpr(dst, rhs, width)?;
+                } else {
+                    thread.sub_gpr(dst, rhs, width)?;
+                }
+            }
+            (OpKind::Memory, OpKind::Register) => {
+                let (_, width, rhs) = read_register(thread, ins.op1_register())?;
+                let dst_width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                if width != dst_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                let lhs = read_memory_value(memory, address, width)?;
+                let mut flags = X64Flags::from_bits(thread.rflags);
+                let result = if ins.mnemonic() == Mnemonic::Add {
+                    flags.add(lhs, rhs, width)?
+                } else {
+                    flags.sub(lhs, rhs, width)?
+                };
+                write_memory_value(memory, address, width, result)?;
+                thread.rflags = flags.bits();
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
         }
         thread.rip = next_ip;
-    } else if ins.mnemonic() == Mnemonic::Cmp
-        && ins.op_count() == 2
-        && ins.op0_kind() == OpKind::Register
-        && ins.op1_kind() == OpKind::Register
-    {
-        let (_, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
-        let (_, rhs_width, rhs) = read_register(thread, ins.op1_register())?;
-        let (_, lhs_width, lhs) = read_register(thread, ins.op0_register())?;
-        if width != rhs_width || width != lhs_width {
-            return Err(InterpreterError::UnsupportedInstruction);
-        }
+    } else if ins.mnemonic() == Mnemonic::Cmp && ins.op_count() == 2 {
+        let (lhs, rhs, width) = match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Register) => {
+                let (_, lhs_width, lhs) = read_register(thread, ins.op0_register())?;
+                let (_, rhs_width, rhs) = read_register(thread, ins.op1_register())?;
+                if lhs_width != rhs_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                (lhs, rhs, lhs_width)
+            }
+            (OpKind::Register, OpKind::Memory) => {
+                let (_, width, lhs) = read_register(thread, ins.op0_register())?;
+                if memory_width(ins.memory_size()) != Some(width) {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (lhs, read_memory_value(memory, address, width)?, width)
+            }
+            (OpKind::Memory, OpKind::Register) => {
+                let (_, width, rhs) = read_register(thread, ins.op1_register())?;
+                if memory_width(ins.memory_size()) != Some(width) {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (read_memory_value(memory, address, width)?, rhs, width)
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
         let mut flags = X64Flags::from_bits(thread.rflags);
         flags.sub(lhs, rhs, width)?;
         thread.rflags = flags.bits();
         thread.rip = next_ip;
     } else if matches!(ins.mnemonic(), Mnemonic::And | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Test)
         && ins.op_count() == 2
-        && ins.op0_kind() == OpKind::Register
-        && ins.op1_kind() == OpKind::Register
     {
-        let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
-        let (_, rhs_width, rhs) = read_register(thread, ins.op1_register())?;
-        let (_, lhs_width, lhs) = read_register(thread, ins.op0_register())?;
-        if width != rhs_width || width != lhs_width {
-            return Err(InterpreterError::UnsupportedInstruction);
-        }
+        let (lhs, rhs, width, destination) = match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Register) => {
+                let (dst, width, lhs) = read_register(thread, ins.op0_register())?;
+                let (_, rhs_width, rhs) = read_register(thread, ins.op1_register())?;
+                if width != rhs_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                (lhs, rhs, width, Some((dst, width)))
+            }
+            (OpKind::Register, OpKind::Memory) => {
+                let (dst, width, lhs) = read_register(thread, ins.op0_register())?;
+                if memory_width(ins.memory_size()) != Some(width) {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (lhs, read_memory_value(memory, address, width)?, width, Some((dst, width)))
+            }
+            (OpKind::Memory, OpKind::Register) => {
+                let (_, width, rhs) = read_register(thread, ins.op1_register())?;
+                if memory_width(ins.memory_size()) != Some(width) {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (read_memory_value(memory, address, width)?, rhs, width, None)
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
         let result = match ins.mnemonic() {
             Mnemonic::And | Mnemonic::Test => lhs & rhs,
             Mnemonic::Or => lhs | rhs,
@@ -363,10 +439,16 @@ fn step_inner(
         };
         let mut flags = X64Flags::from_bits(thread.rflags);
         flags.logic_result(result, width)?;
-        thread.rflags = flags.bits();
         if ins.mnemonic() != Mnemonic::Test {
-            write_register(thread, dst, width, result)?;
+            if let Some((dst, dst_width)) = destination {
+                write_register(thread, dst, dst_width, result)?;
+            } else {
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                write_memory_value(memory, address, width, result)?;
+            }
         }
+        thread.rflags = flags.bits();
         thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Call
         && ins.op_count() == 1
