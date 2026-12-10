@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "research/**"
+      - "work/**"
     paths:
       - "translator/**"
       - ".github/workflows/x64-decoder.yml"
