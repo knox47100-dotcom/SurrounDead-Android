@@ -801,3 +801,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - GuestMemory uses lazy 4 KiB pages, allowing zero-filled 1 GiB virtual reservations without eagerly allocating 1 GiB of host backing. VirtualAlloc and VirtualProtect are capped at 1 GiB per allocation; copy/fill remains capped at 16 MiB.
 - VirtualProtect now writes the previous protection value through a preflighted transactional operation, including when the output pointer aliases the target allocation.
 - Latest host/ARM64 CI pending. Exact commits and test scope in [WORK_LOG.md](WORK_LOG.md).
+
+
+## 61. Guest heap manager and Windows Heap* services (2026-12-10)
+
+- Added a guest heap manager backed by sparse GuestVirtualMemory arenas: 16-byte alignment, first-fit allocation, free-block coalescing, arena growth, zero-memory allocation, reallocation and stable process heap. Each heap is capped at 256 MiB; process heap cannot be destroyed.
+- Added GetProcessHeap, HeapCreate, HeapDestroy, HeapAlloc, HeapFree, HeapReAlloc and HeapSize bridge handlers. Dispatcher now supports a runtime bundle containing guest VM and heap managers.
+- An end-to-end dispatcher test performs two indirect import calls (GetProcessHeap then HeapAlloc) and writes to the returned guest block. CI pending; see [WORK_LOG.md](WORK_LOG.md).
+- Remaining gaps: HeapCompact/HeapValidate/HeapLock/HeapUnlock, true process/thread synchronization, allocator exception semantics, heap serialization and full Windows API coverage.
