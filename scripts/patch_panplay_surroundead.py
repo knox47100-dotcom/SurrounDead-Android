@@ -349,7 +349,7 @@ components_text = components_text.replace(
 )
 components_text = components_text.replace(
     "    val states = remember(catalog, installedList) { catalog.map { ContentManager.stateFor(it, installedList) } }",
-    "    val states = remember(catalog, installedList) { catalog.map { ContentManager.stateFor(it, installedList) } }\n    val coreReady = listOf(\"imagefs\", \"Proton\").all { type -> installedList.any { it.type == type } }",
+    "    val states = remember(catalog, installedList) { catalog.map { ContentManager.stateFor(it, installedList) } }\n    val coreReady = listOf(\"imagefs\", \"Proton\").all { type -> states.firstOrNull { it.entry.type == type }?.status == ComponentStatus.Installed }",
     1
 )
 audio_anchor = '        item { SectionTitle("Game audio") }'
