@@ -4,9 +4,10 @@
 //! Memory operands, calls/returns, SIMD, atomics, exceptions, and OS services
 //! are rejected; unsupported instructions never partially update thread state.
 
+use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_thread::{GuestThreadContext, ThreadExecutionError};
 use crate::x64_flags::{FlagError, X64Condition, X64Flags};
-use iced_x86::{Decoder, DecoderOptions, FlowControl, Mnemonic, OpKind, Register};
+use iced_x86::{Decoder, DecoderOptions, FlowControl, MemorySize, Mnemonic, OpKind, Register};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepOutcome {
@@ -27,6 +28,7 @@ pub enum InterpreterError {
     UnsupportedInstruction,
     UnsupportedRegister,
     ThreadExecution(ThreadExecutionError),
+    GuestMemory(GuestMemoryError),
     Flags(FlagError),
 }
 
@@ -39,6 +41,12 @@ impl From<ThreadExecutionError> for InterpreterError {
 impl From<FlagError> for InterpreterError {
     fn from(value: FlagError) -> Self {
         Self::Flags(value)
+    }
+}
+
+impl From<GuestMemoryError> for InterpreterError {
+    fn from(value: GuestMemoryError) -> Self {
+        Self::GuestMemory(value)
     }
 }
 
@@ -116,6 +124,71 @@ fn write_register(
     Ok(())
 }
 
+fn memory_width(size: MemorySize) -> Option<u32> {
+    Some(match size {
+        MemorySize::UInt8 | MemorySize::Int8 => 8,
+        MemorySize::UInt16 | MemorySize::Int16 => 16,
+        MemorySize::UInt32 | MemorySize::Int32 => 32,
+        MemorySize::UInt64 | MemorySize::Int64 => 64,
+        _ => return None,
+    })
+}
+
+fn effective_address(
+    thread: &GuestThreadContext,
+    ins: &iced_x86::Instruction,
+) -> Result<u64, InterpreterError> {
+    if ins.segment_prefix() != Register::None {
+        return Err(InterpreterError::UnsupportedInstruction);
+    }
+    if ins.is_ip_rel_memory_operand() {
+        return Ok(ins.ip_rel_memory_address());
+    }
+    let base = ins.memory_base();
+    let index = ins.memory_index();
+    if base == Register::None && index == Register::None {
+        return Err(InterpreterError::UnsupportedInstruction);
+    }
+    let mut address = 0u64;
+    if base != Register::None {
+        let base_index = gpr64(base).ok_or(InterpreterError::UnsupportedRegister)?;
+        address = address.wrapping_add(thread.gpr[base_index]);
+    }
+    if index != Register::None {
+        let index_register = gpr64(index).ok_or(InterpreterError::UnsupportedRegister)?;
+        let scale = ins.memory_index_scale();
+        if !matches!(scale, 1 | 2 | 4 | 8) {
+            return Err(InterpreterError::UnsupportedInstruction);
+        }
+        address = address.wrapping_add(thread.gpr[index_register].wrapping_mul(u64::from(scale)));
+    }
+    address = address.wrapping_add(ins.memory_displacement64() as i64 as u64);
+    Ok(address)
+}
+
+fn read_memory_value(
+    memory: &GuestMemory,
+    address: u64,
+    width: u32,
+) -> Result<u64, InterpreterError> {
+    let length = usize::try_from(width / 8).map_err(|_| InterpreterError::UnsupportedInstruction)?;
+    let bytes = memory.read(address, length)?;
+    let mut value = [0u8; 8];
+    value[..length].copy_from_slice(&bytes);
+    Ok(u64::from_le_bytes(value))
+}
+
+fn write_memory_value(
+    memory: &mut GuestMemory,
+    address: u64,
+    width: u32,
+    value: u64,
+) -> Result<(), InterpreterError> {
+    let length = usize::try_from(width / 8).map_err(|_| InterpreterError::UnsupportedInstruction)?;
+    memory.write(address, &value.to_le_bytes()[..length])?;
+    Ok(())
+}
+
 fn condition(mnemonic: Mnemonic) -> Option<X64Condition> {
     Some(match mnemonic {
         Mnemonic::Jo => X64Condition::Overflow,
@@ -144,6 +217,25 @@ pub fn step(
     thread: &mut GuestThreadContext,
     code: &[u8],
     code_base: u64,
+) -> Result<StepOutcome, InterpreterError> {
+    step_inner(thread, code, code_base, None)
+}
+
+/// Execute one instruction with checked guest-memory access enabled.
+pub fn step_with_memory(
+    thread: &mut GuestThreadContext,
+    code: &[u8],
+    code_base: u64,
+    memory: &mut GuestMemory,
+) -> Result<StepOutcome, InterpreterError> {
+    step_inner(thread, code, code_base, Some(memory))
+}
+
+fn step_inner(
+    thread: &mut GuestThreadContext,
+    code: &[u8],
+    code_base: u64,
+    mut memory: Option<&mut GuestMemory>,
 ) -> Result<StepOutcome, InterpreterError> {
     if code.is_empty() {
         return Err(InterpreterError::EmptyCode);
@@ -178,17 +270,40 @@ pub fn step(
         let src = gpr32(ins.op1_register()).ok_or(InterpreterError::UnsupportedRegister)?;
         thread.gpr[dst] = (thread.gpr[src] as u32 as i32 as i64) as u64;
         thread.rip = next_ip;
-    } else if ins.mnemonic() == Mnemonic::Mov
-        && ins.op_count() == 2
-        && ins.op0_kind() == OpKind::Register
-        && ins.op1_kind() == OpKind::Register
-    {
-        let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
-        let (_, src_width, value) = read_register(thread, ins.op1_register())?;
-        if width != src_width {
-            return Err(InterpreterError::UnsupportedInstruction);
+    } else if ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2 {
+        match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Register) => {
+                let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+                let (_, src_width, value) = read_register(thread, ins.op1_register())?;
+                if width != src_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                write_register(thread, dst, width, value)?;
+            }
+            (OpKind::Register, OpKind::Memory) => {
+                let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+                let src_width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                if width != src_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                let value = read_memory_value(memory, address, width)?;
+                write_register(thread, dst, width, value)?;
+            }
+            (OpKind::Memory, OpKind::Register) => {
+                let (src, width, value) = read_register(thread, ins.op1_register())?;
+                let _ = src;
+                let dst_width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                if width != dst_width {
+                    return Err(InterpreterError::UnsupportedInstruction);
+                }
+                let address = effective_address(thread, &ins)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                write_memory_value(memory, address, width, value)?;
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
         }
-        write_register(thread, dst, width, value)?;
         thread.rip = next_ip;
     } else if matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub)
         && ins.op_count() == 2
@@ -358,6 +473,66 @@ mod tests {
             Err(InterpreterError::UnsupportedInstruction)
         );
         assert_eq!(cpu, before);
+    }
+
+    #[test]
+    fn loads_and_stores_register_values_through_checked_guest_memory() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x9000, 16, crate::guest_memory::GuestMemoryAccess::READ_WRITE,
+            &0x1122_3344_5566_7788u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x6000);
+        cpu.gpr[3] = 0x9000; // RBX
+        let load = [0x48, 0x8B, 0x03]; // mov rax, [rbx]
+        assert_eq!(step_with_memory(&mut cpu, &load, 0x6000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x1122_3344_5566_7788);
+
+        cpu.rip = 0x6100;
+        cpu.gpr[0] = 0xAABB_CCDD_EEFF_0011;
+        let store = [0x48, 0x89, 0x03]; // mov [rbx], rax
+        assert_eq!(step_with_memory(&mut cpu, &store, 0x6100, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0x9000), Ok(0xAABB_CCDD_EEFF_0011));
+    }
+
+    #[test]
+    fn supports_indexed_and_rip_relative_guest_memory_addresses() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xA000, 32, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0xA018, 0x1234_5678_9ABC_DEF0).unwrap();
+        let mut cpu = thread(0x7000);
+        cpu.gpr[3] = 0xA000; // RBX
+        cpu.gpr[1] = 3; // RCX, scaled by 8
+        let indexed = [0x48, 0x8B, 0x04, 0xCB]; // mov rax, [rbx+rcx*8]
+        assert_eq!(step_with_memory(&mut cpu, &indexed, 0x7000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x1234_5678_9ABC_DEF0);
+
+        let mut rip_cpu = thread(0x8000);
+        let rip_load = [0x48, 0x8B, 0x05, 0x09, 0, 0, 0]; // target = 0x8010
+        memory.map(0x8010, 8, crate::guest_memory::GuestMemoryAccess::READ_ONLY,
+            &0x0FED_CBA9_8765_4321u64.to_le_bytes()).unwrap();
+        assert_eq!(step_with_memory(&mut rip_cpu, &rip_load, 0x8000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(rip_cpu.gpr[0], 0x0FED_CBA9_8765_4321);
+    }
+
+    #[test]
+    fn guest_memory_faults_do_not_advance_rip_or_change_registers() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x9000, 8, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &[0; 8]).unwrap();
+        let mut cpu = thread(0x9000);
+        cpu.gpr[3] = 0x9000;
+        let before = cpu.clone();
+        let load = [0x48, 0x8B, 0x03];
+        assert_eq!(step_with_memory(&mut cpu, &load, 0x9000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0);
+        assert_eq!(cpu, before);
+
+        cpu.rip = 0x9100;
+        let before_store = cpu.clone();
+        let store = [0x48, 0x89, 0x03];
+        assert!(matches!(
+            step_with_memory(&mut cpu, &store, 0x9100, &mut memory),
+            Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied))
+        ));
+        assert_eq!(cpu, before_store);
     }
 
     #[test]
