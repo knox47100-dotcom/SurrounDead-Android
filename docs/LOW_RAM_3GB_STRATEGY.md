@@ -42,3 +42,21 @@ Capture PSS/RSS, native heap, graphics memory where measurable, peak allocation,
 ## Current status
 
 The Kotlin MemoryBudgetPlanner is a read-only diagnostics helper. It reports current process memory and the provisional low-RAM target. It does not change memory limits or optimize the game because the native game runtime is not yet integrated.
+
+
+## Graphics capability planner (research prototype)
+
+`translator/src/graphics_profile.rs` now contains a pure, testable policy
+planner that consumes a memory budget plus device capability values supplied
+by a future Android Vulkan probe. It chooses a bounded internal render extent,
+prefers ASTC LDR then ETC2 then RGBA8, caps the planned texture pool at half
+the graphics budget (and 64 MiB), limits anisotropy, and enables dynamic
+rendering only when the capability flag is reported.
+
+For a 1920x1080 surface and a graphics budget below 24 MiB, its initial policy
+selects approximately half resolution (960x536 after 8-pixel alignment).
+These are policy outputs, not measurements or proof of stable frame rate.
+The current module does not query Vulkan, create GPU resources, decode the
+game's textures, translate DirectX 12, or display SurrounDead. The
+`supports_bc_compression` field is recorded for future format-negotiation
+work; the current fallback deliberately avoids BC formats.
