@@ -7,6 +7,7 @@ pub mod import_plan;
 pub mod pe_image;
 #[rustfmt::skip]
 pub mod page_plan;
+pub mod runtime_memory;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
