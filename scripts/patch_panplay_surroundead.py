@@ -352,7 +352,7 @@ components_text = components_text.replace(
     "    val states = remember(catalog, installedList) { catalog.map { ContentManager.stateFor(it, installedList) } }\n    val coreReady = listOf(\"imagefs\", \"Proton\").all { type -> states.firstOrNull { it.entry.type == type }?.status == ComponentStatus.Installed }",
     1
 )
-audio_anchor = '        item { SectionTitle("Game audio") }'
+audio_anchor = '        item { SectionTitle("Audio del juego") }'
 core_card = '''        if (!coreReady) item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
