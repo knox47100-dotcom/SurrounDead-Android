@@ -19,6 +19,7 @@ on:
       - "android/**"
       - "scripts/**"
       - "docs/**"
+      - "translator/**"
       - "README.md"
   workflow_dispatch:
 
