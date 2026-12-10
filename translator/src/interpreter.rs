@@ -17,6 +17,8 @@ pub enum StepOutcome {
     /// Control transferred outside this bounded code slice; a future dispatcher
     /// must resolve the target in the translated-code map or service bridge.
     TransferOutsideCode(u64),
+    /// A CALL target outside this code slice; the dispatcher may resolve an import service.
+    CallOutsideCode(u64),
     /// The next sequential RIP is exactly at or beyond the supplied code range.
     CodeRangeEnd,
 }
@@ -548,7 +550,7 @@ fn step_inner(
         thread.gpr[4] = stack.rsp;
         thread.rip = target;
         if target < code_base || target >= code_end {
-            return Ok(StepOutcome::TransferOutsideCode(target));
+            return Ok(StepOutcome::CallOutsideCode(target));
         }
     } else if ins.mnemonic() == Mnemonic::Call
         && ins.op_count() == 1
@@ -567,7 +569,7 @@ fn step_inner(
         thread.gpr[4] = stack.rsp;
         thread.rip = target;
         if target < code_base || target >= code_end {
-            return Ok(StepOutcome::TransferOutsideCode(target));
+            return Ok(StepOutcome::CallOutsideCode(target));
         }
     } else if ins.mnemonic() == Mnemonic::Ret && ins.op_count() == 0
         && ins.flow_control() == FlowControl::Return
@@ -853,7 +855,7 @@ mod tests {
         cpu.gpr[0] = 0x2000; // RAX target
         assert_eq!(
             step_with_memory(&mut cpu, &[0xFF, 0xD0], 0x12000, &mut memory), // call rax
-            Ok(StepOutcome::TransferOutsideCode(0x2000))
+            Ok(StepOutcome::CallOutsideCode(0x2000))
         );
         assert_eq!(memory.read_u64(0x7ff8), Ok(0x12002));
         assert_eq!(cpu.gpr[4], 0x7ff8);
@@ -865,7 +867,7 @@ mod tests {
         let indirect_memory_call = [0xFF, 0x13]; // call qword ptr [rbx]
         assert_eq!(
             step_with_memory(&mut cpu, &indirect_memory_call, 0x12100, &mut memory),
-            Ok(StepOutcome::TransferOutsideCode(0x3000))
+            Ok(StepOutcome::CallOutsideCode(0x3000))
         );
         assert_eq!(memory.read_u64(0x7ff8), Ok(0x12102));
 
