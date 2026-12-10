@@ -60,3 +60,10 @@ The current module does not query Vulkan, create GPU resources, decode the
 game's textures, translate DirectX 12, or display SurrounDead. The
 `supports_bc_compression` field is recorded for future format-negotiation
 work; the current fallback deliberately avoids BC formats.
+
+
+## Android heap-guidance correction (2026-12-10)
+
+The Rust resource planner now selects `largeMemoryClass` only when the Android app explicitly opts into `android:largeHeap`. Otherwise it uses the normal `memoryClass`. Both values are Java-heap guidance, not hard limits for native allocations, total process PSS, Vulkan allocations or driver memory. The resulting `process_cap_bytes` is therefore a conservative policy ceiling for internal budgeting only; it is not an OS-enforced process cap and must not be treated as a guarantee that a UE5.6 game fits. The diagnostics manifest does not currently request `largeHeap`, so the normal class is the applicable input for this app.
+
+A regression test covers normal-vs-large-heap selection. This source change still requires a successful Cargo test run before it can be called verified.
