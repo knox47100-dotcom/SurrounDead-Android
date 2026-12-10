@@ -118,7 +118,10 @@ fn run() -> Result<(), String> {
                 begin,
             );
             cfg_blocks += blocks.len();
-            cfg_edges += blocks.iter().map(|block| block.successors.len()).sum::<usize>();
+            cfg_edges += blocks
+                .iter()
+                .map(|block| block.successors.len())
+                .sum::<usize>();
             function_bytes += length;
             functions_decoded += 1;
         }
