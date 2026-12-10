@@ -350,6 +350,45 @@ fn emit_cmp_registers(
     Ok(())
 }
 
+fn emit_logical_registers(
+    out: &mut Vec<u8>,
+    dst: Register,
+    rhs: Register,
+    is_64: bool,
+    mnemonic: Mnemonic,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "logical destination must be a supported GPR",
+    })?;
+    let rn = rd;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "logical source must be a supported GPR",
+    })?;
+    // ANDS/ORRS/EORS set NZCV in a way compatible with the supported x86
+    // ZF/SF/CF/OF consumers: logical x86 ops clear CF and OF, as do these
+    // AArch64 flag-setting logical instructions. PF/AF-dependent branches
+    // remain unsupported and are rejected by arm64_condition().
+    let base = match (mnemonic, is_64) {
+        (Mnemonic::And, true) => 0xEA000000u32,
+        (Mnemonic::And, false) => 0x6A000000u32,
+        (Mnemonic::Or, true) => 0xAA200000u32,
+        (Mnemonic::Or, false) => 0x2A200000u32,
+        (Mnemonic::Xor, true) => 0xCA200000u32,
+        (Mnemonic::Xor, false) => 0x4A200000u32,
+        _ => {
+            return Err(TranslationError {
+                offset,
+                reason: "unsupported logical operation",
+            })
+        }
+    };
+    emit_word(out, base | (rm << 16) | (rn << 5) | rd);
+    Ok(())
+}
+
 /// Translate a bounded function containing the existing instruction subset and
 /// direct unconditional jumps whose destinations are instruction boundaries
 /// inside the same function. Branches are emitted as AArch64 B instructions and
@@ -399,6 +438,23 @@ pub fn translate_x64_function_subset(
                 source_offset,
                 Some(condition),
             ));
+        } else if matches!(ins.mnemonic(), Mnemonic::And | Mnemonic::Or | Mnemonic::Xor)
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let dst = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(dst).is_some() && gpr64(rhs).is_some() {
+                emit_logical_registers(&mut out, dst, rhs, true, ins.mnemonic(), source_offset)?;
+            } else if gpr32(dst).is_some() && gpr32(rhs).is_some() {
+                emit_logical_registers(&mut out, dst, rhs, false, ins.mnemonic(), source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "logical register width is unsupported",
+                });
+            }
         } else if ins.mnemonic() == Mnemonic::Sub
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -546,6 +602,24 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1]);
+    }
+
+    #[test]
+    fn translates_logical_register_ops_and_their_flags() {
+        // and rax, rcx; or eax, ecx; xor rax, rcx
+        let and_result = translate_x64_function_subset(&[0x48, 0x21, 0xC8], 0xA000).unwrap();
+        let or_result = translate_x64_function_subset(&[0x09, 0xC8], 0xA100).unwrap();
+        let xor_result = translate_x64_function_subset(&[0x48, 0x31, 0xC8], 0xA200).unwrap();
+        assert_eq!(u32::from_le_bytes(and_result.code[..4].try_into().unwrap()), 0xEA010000);
+        assert_eq!(u32::from_le_bytes(or_result.code[..4].try_into().unwrap()), 0x2A210000);
+        assert_eq!(u32::from_le_bytes(xor_result.code[..4].try_into().unwrap()), 0xCA210000);
+
+        // xor eax,eax clears x86 CF/OF and sets ZF; EORS has matching NZCV.
+        let branch = translate_x64_function_subset(&[0x31, 0xC0, 0x75, 0x00, 0xC3], 0xA300).unwrap();
+        let words: Vec<u32> = branch.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0x4A000000, 0x54000001, 0xD65F03C0]);
     }
 
     #[test]
