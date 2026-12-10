@@ -64,7 +64,7 @@ class GameFolderAccess private constructor(
     private fun resolveDocumentId(path: String, allowDirectory: Boolean?): String {
         val segments = path.split('/').filter { it.isNotEmpty() }
         require(segments.none { it == "." || it == ".." }) { "Ruta relativa no válida." }
-        require(segments.all { it.length <= 255 && !it.contains('\\u0000') }) { "Nombre de archivo no válido." }
+        require(segments.all { it.length <= 255 && !it.contains(0.toChar()) }) { "Nombre de archivo no válido." }
         var currentId = DocumentsContract.getTreeDocumentId(treeUri)
         var lastIsDirectory = true
 
