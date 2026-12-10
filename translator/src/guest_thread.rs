@@ -1,6 +1,6 @@
 //! Minimal guest Windows x64 thread-context bookkeeping.
 //! Does not create host threads, emulate synchronization, or execute guest code.
-use crate::guest_stack::GuestStack;
+use crate::guest_stack::{GuestStack, GuestStackError};
 use crate::x64_flags::{FlagError, X64Condition, X64Flags};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,7 @@ pub enum ThreadContextError {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadExecutionError {
     InvalidRegisterIndex,
+    GuestStack(GuestStackError),
     Flags(FlagError),
 }
 
@@ -58,7 +59,7 @@ impl GuestThreadContext {
         let lhs = *self.gpr.get(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
         let mut flags = X64Flags::from_bits(self.rflags);
         let result = flags.add(lhs, rhs, width)?;
-        self.write_gpr_result(destination, result, width)?;
+        self.write_gpr_value(destination, result, width)?;
         self.rflags = flags.bits();
         Ok(result)
     }
@@ -78,20 +79,24 @@ impl GuestThreadContext {
         Ok(result)
     }
 
-    fn write_gpr_result(
+    pub fn write_gpr_value(
         &mut self,
         destination: usize,
         result: u64,
         width: u32,
     ) -> Result<(), ThreadExecutionError> {
-        let slot = self.gpr.get_mut(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
-        *slot = match width {
-            8 => (*slot & !0xff) | (result & 0xff),
-            16 => (*slot & !0xffff) | (result & 0xffff),
+        let old = *self.gpr.get(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
+        let value = match width {
+            8 => (old & !0xff) | (result & 0xff),
+            16 => (old & !0xffff) | (result & 0xffff),
             32 => result & 0xffff_ffff,
             64 => result,
             _ => return Err(ThreadExecutionError::Flags(FlagError::InvalidOperandWidth)),
         };
+        if destination == 4 {
+            self.stack.set_rsp(value).map_err(ThreadExecutionError::GuestStack)?;
+        }
+        self.gpr[destination] = value;
         Ok(())
     }
 
