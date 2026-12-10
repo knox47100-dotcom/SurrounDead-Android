@@ -117,3 +117,6 @@ This is still only memory placement. It does not register unwind tables, run TLS
 
 
 The interpreter also supports direct relative CALL and near RET using checked guest stack memory, with explicit external-target handoff. Indirect calls, RET imm16 and Windows API dispatch remain unsupported.
+
+
+Memory ADD/SUB/CMP/AND/OR/XOR/TEST are now implemented for register-memory and memory-register forms through checked GuestMemory access, with LOCK-prefixed operations rejected. This increment is awaiting CI validation.
