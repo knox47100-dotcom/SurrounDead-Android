@@ -165,6 +165,24 @@ class GameFolderAccess private constructor(
             return GameFolderAccess(context.applicationContext, uri)
         }
 
+        /** Revokes this app's persisted read access and forgets the selected folder. */
+        fun forget(context: Context) {
+            val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val value = preferences.getString(TREE_URI, null)
+            if (value != null) {
+                val uri = Uri.parse(value)
+                try {
+                    context.contentResolver.releasePersistableUriPermission(
+                        uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                } catch (_: SecurityException) {
+                    // Permission may already have been revoked by Android/provider.
+                }
+            }
+            preferences.edit().remove(TREE_URI).apply()
+        }
+
         /** Reopens the previously selected folder without asking again. */
         fun remembered(context: Context): GameFolderAccess? {
             val value = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
