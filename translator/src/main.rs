@@ -111,6 +111,7 @@ fn run() -> Result<(), String> {
         let mut translated_functions = 0usize;
         let mut translated_instructions = 0usize;
         let mut translation_rejections = BTreeMap::<&'static str, usize>::new();
+        let mut rip_relative_references = Vec::new();
 
         for function in &runtime_functions {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
@@ -141,6 +142,12 @@ fn run() -> Result<(), String> {
                     *translation_rejections.entry(error.reason).or_insert(0) += 1;
                 }
             }
+            rip_relative_references.extend(
+                surroundead_x64_inspector::collect_rip_relative_references(
+                    function_bytes_slice,
+                    begin,
+                ),
+            );
             let function_report =
                 surroundead_x64_inspector::inventory_x64(function_bytes_slice, begin);
             merge_report(&mut report, function_report);
@@ -197,6 +204,19 @@ fn run() -> Result<(), String> {
                     translated_functions as f64 * 100.0 / translation_attempts as f64
                 }
             );
+            println!(
+                "Referencias RIP-relative identificadas: {} (solo inventario; requieren reubicación)",
+                rip_relative_references.len()
+            );
+            for reference in rip_relative_references.iter().take(12) {
+                println!(
+                    "  +0x{:X} {} len={} -> VA original 0x{:016X}",
+                    reference.instruction_offset,
+                    reference.mnemonic,
+                    reference.instruction_len,
+                    reference.target_address
+                );
+            }
         } else {
             println!("Funciones .pdata: no disponibles para esta sección; se usa barrido lineal.");
         }
