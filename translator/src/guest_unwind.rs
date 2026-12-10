@@ -371,7 +371,7 @@ mod tests {
         use crate::guest_stack::GuestStack;
         use crate::guest_thread::GuestThreadContext;
         let mut image = vec![0u8; 0x200];
-        image[0x80..0x88].copy_from_slice(&[1, 1, 2, 0, 1, 0x86, 1, 0]);
+        image[0x80..0x88].copy_from_slice(&[1, 1, 2, 0, 1, 0x68, 1, 0]);
         let mut pdata = vec![0u8; 12];
         put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
         let mut registry = GuestUnwindRegistry::new();
