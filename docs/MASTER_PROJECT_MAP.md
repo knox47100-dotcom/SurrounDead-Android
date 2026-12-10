@@ -113,12 +113,14 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 **Pass condition:** APK can safely read bounded byte ranges from the user's existing game folder without copying or modifying it.
 
 ### Gate C — identify the actual Pak format
-1. Detect Pak signatures and supported version markers from bounded reads.
+**Progress:** `translator/src/pak_probe.rs` now contains a bounded, read-only probe for the common Pak footer prefix. It scans at most 1 MiB supplied by the caller, validates the common magic/version/index offset/index size/SHA-1/encrypted-index flag, checks integer overflow and index bounds, and has synthetic unit tests. It does not yet read a real game Pak or understand version-specific trailing footer fields.
+1. Connect SAF random-access reads to the Rust probe and run it against both supplied Pak files.
+2. Detect Pak signatures and supported version markers from bounded reads.
 2. Locate footer/index metadata using version-aware parsing.
 3. Report index encryption, compression methods, offsets and sizes without extracting files.
 4. Add strict bounds, overflow checks, malformed-file tests and clear unsupported-version results.
 5. Do not guess AES keys or claim support for encrypted indexes without a verified key and implementation.
-**Pass condition:** a reproducible report of both supplied Pak files, with validated metadata. A signature probe alone is not a parser.
+**Pass condition:** a reproducible report of both supplied Pak files, with validated metadata. The current footer probe is only a first parser component; no real Pak has yet been verified.
 
 ### Gate D — read-only Unreal asset filesystem
 1. Implement only the exact Pak version and compression/encryption cases established at Gate C.
@@ -163,7 +165,7 @@ Only after the real game starts:
 
 ## 7. Immediate next task (the only active task)
 
-**Complete Gate A, then Gate B, then Gate C.** The next code task is not another graphics planner or unrelated subsystem: it is to verify/fix the current Android/Rust build, then harden SAF random-access reads and implement a bounded, read-only Pak footer/index metadata parser. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
+**Complete Gate A, then Gate B, then Gate C.** A first bounded Pak footer probe has now been added, but it has not yet been compiled or run against the user's real Pak files. The immediate next task is to get current CI green, add safe random-access reads over the persisted SAF file descriptor, connect those reads to this probe, and report metadata for both real Pak files. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
 
 ## 8. Fixed project rules / update protocol
 
