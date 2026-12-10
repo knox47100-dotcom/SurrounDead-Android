@@ -583,6 +583,21 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].begin_rva, 0x1000);
         assert_eq!(entries[1].end_rva, 0x1240);
+
+        let report = inspect_runtime_function_table(&bytes, 2);
+        assert_eq!(report.records_available, 4);
+        assert_eq!(report.records_examined, 2);
+        assert_eq!(report.entries.len(), 1);
+        assert_eq!(report.invalid_records, 1);
+        assert!(report.truncated_by_limit);
+        assert!(!report.terminated_by_zero_record);
+
+        let complete = inspect_runtime_function_table(&bytes, 10);
+        assert_eq!(complete.records_examined, 4);
+        assert_eq!(complete.entries.len(), 2);
+        assert_eq!(complete.invalid_records, 1);
+        assert!(complete.terminated_by_zero_record);
+        assert!(!complete.truncated_by_limit);
     }
 
     #[test]
