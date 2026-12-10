@@ -42,6 +42,7 @@ pub enum UnwindError {
     InvalidCodeOffset,
     InvalidFrameRegister,
     InvalidChainedFunction,
+    InvalidHandlerRva,
 }
 
 fn read_u32(image: &[u8], offset: usize) -> Result<u32, UnwindError> {
@@ -158,7 +159,11 @@ pub fn parse_unwind_info(
         let end_rva = read_u32(image, trailer.checked_add(4).ok_or(UnwindError::Truncated)?)?;
         let unwind_info_rva =
             read_u32(image, trailer.checked_add(8).ok_or(UnwindError::Truncated)?)?;
-        if begin_rva >= end_rva || unwind_info_rva == 0 {
+        if begin_rva >= end_rva
+            || end_rva as u64 > image.len() as u64
+            || unwind_info_rva == 0
+            || unwind_info_rva as u64 >= image.len() as u64
+        {
             return Err(UnwindError::InvalidChainedFunction);
         }
         chained_function = Some(ChainedRuntimeFunction {
@@ -167,7 +172,11 @@ pub fn parse_unwind_info(
             unwind_info_rva,
         });
     } else if flags & 3 != 0 {
-        handler_or_chain_rva = Some(read_u32(image, trailer)?);
+        let handler_rva = read_u32(image, trailer)?;
+        if handler_rva as u64 >= image.len() as u64 {
+            return Err(UnwindError::InvalidHandlerRva);
+        }
+        handler_or_chain_rva = Some(handler_rva);
     }
 
     Ok(UnwindInfo {
@@ -210,10 +219,10 @@ mod tests {
 
     #[test]
     fn parses_handler_and_chained_function_trailers() {
-        let handler = [9, 0, 0, 0, 0x44, 0x33, 0x22, 0x11];
+        let handler = [9, 0, 0, 0, 0x04, 0, 0, 0];
         assert_eq!(
             parse_unwind_info(&handler, 0, 8).unwrap().handler_or_chain_rva,
-            Some(0x1122_3344)
+            Some(4)
         );
 
         let chain = [
