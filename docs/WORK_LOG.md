@@ -435,3 +435,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Connected `GuestProgram::run_tls_callback` inside the dispatcher (rather than leaving only test references). It sets Windows x64 callback arguments, reserves 32-byte shadow space and return slot, detects a guest sentinel return, restores caller context, and preserves LastError. This is a bounded callback invocation facility, not yet automatic loader/thread lifecycle orchestration.
 - The initial CI run caught two integration defects (missing GS argument at several interpreter call sites and callback method insertion at the wrong location). Both were corrected in the latest source commits; the new revision still needs a fresh CI result.
 - Stage 1 remains open and is not represented as 100%: DLL export/forwarder resolution, API-set mapping, loader lifecycle, host GS context switching, full unwind/SEH and real game validation are not implemented.
+
+
+## 74. TLS callback lifecycle orchestration API (2026-12-10)
+
+- Added explicit Windows DLL callback reasons (PROCESS_DETACH, PROCESS_ATTACH, THREAD_ATTACH, THREAD_DETACH) and `GuestTlsManager::invoke_callbacks` for an attached module/thread pair.
+- The manager resolves the module base and invokes each callback in declared order through `GuestProgram::run_tls_callback`; callbacks must already exist in registered guest code regions. Unsupported instructions/imports or missing attachment stop the sequence with an error; no success is fabricated.
+- This is explicit callback dispatch, not automatic DLL loader notifications or complete process/thread attach-detach orchestration. A complete loader still must order module registration, TLS block/index setup, callback execution, DllMain, rollback and unload correctly.
