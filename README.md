@@ -4,7 +4,7 @@
 
 ## Current truth
 
-There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory: the user can select the extracted game directory and the app inventories filenames/extensions and Unreal build indicators without opening or changing file contents. The current Android CI workflow is intended to build that diagnostics APK, not the game.
+There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory: the user can select the extracted game directory and the app inventories filenames/extensions and Unreal build indicators without opening or changing file contents. The current Android CI workflow successfully builds an ARM64 diagnostics APK (version 0.4.0-probe), not the game. The artifact is available from [Android diagnostics build #294](https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48550782282).
 
 The original PC game files must remain untouched. Do not contact the developer/rightsholder, send emails, or make external requests on the user's behalf. Do not put proprietary game binaries/assets or extracted game code in this repository.
 
@@ -56,4 +56,4 @@ A separate static-recompilation research track now examines whether the Windows 
 
 ## x64 code-analysis prototype
 
-The new `translator/` Rust crate is a first step toward understanding the executable's machine code. It uses `iced-x86` to inventory instruction mnemonics in PE code sections and has unit tests plus a separate CI workflow. **It does not translate instructions to ARM64 and cannot run SurrounDead.** Linear decoding can encounter embedded data and is not a substitute for control-flow recovery. See [translator/README.md](translator/README.md) for the exact scope and next proof gate.
+The new `translator/` Rust crate is a first step toward understanding the executable's machine code. It uses `iced-x86` to inventory instruction mnemonics, parse x64 `.pdata` runtime-function records, and decode bounded function ranges. Its formatting check and four unit tests pass in CI. **It does not translate instructions to ARM64 and cannot run SurrounDead.** Linear decoding can encounter embedded data; `.pdata` also omits some leaf functions. See [translator/README.md](translator/README.md) for the exact scope and next proof gate.
