@@ -256,4 +256,25 @@ mod tests {
         registry.register_module("C", 0x5000, 0x1000, bad).unwrap();
         assert_eq!(registry.resolve_name("C", "Bad"), Err(GuestDllError::InvalidImageRange));
     }
+    #[test]
+    fn invokes_registered_guest_dll_entry_point_through_dispatcher() {
+        use crate::dispatcher::{DispatchStop, GuestProgram};
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut registry = GuestDllRegistry::new(4);
+        registry.register_module("module.dll", 0x7000, 0x2000, exports(&[], &[])).unwrap();
+        registry.set_entry_point("module", Some(0x7100)).unwrap();
+        assert_eq!(registry.entry_point("module.dll"), Ok(Some(0x7100)));
+        let mut program = GuestProgram::new();
+        program.add_region(0x7100, vec![0xB8, 1, 0, 0, 0, 0xC3]).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_EXECUTE, &[]).unwrap();
+        memory.map(0x9000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut thread = GuestThreadContext::new(0x5000, GuestStack::new(0x9000, 0x1000, 0xA000).unwrap(), 1, 1);
+        let result = registry.invoke_entry_point("module", &program, &mut thread, &mut memory, 1, 0, 8).unwrap().unwrap();
+        assert_eq!(result, (DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 2 }, true));
+        assert_eq!(thread.rip, 0x5000);
+    }
+
 }
