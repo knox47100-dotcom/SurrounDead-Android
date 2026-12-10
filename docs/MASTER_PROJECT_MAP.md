@@ -49,7 +49,8 @@ Paths below are in this repository, on the research branch unless stated otherwi
 ### Android application / device inspection
 - `android/app/src/main/AndroidManifest.xml` — Android application manifest.
 - `android/app/src/main/java/org/surroundead/android/MainActivity.kt` — current Android activity and folder-selection flow.
-- `android/app/src/main/java/org/surroundead/android/GamePackageInspector.kt` — read-only game-folder inventory and bounded executable/package metadata inspection.
+- `android/app/src/main/java/org/surroundead/android/GamePackageInspector.kt` — read-only game-folder inventory, bounded executable metadata inspection and automatic footer probing for up to eight discovered Pak files.
+- `android/app/src/main/java/org/surroundead/android/PakFooterProbe.kt` — Android-side read-only common Pak footer probe; reads at most the last 1 MiB through positional SAF descriptor reads and reports footer/index metadata only.
 - `android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt` — Storage Access Framework (SAF) access helper. Remembers a granted folder URI, lists directory entries, validates relative paths, opens selected files read-only and now supports bounded positional reads up to 1 MiB via `Os.pread` (requires a seekable provider descriptor).
 - `android/app/src/main/cpp/device_probe.cpp` — native device capability probe, including Vulkan capability reporting.
 - Other Kotlin/Gradle files under `android/` — bootstrap app and diagnostic build configuration.
@@ -81,7 +82,8 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - Read-only file-descriptor opening and bounded positional byte reads (maximum 1 MiB per call) for files in the selected folder; this code has not yet been verified by a successful Android build.
 - Bounded PE metadata inspection: executable headers/sections, imports, selected exception/TLS/relocation metadata.
 - Rust x64 instruction analysis and a **small** set of translation experiments, including selected MOV-immediate and TEST register forms.
-- A bounded Unreal Pak common-footer probe in `translator/src/pak_probe.rs`, with synthetic tests for magic, version, index bounds, SHA-1 field and encrypted-index flag. It has not yet been run against the actual game Pak files.
+- A bounded Unreal Pak common-footer probe in `translator/src/pak_probe.rs`, with synthetic tests for magic, version, index bounds, SHA-1 field and encrypted-index flag.
+- An Android-side Pak footer probe in `PakFooterProbe.kt`, wired into the game-folder inventory so discovered `.pak` files are automatically examined read-only (up to eight files; final 1 MiB only). It has not yet been verified on a successful Android build or against the actual game Pak files.
 - Unit tests for research helpers and planners.
 - Pure planning modules for TLS layout, graphics policy and memory/resource budgets.
 
@@ -91,7 +93,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - No Windows process/thread model, full Win32 API bridge, dynamic TLS, exception/unwind runtime or complete DLL loader.
 - No DirectX 12-to-Vulkan renderer, shader translation, graphics pipeline or frame loop.
 - No audio/input/controller implementation for the game.
-- No Unreal Pak index parser, decryption, decompression, virtual filesystem or asset streaming.
+- No Unreal Pak index parser, decryption, decompression, virtual filesystem or asset streaming. The new footer probes only inspect the common footer prefix.
 - No game startup, world loading, gameplay, save/load or UI integration.
 - No measured game PSS, FPS, thermal results or successful on-device gameplay.
 - No verified current CI success for the latest research-branch tip. An earlier diagnostics APK artifact existed; that artifact is a diagnostics app, not the game.
@@ -102,7 +104,7 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 
 ### Gate A — stabilize the foundation
 1. Build the Android app and Rust crate from the current branch.
-2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded native research workflow for the Pak probe commit failed; its job logs were not retrievable from GitHub, so the cause is unresolved.
+2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded Android and native workflow jobs were marked failed before any steps ran (GitHub job payload reported `runner_id: 0`, empty `steps`, and no runner name). Their logs were unavailable. This points to an Actions runner/dispatch infrastructure failure, not evidence of a source compilation error; source compilation remains unverified.
 3. Add a repeatable repository status/test checklist.
 **Pass condition:** current branch builds; Rust tests pass; Android diagnostics APK builds. This still does not mean the game runs.
 
@@ -115,12 +117,12 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 
 ### Gate C — identify the actual Pak format
 **Progress:** `translator/src/pak_probe.rs` now contains a bounded, read-only probe for the common Pak footer prefix. It scans at most 1 MiB supplied by the caller, validates the common magic/version/index offset/index size/SHA-1/encrypted-index flag, checks integer overflow and index bounds, and has synthetic unit tests. It does not yet read a real game Pak or understand version-specific trailing footer fields.
-1. Connect SAF random-access reads to the Rust probe and run it against both supplied Pak files.
-2. Detect Pak signatures and supported version markers from bounded reads.
-2. Locate footer/index metadata using version-aware parsing.
-3. Report index encryption, compression methods, offsets and sizes without extracting files.
-4. Add strict bounds, overflow checks, malformed-file tests and clear unsupported-version results.
-5. Do not guess AES keys or claim support for encrypted indexes without a verified key and implementation.
+1. Verify the Android-side SAF footer probe on a successful build and run it against both supplied Pak files.
+2. Compare the Android and Rust parser results; consolidate duplicate parsing only after parity is tested.
+3. Locate footer/index metadata using version-aware parsing and identify supported versions.
+4. Report index encryption, compression methods, offsets and sizes without extracting files.
+5. Add strict bounds, overflow checks, malformed-file tests and clear unsupported-version results.
+6. Do not guess AES keys or claim support for encrypted indexes without a verified key and implementation.
 **Pass condition:** a reproducible report of both supplied Pak files, with validated metadata. The current footer probe is only a first parser component; no real Pak has yet been verified.
 
 ### Gate D — read-only Unreal asset filesystem
@@ -166,7 +168,7 @@ Only after the real game starts:
 
 ## 7. Immediate next task (the only active task)
 
-**Complete Gate A, then Gate B, then Gate C.** Bounded SAF positional reads and a first Rust Pak-footer probe now exist, but neither has been verified by a successful current build, and the probe has not been run against the real Pak files. The immediate next task is to diagnose the failed CI run, verify Android and Rust builds, then connect the SAF byte reader to the Pak probe (including a Rust/JNI integration decision) and report metadata for both real Pak files. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
+**Complete Gate A, then Gate B, then Gate C.** The Android inventory now calls a bounded Kotlin Pak-footer probe for discovered `.pak` files, while the Rust probe remains independently unit-tested in source. Neither implementation has a verified successful CI build, and no real Pak result exists yet. The immediate next task is to obtain a working CI runner or another reproducible build path, verify Android/Rust compilation, then capture footer metadata for both real Pak files. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
 
 ## 8. Fixed project rules / update protocol
 
