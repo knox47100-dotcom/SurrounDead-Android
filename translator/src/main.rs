@@ -22,7 +22,10 @@ fn run() -> Result<(), String> {
     let image = fs::read(&path).map_err(|e| format!("error leyendo ejecutable: {e}"))?;
     let pe = object::File::parse(&*image).map_err(|e| format!("PE no válido: {e}"))?;
     if pe.architecture() != object::Architecture::X86_64 {
-        return Err(format!("arquitectura no compatible con este analizador: {:?}", pe.architecture()));
+        return Err(format!(
+            "arquitectura no compatible con este analizador: {:?}",
+            pe.architecture()
+        ));
     }
 
     let mut found = 0usize;
@@ -30,18 +33,26 @@ fn run() -> Result<(), String> {
         if section.kind() != SectionKind::Text && section.name().unwrap_or("") != ".text" {
             continue;
         }
-        let data = section.uncompressed_data().map_err(|e| format!("sección ilegible: {e}"))?;
+        let data = section
+            .uncompressed_data()
+            .map_err(|e| format!("sección ilegible: {e}"))?;
         if data.is_empty() {
             continue;
         }
         if data.len() > MAX_TEXT_BYTES {
-            return Err(format!("sección de código supera el límite de {} MiB", MAX_TEXT_BYTES / 1024 / 1024));
+            return Err(format!(
+                "sección de código supera el límite de {} MiB",
+                MAX_TEXT_BYTES / 1024 / 1024
+            ));
         }
         found += 1;
         let report = surroundead_x64_inspector::inventory_x64(&data, section.address());
         println!("Sección: {}", section.name().unwrap_or("<sin nombre>"));
         println!("Bytes analizados: {}", report.byte_count);
-        println!("Instrucciones lineales decodificadas: {}", report.instruction_count);
+        println!(
+            "Instrucciones lineales decodificadas: {}",
+            report.instruction_count
+        );
         println!("Decodificaciones inválidas: {}", report.invalid_count);
         println!("Mnemónicos más frecuentes (máx. 40):");
         let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
