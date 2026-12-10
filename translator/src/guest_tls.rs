@@ -8,7 +8,8 @@
 use std::collections::BTreeMap;
 
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
-use crate::tls_runtime::{TlsRuntimeError, TlsThreadTemplate};
+use crate::tls_runtime::{build_tls_thread_template, TlsRuntimeError, TlsThreadTemplate};
+use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError};
 use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
 use crate::guest_thread::GuestThreadContext;
 
@@ -28,6 +29,7 @@ pub enum GuestTlsCallbackError { Tls(GuestTlsError), Dispatch(DispatchError), Un
 pub enum GuestTlsError {
     Memory(GuestMemoryError),
     Template(TlsRuntimeError),
+    PeImage(PeImageError),
     DuplicateModule(u64),
     UnknownModule(u64),
     AlreadyAttached { module_id: u64, thread_id: u32 },
@@ -169,6 +171,28 @@ impl GuestTlsManager {
             ).map_err(GuestTlsCallbackError::Dispatch)?);
         }
         Ok(outcomes)
+    }
+
+    /// Parse the PE TLS data directory from a DLL/EXE file and register its
+    /// initialized static-TLS template against an image already mapped in GuestMemory.
+    pub fn register_pe_file_module(
+        &mut self,
+        module_id: u64,
+        file: &[u8],
+        guest_base: u64,
+        tls_index: u32,
+        max_callbacks: usize,
+        max_block_bytes: usize,
+        memory: &mut GuestMemory,
+    ) -> Result<bool, GuestTlsError> {
+        let image = map_pe64_image(file, guest_base).map_err(GuestTlsError::PeImage)?;
+        let (tls_directory_rva, _) = read_pe_data_directory(file, 9).map_err(GuestTlsError::PeImage)?;
+        let Some(template) = build_tls_thread_template(
+            &image.image, guest_base, tls_directory_rva, tls_index,
+            max_callbacks, max_block_bytes,
+        ).map_err(GuestTlsError::Template)? else { return Ok(false); };
+        self.register_module(module_id, guest_base, template, memory)?;
+        Ok(true)
     }
 
     /// Register a parsed TLS template and commit its module index to the loaded
