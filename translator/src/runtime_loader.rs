@@ -4,6 +4,8 @@
 //! remaps/rebases the PE at that address, copies it, and applies W^X page
 //! protections. Imports remain unresolved; no entry point is called.
 use crate::page_plan::{build_page_protection_plan, PagePlanError};
+use crate::import_plan::{apply_import_bindings, plan_import_bindings, ImportPlanError};
+use std::collections::BTreeMap;
 use crate::pe_image::{map_pe64_image, preferred_image_base, PeImage, PeImageError};
 use crate::runtime_memory::{host_page_size, RuntimeMemoryError, RuntimeRegion};
 
@@ -12,6 +14,7 @@ pub enum RuntimeLoadError {
     Pe(PeImageError),
     Memory(RuntimeMemoryError),
     PagePlan(PagePlanError),
+    Import(ImportPlanError),
 }
 
 impl From<PeImageError> for RuntimeLoadError {
@@ -22,6 +25,9 @@ impl From<RuntimeMemoryError> for RuntimeLoadError {
 }
 impl From<PagePlanError> for RuntimeLoadError {
     fn from(value: PagePlanError) -> Self { Self::PagePlan(value) }
+}
+impl From<ImportPlanError> for RuntimeLoadError {
+    fn from(value: ImportPlanError) -> Self { Self::Import(value) }
 }
 
 /// Owns a rebased image and its host mapping. Import tables are only inventoried.
@@ -47,6 +53,23 @@ impl std::fmt::Debug for LoadedPeImage {
 /// This function does NOT resolve imports, register TLS/unwind metadata, bridge
 /// the Windows x64 ABI, or execute guest instructions. It is a loader primitive.
 pub fn load_pe_image(file: &[u8]) -> Result<LoadedPeImage, RuntimeLoadError> {
+    load_pe_image_internal(file, None)
+}
+
+/// Strict variant: resolves every normal and delay-load IAT entry from a caller-supplied
+/// registry of real, ABI-compatible bridge addresses. It fails before mapping if any
+/// imported symbol is missing; it never substitutes placeholder function pointers.
+pub fn load_pe_image_with_bridges(
+    file: &[u8],
+    registry: &BTreeMap<String, u64>,
+) -> Result<LoadedPeImage, RuntimeLoadError> {
+    load_pe_image_internal(file, Some(registry))
+}
+
+fn load_pe_image_internal(
+    file: &[u8],
+    registry: Option<&BTreeMap<String, u64>>,
+) -> Result<LoadedPeImage, RuntimeLoadError> {
     let page_size = host_page_size()?;
 
     // First pass validates the PE and obtains SizeOfImage without changing it.
@@ -58,7 +81,11 @@ pub fn load_pe_image(file: &[u8]) -> Result<LoadedPeImage, RuntimeLoadError> {
     // mmap chooses the real address. Re-map the file using that address so the
     // PE relocation delta is calculated against the memory actually reserved.
     let mut memory = RuntimeRegion::reserve(image_size, page_size)?;
-    let image = map_pe64_image(file, memory.base_address())?;
+    let mut image = map_pe64_image(file, memory.base_address())?;
+    if let Some(registry) = registry {
+        let bindings = plan_import_bindings(&image, &image.delay_imports, registry)?;
+        apply_import_bindings(&mut image.image, &bindings)?;
+    }
     let plan = build_page_protection_plan(&image, page_size)?;
     memory.populate(&image.image)?;
     memory.apply_protection_plan(&plan)?;
