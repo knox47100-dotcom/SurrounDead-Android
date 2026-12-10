@@ -7,7 +7,10 @@ import android.system.Os
 import android.provider.DocumentsContract
 import java.io.FileNotFoundException
 
-/** Validates a SAF-relative path before any provider query is made. */
+/** Validates a SAF-relative path before any provider query is made.
+ * Empty and repeated separators are normalized for compatibility; traversal,
+ * NUL and oversized path segments are rejected.
+ */
 internal fun validatedRelativeSegments(path: String): List<String> {
     val segments = path.split('/').filter { it.isNotEmpty() }
     require(segments.none { it == "." || it == ".." }) { "Ruta relativa no válida." }
@@ -15,6 +18,28 @@ internal fun validatedRelativeSegments(path: String): List<String> {
         "Nombre de archivo no válido."
     }
     return segments
+}
+
+/** A provider row needed to resolve one path segment. Kept pure for unit tests. */
+internal data class DocumentCandidate(
+    val displayName: String,
+    val documentId: String,
+    val isDirectory: Boolean
+)
+
+/**
+ * Resolve a segment only when exactly one child has that display name.
+ * SAF providers may expose duplicate display names; choosing the first row
+ * could silently open a different file than the path requested.
+ */
+internal fun selectUniqueDocumentCandidate(
+    candidates: List<DocumentCandidate>,
+    segment: String
+): DocumentCandidate {
+    val matches = candidates.filter { it.displayName == segment }
+    if (matches.isEmpty()) throw FileNotFoundException("No existe: $segment")
+    if (matches.size > 1) throw FileNotFoundException("Nombre ambiguo en el proveedor: $segment")
+    return matches.single()
 }
 /** Validates a positional read before allocating a buffer or opening a descriptor. */
 internal fun validateReadRange(offset: Long, length: Int, maxBytes: Int = 1024 * 1024) {
@@ -73,10 +98,15 @@ class GameFolderAccess private constructor(
             ?: throw FileNotFoundException("No se pudo abrir: $relativeFile")
     }
 
+    /**
+     * Returns false only when the requested document is absent or its path
+     * resolves to the wrong document type. Provider, permission and I/O
+     * failures are allowed to propagate instead of being hidden as "missing".
+     */
     fun contains(relativePath: String): Boolean = try {
         resolveDocumentId(relativePath, allowDirectory = null)
         true
-    } catch (_: Exception) {
+    } catch (_: FileNotFoundException) {
         false
     }
 
@@ -121,22 +151,24 @@ class GameFolderAccess private constructor(
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE
             )
-            var matchId: String? = null
-            var matchDirectory = false
+            val candidates = ArrayList<DocumentCandidate>()
             context.contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                 val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 while (cursor.moveToNext()) {
-                    if (cursor.getString(nameCol) == segment) {
-                        matchId = cursor.getString(idCol)
-                        matchDirectory = cursor.getString(mimeCol) == DIRECTORY_MIME
-                        break
-                    }
+                    val displayName = cursor.getString(nameCol) ?: continue
+                    val documentId = cursor.getString(idCol) ?: continue
+                    candidates += DocumentCandidate(
+                        displayName = displayName,
+                        documentId = documentId,
+                        isDirectory = cursor.getString(mimeCol) == DIRECTORY_MIME
+                    )
                 }
             } ?: throw FileNotFoundException("No se pudo consultar la carpeta.")
-            currentId = matchId ?: throw FileNotFoundException("No existe: $segment")
-            lastIsDirectory = matchDirectory
+            val match = selectUniqueDocumentCandidate(candidates, segment)
+            currentId = match.documentId
+            lastIsDirectory = match.isDirectory
         }
 
         if (allowDirectory == true && !lastIsDirectory) {
