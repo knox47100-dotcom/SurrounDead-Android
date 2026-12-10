@@ -157,7 +157,7 @@ impl GuestUnwindRegistry {
                 }
                 2 => advance_rsp(&mut next, u64::from(code.info) * 8 + 8)?,
                 3 => {
-                    if entry.info.frame_register == 0 { return Err(GuestUnwindError::InvalidSavedRegister(0)); }
+                    validate_nonvolatile_register(entry.info.frame_register)?;
                     let reg = usize::from(entry.info.frame_register);
                     let frame = *next.gpr.get(reg).ok_or(GuestUnwindError::InvalidSavedRegister(entry.info.frame_register))?;
                     let displacement = u64::from(entry.info.frame_offset) * 16;
@@ -238,12 +238,12 @@ mod tests {
         registry.register_module(8, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
 
         let mut memory = GuestMemory::new();
-        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write_u64(0x8000, 0xBEEF_BEEF_BEEF_BEEF).unwrap(); // saved RBX
         memory.write_u64(0x8008, 0x1400_9000).unwrap(); // caller return address
         let mut thread = GuestThreadContext::new(
             0x1400_0030,
-            GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(),
+            GuestStack::new(0x7000, 0x2000, 0x9000).unwrap(),
             8,
             3,
         );
