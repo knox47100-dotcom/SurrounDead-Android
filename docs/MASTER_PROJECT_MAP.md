@@ -85,7 +85,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - Rust x64 instruction analysis and a **small** set of translation experiments, including selected MOV-immediate and TEST register forms.
 - A bounded Unreal Pak common-footer probe in `translator/src/pak_probe.rs`, with synthetic tests for magic, version, index bounds, SHA-1 field and encrypted-index flag.
 - An Android-side Pak footer probe in `PakFooterProbe.kt`, wired into the game-folder inventory so discovered `.pak` files are automatically examined read-only (up to eight files; final 1 MiB only).
-- JUnit coverage for the Kotlin footer parser, with the parser's pure byte-array routine exposed internally for tests. These tests have not yet run in CI.
+- JUnit coverage for the Kotlin footer parser, with the parser's pure byte-array routine exposed internally for tests. Additional tests now reject negative file sizes and tail windows outside the declared file. These tests have not yet run in CI.
 - Unit tests for research helpers and planners.
 - Pure planning modules for TLS layout, graphics policy and memory/resource budgets.
 
@@ -182,3 +182,11 @@ Only after the real game starts:
 - Do not claim success from code existing alone; record build/test results.
 - Never say “you can play” until the release gate is actually passed.
 - No user-side downloads, purchases, paid services or additional device data are assumed.
+
+
+## 9. Latest continuation — parser hardening
+
+- Commit `3ae212f13919da451ee4ba9280512400cc6f18fa`: Kotlin Pak footer parsing now rejects negative file sizes, negative tail offsets, offsets beyond EOF, and byte windows extending beyond the declared file size before scanning for footer magic.
+- Commit `a9257ba9f87c3219f8e7fc9151d8a9c5da1acc45`: added JUnit cases for invalid tail windows and negative file size.
+- This closes a bounds-validation gap in the pure parser. It does **not** establish that the actual game Pak files use this footer layout, and it does not parse or mount their indexes.
+- CI/build status remains unverified. The next engineering step remains to restore a functioning Android CI runner, compile and execute the tests, then run the probe against the real Pak files.
