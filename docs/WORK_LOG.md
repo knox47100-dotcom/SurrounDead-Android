@@ -1,0 +1,72 @@
+# Engineering work log — SurrounDead Android
+
+This is the durable anti-duplication log. Read it before starting a new task. The authoritative architecture, full module inventory and gate definitions remain in [MASTER_PROJECT_MAP.md](MASTER_PROJECT_MAP.md); this file records what changed, what was actually verified, what must not be repeated, and the single next task.
+
+## Fixed project rules
+
+- Target: original SurrounDead on POCO C71 through one dedicated Android ARM64 APK.
+- Not acceptable as substitutes: Winlator, Wine/Box64 launcher, generic Windows emulator, clone, or another game.
+- Do not create, request, or package another diagnostic APK. CI must test source without packaging/uploading an APK.
+- Keep original game data external and read-only; do not ask the user to redownload large archives.
+- Work only on `work/pe-api-bridge-audit`; never merge into `main` without explicit approval.
+- No claims of playability until the original game launches and gameplay is demonstrated on the target device.
+- Prefer code + automated tests over another roadmap, survey, or duplicate subsystem.
+
+## Current verified baseline
+
+**Last fully observed CI commit in this continuation:** `994ea413a826757d2817d12be85bd675c223aa22`.
+
+The following three GitHub Actions runs completed successfully for that source revision:
+
+| Workflow | Run | Result | What it actually checked |
+|---|---:|---|---|
+| Android and translator tests (push) | 48651365294 | PASS | Rust translator tests, Android SDK setup, Android unit tests |
+| x64 instruction inspector checks (PR) | 48651378867 | PASS | Rust formatting and decoder tests |
+| Native port research checks (PR) | 48651378696 | PASS | Android ARM64 Rust compilation, host translator tests, Python package-inspector tests |
+
+The Android workflow job explicitly ran **Run Android unit tests** successfully. APK packaging/upload was removed from that workflow. These checks validate source/tests only; they do not launch SurrounDead or create a playable APK.
+
+### Implemented foundations already present — do not recreate
+
+- Android/Kotlin SAF folder selection and read-only game-folder access helpers.
+- Bounded PE metadata inspection and normal/delay import inventory support.
+- Unreal Pak footer, primary-index and directory-index probe groundwork in Rust/Kotlin. Real-file validation and a mounted VFS remain separate gates.
+- Rust PE metadata/relocation/import/TLS and planning modules.
+- Checked guest memory, guest stack/thread planning, TLS layout planning, code-cache and control-flow analysis foundations.
+- Integer-only Windows x64 argument-location planning into AAPCS64 registers/stack; not a callable complete ABI bridge.
+- Experimental fail-closed x64-to-AArch64 instruction lowering. It is a narrow encoder subset, not a CPU, executable loader or full recompiler.
+- `MOVSXD r64, r/m32`: register form uses AArch64 `SXTW`; bounded base-plus-positive-displacement memory form uses `LDRSW`. Indexed and negative-displacement forms are explicitly rejected and covered by tests.
+
+## Chronological change record
+
+### 2026-12-10 — MOVSXD and CI policy
+
+- `d31c32a8548664a7f83a255de5c33a60b6d69285`: added bounded MOVSXD register and memory translation plus positive and fail-closed tests.
+- `66b381ae56364ddcab5724045f1ec7d0110ed77b`: changed Android CI to run Rust and Android unit tests without assembling or uploading any APK.
+- `994ea413a826757d2817d12be85bd675c223aa22`: documented the milestone and updated project map/PR notes.
+- CI evidence for `994ea413`: all three runs listed above passed.
+
+## Explicitly do not repeat
+
+1. Do not create another diagnostic APK or APK-only test branch.
+2. Do not restart the ValDroid/Unity comparison as though its managed Unity runtime could execute this Unreal native x64 game.
+3. Do not resume Box64/Wine as the product architecture; it was superseded by the user's explicit native ARM64 engine requirement.
+4. Do not add fake Win32 API stubs or broad API wrappers before an executable guest runtime and ABI proof exist.
+5. Do not redo the existing SAF path validation, Pak footer parsing, import inventory, guest-memory planner, ABI argument planner, or MOVSXD implementation without a concrete failing test or newly discovered requirement.
+6. Do not count files, modules, or documentation as a percentage of a playable port.
+
+## Single next engineering task
+
+**Extend the instruction translator only after auditing its current supported-instruction table and tests.** Select one high-frequency x64 instruction that is currently unsupported and has a semantics-preserving AArch64 lowering that can be tested in isolation. Implement the narrow supported forms, reject unsupported forms explicitly, add encoding/semantic tests, run formatting + host tests + Android ARM64 compilation, and append the exact commit/test evidence here and to the master map.
+
+Do not claim that an isolated instruction increment proves whole-program execution. The major unresolved gates remain: complete x64 architectural state/flags/SIMD/atomics, executable loader/dispatcher, Windows/Unreal services, actual Pak/VFS streaming, graphics/audio/input, and a real engine-function/game-startup proof. The supplied Windows package still lacks the Unreal project/source and Android game binaries identified in the master map.
+
+## Update protocol for every future continuation
+
+1. Read this log and the master map before editing.
+2. Check the current branch and latest commit; inspect existing code/tests before choosing work.
+3. Choose one task that is not already recorded as complete.
+4. Implement code and tests; do not substitute a plan for implementation.
+5. Run relevant CI and inspect job steps/results; distinguish pass, fail, queued and unverified.
+6. Record changed files, commit SHA, test names/results, remaining limitations, and the next single task in this log and master map.
+7. Keep the PR draft and branch unmerged unless the user explicitly approves otherwise.
