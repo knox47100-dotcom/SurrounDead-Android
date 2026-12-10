@@ -298,3 +298,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `a963b445149ee446c8360adf0b9f874a180e6230`: VirtualAlloc per-region cap raised to 1 GiB, with a 64 MiB reservation test. Copy/fill cap remains 16 MiB.
 - Commits `2d91fa5fd867ffa6160a71798756cbcfbfa1b5d8`, `707bcf4b91cb75d111b5dbd00b5ef4fcea789383`, `0bfaf77ca15e8b772fae4197cdb3d057b5a41a18`, `9f0010ea8074dd93ab861beffacc6fba51279ad3`, `892e0f53ed158efe5306746890b529ad9eeb8bb7`: added transactional VirtualProtect old-protection output. It preflights both target and output, writes the old value before applying new permissions, and supports the output pointer aliasing the protected allocation. VirtualProtect now accepts the same 1 GiB cap as allocation.
 - These are memory model changes; latest CI has not yet been checked. Aggregate resident-memory budgeting, page eviction, reserve-only/partial commit and partial-page protection remain missing.
+
+
+### 2026-12-10 — guest heap arenas and Heap* service integration
+
+- Commits `a2d01b31b5662a3171c0838a779782610530e9b4`, `38acc3321bc8288c35b7e70d78769b38d5ee2d33`, `a44d96e0e34ef398587748ee5868370451db82c3`, `20a090623efa65b0970adfd2d8a31042f6b2bb35`: added `GuestHeapManager` with 16-byte-aligned first-fit arenas, free-block coalescing, growth under a 256 MiB per-heap cap, zero-memory allocation, reallocation/copy, and stable process heap. The process heap cannot be destroyed. Added tests for reuse, zeroing, realloc preservation, bounds, flags and process-heap stability.
+- Commits `d32e714a4d7f3bba7e270978a22cbee2bc134611` and `85e12069212741592ead03b4db68af451a9ebfd4`: added GetProcessHeap, HeapCreate, HeapDestroy, HeapAlloc, HeapFree, HeapReAlloc and HeapSize services, plus dispatcher runtime mode passing both GuestVirtualMemory and GuestHeapManager. Added an end-to-end test with two indirect IAT-style calls (GetProcessHeap then HeapAlloc).
+- Commit `7d0e29dc3f8517c199fca114316684a5ffd104cb`: fixed the heap-dispatch test so guest code, IAT slots and stack occupy distinct guest address ranges.
+- CI for this heap integration has not yet been checked. Do not claim Heap* services validated until host tests and ARM64 compilation pass.
