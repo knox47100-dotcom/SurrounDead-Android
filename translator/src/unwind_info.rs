@@ -117,12 +117,9 @@ pub fn parse_unwind_info(
                 }
                 1 => {
                     let low = checked_slot(slots, i + 1)?;
-                    let high = checked_slot(slots, i + 2)?;
+                    let _high = checked_slot(slots, i + 2)?;
                     i += 2;
-                    (high as u32)
-                        .checked_shl(16)
-                        .ok_or(UnwindError::Truncated)? as u16
-                        ^ low
+                    low
                 }
                 _ => return Err(UnwindError::InvalidOperation),
             },
@@ -173,7 +170,6 @@ pub fn parse_unwind_info(
             end_rva,
             unwind_info_rva,
         });
-        handler_or_chain_rva = Some(begin_rva);
     } else if flags & 3 != 0 {
         handler_or_chain_rva = Some(read_u32(image, trailer)?);
     }
