@@ -5,6 +5,7 @@
 
 use crate::guest_memory::GuestMemory;
 use crate::guest_thread::GuestThreadContext;
+use crate::guest_virtual_memory::GuestVirtualMemory;
 use crate::interpreter::{step_with_memory, InterpreterError, StepOutcome};
 use crate::win32_services::{ServiceError, Win32MemoryServices};
 use std::collections::BTreeMap;
@@ -114,7 +115,7 @@ impl GuestProgram {
         memory: &mut GuestMemory,
         instruction_budget: u64,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, None)
+        self.run_internal(thread, memory, instruction_budget, None, None)
     }
 
     /// Run with a registry for selected checked Win32 memory-service bridge calls.
@@ -125,7 +126,19 @@ impl GuestProgram {
         instruction_budget: u64,
         services: &Win32MemoryServices,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal(thread, memory, instruction_budget, Some(services))
+        self.run_internal(thread, memory, instruction_budget, Some(services), None)
+    }
+
+    /// Run with both import services and the guest virtual-memory allocator.
+    pub fn run_with_services_and_vm(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        instruction_budget: u64,
+        services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal(thread, memory, instruction_budget, Some(services), Some(virtual_memory))
     }
 
     fn run_internal(
@@ -134,6 +147,7 @@ impl GuestProgram {
         memory: &mut GuestMemory,
         instruction_budget: u64,
         services: Option<&Win32MemoryServices>,
+        mut virtual_memory: Option<&mut GuestVirtualMemory>,
     ) -> Result<DispatchStop, DispatchError> {
         let mut steps = 0u64;
         while steps < instruction_budget {
@@ -152,7 +166,11 @@ impl GuestProgram {
                 StepOutcome::CallOutsideCode(target) => {
                     if self.region_for(target).is_none() {
                         if let Some(services) = services.filter(|registry| registry.contains(target)) {
-                            services.dispatch_call(target, thread, memory)?;
+                            if let Some(virtual_memory) = virtual_memory.as_deref_mut() {
+                                services.dispatch_call_with_virtual_memory(target, thread, memory, virtual_memory)?;
+                            } else {
+                                services.dispatch_call(target, thread, memory)?;
+                            }
                         } else {
                             return Ok(DispatchStop::ExternalTarget { target, steps });
                         }
@@ -247,6 +265,30 @@ mod tests {
         assert_eq!(memory.read(0x9000, 4), Ok(vec![0xA5; 4]));
         assert_eq!(cpu.gpr[0], 0x9000);
         assert_eq!(cpu.gpr[4], 0x8000);
+    }
+    #[test]
+    fn dispatches_indirect_virtual_alloc_import_through_guest_vm_manager() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x5000, vec![0xFF, 0x15, 0x0A, 0, 0, 0, 0x90]).unwrap();
+        let mut memory = stack_memory();
+        const BRIDGE: u64 = 0xFFFF_0000_0000_0200;
+        memory.map(0x5010, 8, GuestMemoryAccess::READ_ONLY, &BRIDGE.to_le_bytes()).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, crate::win32_services::Win32MemoryService::VirtualAlloc).unwrap();
+        let mut vm = GuestVirtualMemory::default();
+        let mut cpu = thread(0x5000);
+        cpu.gpr[1] = 0;
+        cpu.gpr[2] = 0x1800;
+        cpu.gpr[8] = 0x3000;
+        cpu.gpr[9] = 0x04;
+        assert_eq!(
+            program.run_with_services_and_vm(&mut cpu, &mut memory, 8, &services, &mut vm),
+            Ok(DispatchStop::CodeEnd { rip: 0x5007, steps: 2 })
+        );
+        let allocation = cpu.gpr[0];
+        assert_eq!(vm.allocation_count(), 1);
+        memory.write_u32(allocation, 0x1234_5678).unwrap();
+        assert_eq!(memory.read_u32(allocation), Ok(0x1234_5678));
     }
     #[test]
     fn reports_external_targets_without_calling_them() {
