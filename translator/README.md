@@ -126,3 +126,6 @@ The interpreter now supports checked register PUSH/POP, including RSP special ca
 
 
 `dispatcher::GuestProgram` runs the bounded interpreter across registered non-overlapping x64 code regions, follows direct cross-region branches, surfaces external targets without invoking them, and enforces an instruction budget. This is not yet the native ARM64 translated-code dispatcher.
+
+
+Indirect CALL/JMP are supported through GPR or checked guest memory. `GuestProgram::run_with_services` can resolve registered external CALL targets to a small checked Win32 memory-service registry (memcpy/memmove/memset and Rtl* memory helpers), then resume guest execution. This is only the first API subset; it is not a complete Win32 layer.
