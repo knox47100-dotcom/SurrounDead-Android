@@ -681,3 +681,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - Initial checked-memory interpreter build failed because its error enum derived Copy while wrapping non-Copy GuestMemoryError. Fixed in `1534e2c55db797f3d4ec5b19df4416f4086d8291`; x64 inspector push run `48653579396` passed formatting/decoder tests.
 - Full host, Android ARM64 and Android unit checks were triggered again on `a62c8bbf8d009dbf9b595335fd86b71f615163cf` and were still pending at last inspection. Exact run IDs and remaining warning are recorded in [WORK_LOG.md](WORK_LOG.md).
+
+
+## 53. Guest stack and direct CALL/RET interpreter support (2026-12-10)
+
+- GuestStack now supports exact-byte push and checked RSP updates. GuestThreadContext writes to RSP synchronize its GuestStack state.
+- The bounded interpreter now handles direct relative CALL and near RET via checked GuestMemory: CALL stores next RIP at the decremented guest RSP; RET reads the return address and advances RSP. Memory errors and RSP mismatch are rejected without mutating the thread context. External targets are surfaced for a future dispatcher.
+- Tests cover internal call/return, external return handoff, stack memory permissions, RSP mismatch and synchronization. Indirect calls, RET imm16, native API dispatch and complete Windows call ABI remain unsupported.
+- Commits: `2848a0a0e0a94f6ce1e967f7d0c2178b55a48486`, `8117ec0f289bd6b6c6c2b733a8c568bae7990d30`, `828f4236663517c321020e188b0236a4b866653f`, `a00af7e701c0f8ebe3f7ee443d6920e81297449a`. CI is pending; see [WORK_LOG.md](WORK_LOG.md).
