@@ -489,3 +489,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Callback dispatch now restores the caller's complete architectural thread context if the guest callback encounters an interpreter/dispatcher error, not only when it returns to the wrong address or exhausts its budget. Guest-memory side effects are intentionally not rolled back.
 - Added a test for an unsupported guest instruction inside a callback and verifies caller context restoration. This is execution-state rollback only; full SEH handling of the callback exception remains unimplemented.
 - Corrected the XMM unwind fixture's operation/info nibble ordering after CI caught that it encoded UWOP_EPILOG rather than UWOP_SAVE_XMM128.
+
+
+## 82. DLL entry-point callback support (2026-12-10)
+
+- Added `GuestProgram::run_dll_main`, which invokes a guest DLL entry point with the Windows x64 `(module, reason, reserved)` argument registers, shadow space, guest return sentinel and BOOL result capture. Caller architectural context is restored; LastError is preserved.
+- The PE DLL metadata registry now records the validated image entry point when parsing a PE file, allowing the caller to locate DllMain. It is still the caller's responsibility to sequence TLS callbacks, DllMain, dependency initialization, failure rollback and detach/unload notifications.
+- A TLS callback integration test initially failed because the synthetic guest stack had not been mapped into GuestMemory. The fixture was corrected; a fresh CI run is required. No actual DLL entry point has been executed.
