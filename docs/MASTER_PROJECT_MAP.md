@@ -936,3 +936,8 @@ Still not complete: full dependency DLL search/load graph, API-set schema resolu
 ## Stage 1 increment — API-set import bridge (2026-12-10)
 
 The v6 API-set parser is now connected to PE import resolution: `GuestDllRegistry::resolve_imports_with_api_set` maps API-set contract DLL names to the correct importer-specific/default host DLL before resolving exports. This works only for modules already registered in the guest DLL registry. The namespace is still caller-supplied rather than read from the guest PEB; forwarder strings are not API-set-aware; dependency search/loading and callable dynamic loader APIs remain absent. A fresh CI run is required after these source changes. Stage 1 remains OPEN; no game execution or APK.
+
+
+## Stage 1 increment — PEB-backed API-set resolution (2026-12-10)
+
+The guest runtime now has a bounded minimal x64 PEB mapping with the API-set namespace pointer at PEB offset 0x68. It maps the supplied API-set v6 schema read-only, reads the pointer and size back from guest memory, and parses the namespace through that guest pointer. The TEB now exposes the PEB pointer at offset 0x60. DLL export resolution can use the PEB-backed namespace, including API-set contracts inside forwarded exports. Synthetic tests cover these paths. This is not a complete Windows PEB/Ldr implementation and does not dynamically load DLLs or provide callable LoadLibrary/GetProcAddress yet. Stage 1 remains OPEN; no game launch/APK.
