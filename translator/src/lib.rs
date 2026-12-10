@@ -16,6 +16,7 @@ pub mod abi_bridge;
 pub mod guest_thread;
 pub mod unwind_info;
 pub mod tls;
+pub mod tls_runtime;
 pub mod api_requirements;
 
 use iced_x86::{
