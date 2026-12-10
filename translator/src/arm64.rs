@@ -205,10 +205,12 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
                         4u64,
                         0xB9000000u32,
                     ),
-                    _ => return Err(TranslationError {
-                        offset,
-                        reason: "unsupported store width or displacement",
-                    }),
+                    _ => {
+                        return Err(TranslationError {
+                            offset,
+                            reason: "unsupported store width or displacement",
+                        });
+                    }
                 };
                 let scaled_offset = ((ins.memory_displacement64() / scale) as u32) << 10;
                 emit_word(&mut out, opcode | scaled_offset | (rn << 5) | rt);
@@ -283,14 +285,13 @@ mod tests {
     fn translates_32_bit_register_immediate_load_and_store() {
         // mov eax, ecx; mov edx, 0x12345678; mov eax, [rbx+4]; mov [rsi+8], eax
         let bytes = [
-            0x89, 0xC8,
-            0xBA, 0x78, 0x56, 0x34, 0x12,
-            0x8B, 0x43, 0x04,
-            0x89, 0x46, 0x08,
+            0x89, 0xC8, 0xBA, 0x78, 0x56, 0x34, 0x12, 0x8B, 0x43, 0x04, 0x89, 0x46, 0x08,
         ];
         let result = translate_x64_subset(&bytes, 0x1000).unwrap();
         assert_eq!(result.instruction_count, 4);
-        let words: Vec<u32> = result.code.chunks_exact(4)
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words[0], 0x2A0103E0); // ORR W0, WZR, W1
