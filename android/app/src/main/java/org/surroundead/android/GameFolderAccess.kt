@@ -24,6 +24,12 @@ internal fun validatedRelativeSegments(path: String): List<String> {
  * This is a file-access foundation only: no Unreal Pak/IoStore reader or game
  * runtime is implemented here yet.
  */
+/** Validates a positional read before allocating its buffer or opening a provider descriptor. */
+internal fun validateReadRange(offset: Long, length: Int, maxBytes: Int = 1024 * 1024) {
+    require(offset >= 0L) { "El desplazamiento no puede ser negativo." }
+    require(maxBytes >= 0 && length in 0..maxBytes) { "La lectura supera el límite permitido." }
+    require(offset <= Long.MAX_VALUE - length.toLong()) { "Rango de lectura fuera de límites." }
+}
 class GameFolderAccess private constructor(
     private val context: Context,
     private val treeUri: Uri
@@ -79,9 +85,7 @@ class GameFolderAccess private constructor(
      * result means EOF was reached before the requested length.
      */
     fun readAt(relativeFile: String, offset: Long, length: Int): ByteArray {
-        require(offset >= 0L) { "El desplazamiento no puede ser negativo." }
-        require(length in 0..MAX_READ_BYTES) { "La lectura supera el límite permitido." }
-        require(offset <= Long.MAX_VALUE - length.toLong()) { "Rango de lectura fuera de límites." }
+        validateReadRange(offset, length, MAX_READ_BYTES)
         if (length == 0) return ByteArray(0)
 
         openReadOnly(relativeFile).use { descriptor ->
