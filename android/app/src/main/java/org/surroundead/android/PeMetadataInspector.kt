@@ -320,7 +320,7 @@ object PeMetadataInspector {
                             appendLine("  ${library.name} (${library.symbols.size} símbolos)")
                         }
                         appendLine("INVENTARIO DE IMPORTACIONES TSV (máx. 20.000 registros)")
-                        appendLine("kind\\tdll\\tsymbol_or_ordinal\\tiat_rva")
+                        appendLine("kind\tdll\tsymbol_or_ordinal\tiat_rva")
                         var emitted = 0
                         var truncated = false
                         for ((kind, libraries) in listOf("NORMAL" to normal, "DELAY" to delay)) {
@@ -330,7 +330,7 @@ object PeMetadataInspector {
                                         truncated = true
                                         break
                                     }
-                                    appendLine("$kind\\t${library.name}\\t${symbol.name}\\t0x${java.lang.Long.toUnsignedString(symbol.iatRva, 16)}")
+                                    appendLine("$kind\t${library.name}\t${symbol.name}\t0x${java.lang.Long.toUnsignedString(symbol.iatRva, 16)}")
                                     emitted++
                                 }
                                 if (truncated) break
