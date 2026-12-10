@@ -12,9 +12,9 @@ Deliver one dedicated Android APK for the user's own SurrounDead installation. T
 The current custom PE mapper and small x64-to-AArch64 instruction encoder are not a viable route to a complete Unreal Engine 5.6 runtime. The next credible route to evaluate is:
 
 1. **Android ARM64 host app** — owns the activity, SAF permission, surface, lifecycle, touch/controller input, audio output and process supervision.
-2. **Linux userspace compatibility environment** — a private, app-managed userspace for the Linux-side components that cannot run directly against Android's Bionic ABI. This is internal implementation detail, not a second user-facing launcher.
-3. **Box64** — translates x86-64 Linux user-space code. It does not by itself execute a Windows PE executable.
-4. **Wine x86-64** — provides the Windows API/loader environment and runs the game's Windows PE modules through Box64. A PE image mapper in this repository is not a replacement for Wine.
+2. **Android/Bionic compatibility environment (preferred candidate)** — investigate a Wine x86-64 build linked directly against Android Bionic, avoiding a full glibc rootfs if it proves stable. Keep any compatibility files private to the app; no second user-facing launcher.
+3. **Box64 Android ARM64** — translates x86-64 Linux user-space code to ARM64. It does not by itself execute a Windows PE executable.
+4. **Wine x86-64 for Bionic** — provides the Windows API/loader environment and runs the game's Windows PE modules through Box64. A PE image mapper in this repository is not a replacement for Wine. A separate glibc/proot route remains fallback only if Bionic Wine cannot meet the needed APIs.
 5. **Graphics translation** — if the game actually requires D3D12, evaluate VKD3D-Proton (D3D12-to-Vulkan); DXVK alone is for D3D9/10/11 and is not a D3D12 substitute. The exact Unreal RHI and cooked shader formats must be verified first.
 6. **Audio/input/window integration** — route Wine/guest audio and input to Android-native backends; preserve focus, lifecycle, controller and touch behavior.
 7. **Unreal/game compatibility** — verify the actual UE 5.6 startup path, required Windows APIs, runtime-loaded DLLs, shader model, middleware, save paths and Pak/IoStore access. Do not invent fake-success API stubs.
@@ -95,3 +95,42 @@ A pinned-source CI workflow has now been added at `.github/workflows/box64-andro
 - Run: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48642733704
 
 **Current status at this update:** the workflow has passed runner setup and is installing Android NDK/CMake. Box64 has not yet compiled; no artifact or device execution is claimed. Even a successful Box64 build is only the CPU translation component. Wine, a compatible userspace, D3D12/Vulkan, and Unreal/game integration remain outstanding.
+
+
+## New runtime build work — 2026-12-10
+
+### Box64 Android build
+
+The first Box64 CI attempt reached compilation but failed in upstream `threads.c`: Android Bionic does not expose four pthread attribute/protocol calls in the generic branch (`pthread_attr_getinheritsched`, `pthread_attr_setinheritsched`, `pthread_mutexattr_getprotocol`, `pthread_mutexattr_setprotocol`). The build configuration was corrected to enable upstream's `TERMUX=ON` Android compatibility branch while retaining `ANDROID=ON`. A second pinned build is running:
+
+- Corrected Box64 run: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48643134965
+- Corrected source configuration: `-DANDROID=ON -DTERMUX=ON -DARM64=ON`.
+- Status at this update: NDK and CMake installed, source fetched, configuration passed, compilation running. No Box64 artifact is yet verified.
+
+### Wine x86_64 for Android Bionic
+
+A reproducible CI pipeline was added at `.github/workflows/wine-android.yml`. It builds an Android/Bionic x86_64 Wine runtime using the pinned CachyOS Wine tree and the published GameNative-derived Android patch/build recipe, including userspace ntsync. It checks for the x86_64 Wine loader and Unix DLLs, verifies the Android linker dependency, packages the Wine runtime with source provenance and notices, and uploads it as a temporary CI artifact.
+
+- Wine build run: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48643285388
+- Pinned CachyOS Wine: `2ce6b44caa66a56ec99c7826ae564c088abc1b9f`.
+- Pinned Android Wine recipe: `b59978fbf2254d62449034732dc8788af67c1464`.
+- Pinned userspace ntsync: `7ce6435e5979b1cb5341aa4b299f31e8937fe121`.
+- Status at this update: runner preparation is running; compilation has not started and no artifact exists.
+
+The upstream Android Wine recipe reports a device test on one high-end Snapdragon device, but explicitly says other games, devices, audio and graphics remain untested. This is a build recipe, not proof that it works on the POCO C71 or with SurrounDead. Wine's own license is LGPL-2.1-or-later; the full notices and source provenance must travel with any package.
+
+### Mali graphics candidate
+
+A current community PanVK driver project lists Mali-G57/Valhall support and documents a D3D12 path using vkd3d-proton with its wrapper. This is a candidate for a later device-specific test, not a verified result for this phone. The exact Mali-G57 variant, kernel kbase interface, Vulkan extensions/features and actual SurrounDead RHI/shader format must be measured on-device before selecting it. References:
+- https://github.com/FristOneRR/FristOneRR-Panvk-Driver
+- https://github.com/leegao/compat_layer
+
+### Next proof required (still blocking a playable APK)
+
+1. Finish both CI builds and verify the uploaded artifacts and hashes.
+2. Integrate Box64 and Bionic Wine into the existing dedicated Android host app's private runtime storage, with SAF access to the user's existing game folder.
+3. Add a self-authored Windows x64 smoke executable and prove it launches through the APK; verify process creation, loader, DLL imports, TLS, threads, file I/O and clean shutdown.
+4. Add a graphics probe using the device's real Vulkan driver and vkd3d-proton; record D3D12 feature results.
+5. Inspect the user's existing game folder for the actual RHI/shader metadata, then attempt the title-screen vertical slice only if the previous gates pass.
+
+No step above is complete merely because its CI workflow was added. No playable game APK is claimed.
