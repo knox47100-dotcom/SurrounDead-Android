@@ -76,6 +76,10 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - `docs/LEGAL_BOUNDARIES.md` — distribution and rights boundaries.
 - `.github/workflows/` — Android and native research CI workflows.
 
+## Recent bounded translator increment
+
+The function-level x64-to-AArch64 subset now includes register-source `MOVSXD r64, r32`, lowered to AArch64 `SXTW`. Tests cover sign extension, extended registers, and fail-closed rejection of memory-source forms. This is a narrow instruction-coverage increment only; it does not change the runtime readiness or playable-port status. CI validation is required before treating the change as verified.
+
 ## 5. Implementation status — distinguish real code from plans
 
 ### Implemented foundations (not a game runtime)
