@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
 use crate::import_plan::{apply_import_bindings, plan_import_bindings, ImportPlanError};
+use crate::win32_imports::{Win32ImportError, Win32ImportRegistry};
 use crate::page_plan::{build_page_protection_plan, PageAccess, PagePlanError};
 use crate::pe_image::{map_pe64_image, PeImage, PeImageError};
 
@@ -19,6 +20,7 @@ pub enum GuestPeLoadError {
     PagePlan(PagePlanError),
     Memory(GuestMemoryError),
     Import(ImportPlanError),
+    Win32Imports(Win32ImportError),
     MisalignedBase,
     AddressOverflow,
 }
@@ -35,6 +37,9 @@ impl From<GuestMemoryError> for GuestPeLoadError {
 impl From<ImportPlanError> for GuestPeLoadError {
     fn from(value: ImportPlanError) -> Self { Self::Import(value) }
 }
+impl From<Win32ImportError> for GuestPeLoadError {
+    fn from(value: Win32ImportError) -> Self { Self::Win32Imports(value) }
+}
 
 /// Metadata for an image mapped into GuestMemory. The memory itself remains
 /// owned by the caller so that the dispatcher and Windows services share it.
@@ -48,6 +53,51 @@ pub struct GuestLoadedPeImage {
     pub delay_import_count: usize,
     /// Exact region bases inserted into GuestMemory; useful for safe teardown.
     pub mapped_regions: Vec<u64>,
+}
+
+/// A PE image mapped with the explicit built-in Win32 import allowlist.
+/// The registry must remain alive while guest code can call its thunk tokens.
+#[derive(Debug)]
+pub struct GuestLoadedPeRuntime {
+    pub image: GuestLoadedPeImage,
+    pub imports: Win32ImportRegistry,
+}
+
+/// Maps a PE and resolves every normal/delay import through the built-in
+/// allowlist. Unsupported imports fail before guest memory is modified.
+pub fn load_pe_into_guest_with_win32_imports(
+    file: &[u8],
+    guest_base: u64,
+    memory: &mut GuestMemory,
+) -> Result<GuestLoadedPeRuntime, GuestPeLoadError> {
+    validate_guest_base(guest_base)?;
+    let image = map_pe64_image(file, guest_base)?;
+    load_pe_image_with_win32_imports(image, guest_base, memory)
+}
+
+/// Shared image-level path used by the file loader and deterministic tests.
+fn load_pe_image_with_win32_imports(
+    mut image: PeImage,
+    guest_base: u64,
+    memory: &mut GuestMemory,
+) -> Result<GuestLoadedPeRuntime, GuestPeLoadError> {
+    let all_imports: Vec<_> = image.imports.iter()
+        .chain(image.delay_imports.iter()).cloned().collect();
+    let imports = Win32ImportRegistry::build(&all_imports)?;
+    let bindings = plan_import_bindings(&image, &image.delay_imports, imports.bindings())?;
+    apply_import_bindings(&mut image.image, &bindings)?;
+    let mapped_regions = map_image_pages(&image, guest_base, memory)?;
+    let loaded = GuestLoadedPeImage {
+        guest_base,
+        image_size: image.size_of_image as usize,
+        entry_point: guest_base.checked_add(image.entry_point_rva as u64)
+            .ok_or(GuestPeLoadError::AddressOverflow)?,
+        imports_bound: true,
+        normal_import_count: image.imports.len(),
+        delay_import_count: image.delay_imports.len(),
+        mapped_regions,
+    };
+    Ok(GuestLoadedPeRuntime { image: loaded, imports })
 }
 
 /// Maps an AMD64 PE into the guest address space. Imports remain unresolved
