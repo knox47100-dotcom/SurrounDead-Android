@@ -715,3 +715,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added immediate register MOV, ADD/SUB, CMP and AND/OR/XOR/TEST forms for supported 32/64-bit operands. CI caught an ordering bug where generic MOV dispatch intercepted MOVABS; fixed by handling immediate operands in the unified MOV match in `1ee8046f551951ef1a352138db7c5e7ac1f1028f`.
 - The failing CI on `29e4e0b809852c20402fd852c2f2533df22bb7ae` had 171 passing tests and one MOVABS test failure. Re-run after the fix is required; see [WORK_LOG.md](WORK_LOG.md).
 - The next task after verification is a bounded interpreter dispatcher over registered guest code ranges and explicit external import handoff. Windows API bridges and Unreal startup remain unimplemented.
+
+
+## 55. Bounded guest interpreter dispatcher (2026-12-10)
+
+- Added `dispatcher.rs` with `GuestProgram`, a registry of non-overlapping guest x64 code regions. It runs interpreter steps, follows branches into other registered regions, reports external targets for later services, and enforces an instruction budget.
+- Tests cover cross-region JMP, CALL/RET, external target handoff, loop budget exhaustion and invalid region maps.
+- This is an interpreter dispatcher, not execution of cached ARM64 translated code; external targets are not invoked. The native translated-code dispatcher and Windows API bridge remain missing.
+- Commits: `75e1b731a0d85d7a5b6a565d80a3bed0a5111185`, `702255df3cd7f61bc35a95433953a1a6bdbd995b`. CI pending; see [WORK_LOG.md](WORK_LOG.md).
