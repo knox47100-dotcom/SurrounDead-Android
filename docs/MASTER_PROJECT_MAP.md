@@ -119,14 +119,17 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 **Pass condition:** APK can safely read bounded byte ranges from the user's existing game folder without copying or modifying it.
 
 ### Gate C — identify the actual Pak format
-**Progress:** `translator/src/pak_probe.rs` now contains a bounded, read-only probe for the common Pak footer prefix. It scans at most 1 MiB supplied by the caller, validates the common magic/version/index offset/index size/SHA-1/encrypted-index flag, checks integer overflow and index bounds, and has synthetic unit tests. It does not yet read a real game Pak or understand version-specific trailing footer fields.
-1. Verify the Android-side SAF footer probe on a successful build and run it against both supplied Pak files.
-2. Compare the Android and Rust parser results; consolidate duplicate parsing only after parity is tested.
-3. Locate footer/index metadata using version-aware parsing and identify supported versions.
-4. Report index encryption, compression methods, offsets and sizes without extracting files.
-5. Add strict bounds, overflow checks, malformed-file tests and clear unsupported-version results.
+
+**Progress:** the former common-prefix-only footer probe was corrected. Rust and Kotlin now parse known footer layouts for Pak versions 1–11, including pre-magic encryption metadata, the v7+ key GUID, both known v8 footer sizes, the v9 frozen-index flag and v8+ compression-method names. Both implementations use bounded tail reads, checked index ranges and fail-closed handling of unknown versions/invalid flags. Synthetic tests cover versions 3, 6, 7, v8A/v8B, 9, 10 and 11.
+
+1. Verify the Android-side SAF footer parser on a successful build and run it against both supplied Pak files.
+2. Compare the Android and Rust parser results on the same bytes.
+3. Record exact version, footer offset/size, index offset/size/hash, encryption flag, key GUID and compression method names.
+4. Determine whether the index is encrypted and whether additional version-specific structures (for example path-hash index data) are present.
+5. Add strict bounds, overflow checks, malformed-file tests and explicit unsupported-version results.
 6. Do not guess AES keys or claim support for encrypted indexes without a verified key and implementation.
-**Pass condition:** a reproducible report of both supplied Pak files, with validated metadata. The current footer probe is only a first parser component; no real Pak has yet been verified.
+
+**Pass condition:** a reproducible report for both actual Pak files, with matching Rust/Kotlin metadata. The parser has only been tested on synthetic fixtures so far; no real Pak has been verified.
 
 ### Gate D — read-only Unreal asset filesystem
 1. Implement only the exact Pak version and compression/encryption cases established at Gate C.
@@ -239,3 +242,16 @@ Only after the real game starts:
 
 
 - Historical control comparison: the same Android workflow on the same repository completed successfully earlier on 2026-12-10. Run `48566562887` on branch `research/ue56-android-feasibility` used runner `1000001143`, executed 13 steps and uploaded the diagnostics artifact; run `48565809646` likewise used runner `1000001113` and passed 13 steps. Current failing attempt 2 on `work/pe-api-bridge-audit` has `runner_id: 0` and zero steps. Therefore the workflow definition and repository's ability to build this diagnostics APK have previously worked; the present failure is specifically runner assignment/startup at the time/branch of these new runs. It still does not identify whether GitHub service, quota, policy, or branch context caused the assignment failure.
+
+
+## 14. Latest continuation — corrected Unreal Pak footer layouts
+
+- Commit b5ad6c5fae340453958237bb817ec5db399503d4: replaced the old 45-byte common-prefix assumption in Rust with known versioned footer candidates (v1–11).
+- Commit 58cddbe78e8467cdc474ddf13386582ed93f31f3: mirrored the version-aware footer parser in Kotlin and expanded the human-readable report.
+- Commit 026d8ba9906b5859f0ca5a746b699d5af3f31155: added Kotlin synthetic coverage for legacy flag placement, v7 GUID, both v8 sizes, v9 frozen flag, v10/v11, bounds, unknown versions and malformed compression-name padding.
+- Commit f44daaa56000860e64fa6c87d64018a4d5a05202: tightened portable Rust expressions in the parser.
+- Commit b1fa8c6ac2d3b4be8524e334293ab07e47ec892c: added docs/PAK_FORMAT_NOTES.md with the format matrix and source references.
+- Commit 784b7e7e1830529e0d5dc15972d1a2baae18e7a9: added docs/BUILD_AND_VALIDATION_CHECKLIST.md.
+- Current branch Actions runs still fail before runner assignment. Latest sampled jobs show runner_id 0, zero steps and no job logs. No compile/test result is available.
+- No real game Pak footer has been inspected. No Pak index parser, decryption, decompression or virtual filesystem is implemented.
+- Next: successful build/test execution, then real-Pak footer verification. Keep Gates D–H blocked until earlier evidence exists.
