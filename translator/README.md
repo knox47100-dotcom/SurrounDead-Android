@@ -103,3 +103,6 @@ This is still only memory placement. It does not register unwind tables, run TLS
 ### Architectural flags primitive
 
 `x64_flags.rs` models RFLAGS arithmetic status and all 16 x86 conditional predicates, including parity. It is not yet wired into the translator or a dispatcher; do not interpret its existence as full CPU execution support.
+
+
+`GuestThreadContext` now exposes bounded ADD/SUB helpers and x86 condition evaluation backed by `x64_flags.rs`. These are state-semantic building blocks only; the decode/dispatch loop and memory operand interpreter remain missing.
