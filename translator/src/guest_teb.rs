@@ -406,4 +406,13 @@ mod tests {
         assert_eq!(memory.read(a.teb_base, 1), Err(GuestMemoryError::UnmappedAddress));
         assert_eq!(memory.read(b.teb_base, 1), Ok(vec![0]));
     }
+    #[test]
+    fn exposes_guest_teb_as_gs_base_for_current_thread() {
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7000_0000, 32);
+        manager.create_thread(17, 5, 0x9000, 0x8000, &mut memory).unwrap();
+        assert_eq!(manager.gs_base(17), Ok(0x7000_0000));
+        assert_eq!(manager.gs_base(18), Err(GuestTebError::UnknownThread(18)));
+    }
+
 }
