@@ -46,6 +46,8 @@ Do not "fix" source code based on these empty runs. Do not label the current bra
 Verify on a real Android device/provider:
 - [ ] Select the existing extracted game folder.
 - [ ] Close and restart the app; verify persisted folder permission.
+- [ ] Use the in-app saved-folder action to rescan without reopening the picker.
+- [ ] Revoke the saved permission in-app; verify stale URI is removed and a new scan requires folder selection.
 - [ ] Query metadata for the two Pak files.
 - [ ] Read bounded byte ranges from a seekable descriptor.
 - [ ] Handle a missing document cleanly.
