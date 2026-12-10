@@ -284,7 +284,7 @@ jobs:
           mango = next((app / "src/main/java").rglob("MangoHud.kt"))
           mango_text = mango.read_text()
           mango_text, mango_count = re.subn(
-              r"data class Cfg\\(val enabled: Boolean = true",
+              r"data class Cfg\(val enabled: Boolean = true",
               "data class Cfg(val enabled: Boolean = false",
               mango_text,
               count=1
