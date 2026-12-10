@@ -5,6 +5,8 @@ import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -42,6 +44,7 @@ class MainActivity : Activity() {
 
     private lateinit var pageHost: LinearLayout
     private lateinit var report: String
+    private var gameFolderReport: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -200,6 +203,29 @@ class MainActivity : Activity() {
             background = rounded(SURFACE, 16)
         }
         pageHost.addView(details, spaced(0, 12))
+        pageHost.addView(actionButton("Analizar carpeta del juego (solo lectura)") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, REQUEST_GAME_FOLDER)
+        }, spaced(0, 8))
+        gameFolderReport?.let { result ->
+            val gameDetails = TextView(this).apply {
+                text = result
+                textSize = 12f
+                setTextColor(TEXT)
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(SURFACE, 16)
+            }
+            pageHost.addView(gameDetails, spaced(0, 12))
+            pageHost.addView(actionButton("Copiar informe del juego") {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead package inventory", result))
+                Toast.makeText(this, "Informe del juego copiado", Toast.LENGTH_SHORT).show()
+            }, spaced(0, 8))
+        }
         pageHost.addView(actionButton("Actualizar diagnóstico") {
             report = buildDeviceReport() + "\n\n" + buildNativeVulkanReport()
             showDiagnostics()
@@ -209,6 +235,21 @@ class MainActivity : Activity() {
             clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead Android device report", report))
             Toast.makeText(this, "Informe copiado", Toast.LENGTH_SHORT).show()
         }, spaced(0, 8))
+    }
+
+    @Deprecated("Deprecated in Android API; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_GAME_FOLDER && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                gameFolderReport = GamePackageInspector.inspect(contentResolver, uri)
+            } catch (error: Exception) {
+                gameFolderReport = "No se pudo analizar la carpeta: ${error.message}"
+            }
+            showDiagnostics()
+        }
     }
 
     private fun panel() = LinearLayout(this).apply {
