@@ -580,3 +580,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added synthetic tests for importer-specific host selection, default-host fallback, unsupported version, truncation, invalid table offsets and invalid names. The parser is registered in `lib.rs`.
 - Important limitation: this parses a supplied v6 schema blob only. It does not yet acquire the Windows API-set namespace from a guest PEB, support schema v4/v5, connect API-set resolution to PE imports/forwarders, or load the selected host DLL. It does not close the API-set loader task.
 - CI run `48672708593` for source revision `14ef6ce7966436b15a960f548ca1d4ef9f926bfa` is in progress; treat this increment as unverified until the workflow finishes. No APK or game launch.
+
+
+## 96. API-set v6 import resolution bridge (2026-12-10)
+
+- Connected the bounded API_SET_NAMESPACE v6 parser to guest DLL import resolution with `GuestDllRegistry::resolve_imports_with_api_set`.
+- API-set contract names in PE import descriptors are translated to the importer-specific host DLL (or the default host) before export lookup. Ordinary DLL names continue through the existing path.
+- Resolution remains fail-closed: the selected host DLL must already be mapped/registered and expose the requested name/ordinal. This bridge does not read the namespace from the guest PEB, load dependencies, resolve API-set forwarders, implement API-set schema v4/v5, or provide callable LoadLibrary/GetProcAddress Win32 thunks.
+- Source changed after CI run `48672708593`; a fresh CI run is required. Stage 1 remains OPEN and no original game binary has been executed.
