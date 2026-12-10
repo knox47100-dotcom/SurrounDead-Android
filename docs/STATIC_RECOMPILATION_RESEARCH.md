@@ -45,7 +45,8 @@ The Android diagnostics app now has an additional PeMetadataInspector component.
 - PE32 / PE32+ format;
 - Windows subsystem;
 - section count;
-- names of DLLs in the normal PE import table.
+- names of DLLs and imported symbol names from the normal PE import table;
+- names of DLLs and imported symbol names from the delay-load import table.
 
 It reads only bounded executable headers and import-name strings. It does not execute, unpack, patch, hash, rename, delete or write to the game files. Some Android document providers expose non-seekable descriptors; in that case the probe reports a read failure rather than copying the executable elsewhere.
 
@@ -107,7 +108,7 @@ The MIT license permits reuse subject to preserving its notice, but any future r
 5. Only then prototype one bounded function on ARM64 and verify its output against the original x64 function on a separate test host.
 6. Audit UE5.6 graphics, audio, threading, memory, file and IoStore boundaries before attempting a game boot.
 
-The PE inspector was expanded to report section metadata, image base/entry point, normal imports, delay-load imports and the .pdata exception-directory range count. This still does not detect every runtime-loaded DLL or prove that any function can be recompiled.
+The PE inspector was expanded to report section metadata, image base/entry point, normal and delay-load DLL imports with bounded symbol names, and the .pdata exception-directory range count. This still does not detect every runtime-loaded DLL, every dynamically resolved function, or prove that any function can be recompiled.
 
 
 ## Graphics backend finding
