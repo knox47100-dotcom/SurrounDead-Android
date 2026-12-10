@@ -369,3 +369,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - CI on revision `b3d91f1618385821ab6b32a6d810368c439a78d4` found one failing TLS test: when the global attachment limit was already reached, an unknown module ID incorrectly returned the capacity error instead of `UnknownModule`.
 - Corrected validation order in `guest_tls.rs`: module identity is now checked before duplicate-attachment and global-capacity checks. This is a deterministic error-reporting fix; it does not expand Windows TLS semantics.
 - New revision: `e952cd3fbb2706c700b7dae0beff3a0fd6d8978d`. CI rerun is required before calling the TLS foundation validated. No APK was built.
+
+
+### 2026-12-10 — strict Win32 import allowlist and guest thunk registry
+
+- Added `translator/src/win32_imports.rs`: a closed allowlist maps the currently implemented Kernel32/KernelBase memory, virtual-memory, heap and process/thread metadata services, plus a small UCRT/MSVCRT memcpy/memmove/memset subset, to deterministic guest thunk tokens.
+- The tokens are intercepted by the existing guest dispatcher and route to checked Rust service handlers; they are never cast to host function pointers. Unknown DLLs/symbols, API-set DLL names, forwarded exports and ordinal imports fail closed rather than receiving guessed addresses.
+- Registry construction is deterministic, bounded by checked address arithmetic, and tested for stable distinct thunks and rejection paths. The registry is not yet wired into a one-call PE load/start sequence, and its allowlist is not asserted to cover the actual SurrounDead import table.
+- Commits: `10768c063e19319be9cb8ebaca6fa624888371c1`, `be80c8e961adb787987bdc8e29c9735a56bd2f41`, `d8b3c2f6acbba93700589291b3cc44c45d5a8114`. CI is running; no APK was built.
