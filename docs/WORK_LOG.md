@@ -96,3 +96,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Important runtime precondition: X4 must hold a host-addressable pointer to the mapped guest stack for the emitted LDR/STR operations. This patch does not yet connect the translator to the guest-memory allocator or prove guest-VA-to-host mapping.
 - CI for this commit has not yet appeared in the workflow-run query; treat this change as unverified until checks complete.
 - Next: integrate guest stack mapping and translated-code execution through a small executable ARM64 harness, or prove the existing runtime plan already provides the required pointer mapping. Do not add more stack opcodes until this boundary is resolved.
+
+
+### 2026-12-10 — guest/host address bridge and PUSH/POP correction
+
+- `08af53523d1cc05c5b66af707d1f0ebfd42d755b` briefly added direct register PUSH/POP lowering. Review against `guest_memory.rs` exposed a correctness flaw: GuestMemory explicitly stores guest VAs as integers and does not alias them to host pointers, while emitted LDR/STR would dereference X4 directly. The direct lowering was therefore withdrawn in `ce7b6d88cf8c8e952cbbd4c4bd48c6efabdc45e7`; do not count PUSH/POP as supported. This is recorded to prevent the unsafe approach being reintroduced.
+- `427316d785aa4d9d8b797d8d578db0948bf2f26d`: added checked `RuntimeRegion::guest_address_to_host` and reverse `host_address_to_guest` mapping with overflow/range checks and tests. This provides a bounded address-calculation primitive only; it does not connect guest RSP to a host pointer, execute generated code, or enforce access permissions by itself. Permission enforcement still depends on the region's page protection plan and caller.
+- CI query returned no workflow runs/statuses for the new code commit at the time of this log update. Treat the mapping change as unverified until host tests and Android ARM64 compilation run successfully.
+- Next task: design and test a register-state representation that keeps guest-visible x64 RSP distinct from any host backing pointer, then define a safe memory-operation lowering/dispatcher contract. Do not simply map RSP directly to a host pointer, because guest code can observe and manipulate the architectural RSP value.
