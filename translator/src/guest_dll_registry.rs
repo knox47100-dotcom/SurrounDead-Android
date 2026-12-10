@@ -1,0 +1,192 @@
+//! Guest DLL export registry and bounded forwarder resolver.
+//!
+//! Modules must already be mapped into guest memory by a caller. This module
+//! never loads host DLLs or turns guest addresses into host function pointers.
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::import_plan::{import_key, ImportPlanError};
+use crate::pe_exports::{ExportTarget, PeExportTable};
+use crate::pe_image::PeImport;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestDllModule {
+    pub name: String,
+    pub guest_base: u64,
+    pub image_size: u64,
+    pub exports: PeExportTable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuestDllError {
+    InvalidModuleName,
+    InvalidImageRange,
+    DuplicateModule(String),
+    UnknownModule(String),
+    MissingExport { module: String, symbol: String },
+    InvalidForwarder(String),
+    ForwarderCycle(String),
+    ForwarderDepthExceeded,
+    AddressOverflow,
+    Import(ImportPlanError),
+}
+
+impl From<ImportPlanError> for GuestDllError {
+    fn from(value: ImportPlanError) -> Self { Self::Import(value) }
+}
+
+#[derive(Debug, Default)]
+pub struct GuestDllRegistry {
+    modules: BTreeMap<String, GuestDllModule>,
+    max_forwarder_depth: usize,
+}
+
+impl GuestDllRegistry {
+    pub fn new(max_forwarder_depth: usize) -> Self {
+        Self { modules: BTreeMap::new(), max_forwarder_depth }
+    }
+
+    pub fn module_count(&self) -> usize { self.modules.len() }
+
+    pub fn register_module(
+        &mut self,
+        name: &str,
+        guest_base: u64,
+        image_size: u64,
+        exports: PeExportTable,
+    ) -> Result<(), GuestDllError> {
+        let normalized = normalize_module(name)?;
+        if image_size == 0 || guest_base.checked_add(image_size).is_none() {
+            return Err(GuestDllError::InvalidImageRange);
+        }
+        if self.modules.contains_key(&normalized) {
+            return Err(GuestDllError::DuplicateModule(normalized));
+        }
+        self.modules.insert(normalized.clone(), GuestDllModule {
+            name: normalized, guest_base, image_size, exports,
+        });
+        Ok(())
+    }
+
+    pub fn resolve_name(&self, module: &str, name: &str) -> Result<u64, GuestDllError> {
+        let mut visited = BTreeSet::new();
+        self.resolve_inner(&normalize_module(module)?, &name.to_owned(), &mut visited, 0)
+    }
+
+    pub fn resolve_ordinal(&self, module: &str, ordinal: u32) -> Result<u64, GuestDllError> {
+        let mut visited = BTreeSet::new();
+        self.resolve_inner(&normalize_module(module)?, &format!("#{ordinal}"), &mut visited, 0)
+    }
+
+    fn resolve_inner(
+        &self,
+        module_name: &str,
+        symbol: &str,
+        visited: &mut BTreeSet<(String, String)>,
+        depth: usize,
+    ) -> Result<u64, GuestDllError> {
+        if depth >= self.max_forwarder_depth { return Err(GuestDllError::ForwarderDepthExceeded); }
+        let key = (module_name.to_owned(), symbol.to_owned());
+        if !visited.insert(key.clone()) {
+            return Err(GuestDllError::ForwarderCycle(format!("{}!{}", module_name, symbol)));
+        }
+        let module = self.modules.get(module_name)
+            .ok_or_else(|| GuestDllError::UnknownModule(module_name.to_owned()))?;
+        let target = if let Some(ordinal_text) = symbol.strip_prefix('#') {
+            let ordinal = ordinal_text.parse::<u32>()
+                .map_err(|_| GuestDllError::MissingExport { module: module_name.to_owned(), symbol: symbol.to_owned() })?;
+            module.exports.by_ordinal.get(&ordinal)
+        } else {
+            module.exports.by_name.get(symbol)
+        }.ok_or_else(|| GuestDllError::MissingExport { module: module_name.to_owned(), symbol: symbol.to_owned() })?;
+
+        match target {
+            ExportTarget::ImageRva(rva) => {
+                if u64::from(*rva) >= module.image_size {
+                    return Err(GuestDllError::InvalidImageRange);
+                }
+                module.guest_base.checked_add(u64::from(*rva)).ok_or(GuestDllError::AddressOverflow)
+            }
+            ExportTarget::Forwarder(forwarder) => {
+                let (forward_module, forward_symbol) = forwarder.rsplit_once('.')
+                    .ok_or_else(|| GuestDllError::InvalidForwarder(forwarder.clone()))?;
+                let forward_module = normalize_module(forward_module)
+                    .map_err(|_| GuestDllError::InvalidForwarder(forwarder.clone()))?;
+                if forward_symbol.is_empty() {
+                    return Err(GuestDllError::InvalidForwarder(forwarder.clone()));
+                }
+                self.resolve_inner(&forward_module, forward_symbol, visited, depth + 1)
+            }
+        }
+    }
+
+    /// Build a complete import-key to guest-address map. Any missing dependency
+    /// or export rejects the whole map; callers can then bind normal and delay IATs atomically.
+    pub fn resolve_imports(&self, imports: &[PeImport]) -> Result<BTreeMap<String, u64>, GuestDllError> {
+        let mut resolved = BTreeMap::new();
+        for import in imports {
+            let address = match &import.symbol {
+                crate::pe_image::ImportedSymbol::Name { name, .. } => self.resolve_name(&import.dll, name)?,
+                crate::pe_image::ImportedSymbol::Ordinal(ordinal) => self.resolve_ordinal(&import.dll, u32::from(*ordinal))?,
+            };
+            resolved.insert(import_key(import), address);
+        }
+        Ok(resolved)
+    }
+}
+
+fn normalize_module(name: &str) -> Result<String, GuestDllError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.contains('/') || trimmed.contains('\\') || trimmed.contains('\0') {
+        return Err(GuestDllError::InvalidModuleName);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    Ok(if lower.rsplit_once('.').map_or(false, |(_, ext)| ext == "dll" || ext == "exe") {
+        lower
+    } else {
+        format!("{lower}.dll")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pe_exports::ExportTarget;
+    use std::collections::BTreeMap;
+
+    fn exports(entries: &[(&str, u32)], ordinals: &[(u32, ExportTarget)]) -> PeExportTable {
+        PeExportTable {
+            ordinal_base: 1,
+            by_name: entries.iter().map(|(name, rva)| ((*name).to_owned(), ExportTarget::ImageRva(*rva))).collect(),
+            by_ordinal: ordinals.iter().cloned().collect(),
+        }
+    }
+
+    #[test]
+    fn resolves_guest_export_by_name_ordinal_and_forwarder() {
+        let mut registry = GuestDllRegistry::new(8);
+        registry.register_module("KERNELBASE", 0x7000_0000, 0x10000,
+            exports(&[("Sleep", 0x1200)], &[(1, ExportTarget::ImageRva(0x1200))])).unwrap();
+        let mut kernel32 = exports(&[], &[(7, ExportTarget::Forwarder("KERNELBASE.Sleep".into()))]);
+        kernel32.by_name.insert("Sleep".into(), ExportTarget::Forwarder("KERNELBASE.Sleep".into()));
+        registry.register_module("kernel32.dll", 0x7100_0000, 0x10000, kernel32).unwrap();
+        assert_eq!(registry.resolve_name("KERNEL32", "Sleep"), Ok(0x7000_1200));
+        assert_eq!(registry.resolve_ordinal("kernel32.dll", 7), Ok(0x7000_1200));
+    }
+
+    #[test]
+    fn rejects_missing_modules_forwarder_cycles_and_out_of_range_exports() {
+        let mut registry = GuestDllRegistry::new(4);
+        let mut cyc = exports(&[], &[(1, ExportTarget::Forwarder("B.Func".into()))]);
+        cyc.by_name.insert("Func".into(), ExportTarget::Forwarder("B.Func".into()));
+        registry.register_module("A", 0x1000, 0x1000, cyc).unwrap();
+        let mut b = exports(&[], &[(1, ExportTarget::Forwarder("A.Func".into()))]);
+        b.by_name.insert("Func".into(), ExportTarget::Forwarder("A.Func".into()));
+        registry.register_module("B", 0x3000, 0x1000, b).unwrap();
+        assert!(matches!(registry.resolve_name("A", "Func"), Err(GuestDllError::ForwarderCycle(_))));
+        assert!(matches!(registry.resolve_name("missing", "Func"), Err(GuestDllError::UnknownModule(_))));
+        let mut bad = exports(&[], &[(1, ExportTarget::ImageRva(0x2000))]);
+        bad.by_name.insert("Bad".into(), ExportTarget::ImageRva(0x2000));
+        registry.register_module("C", 0x5000, 0x1000, bad).unwrap();
+        assert_eq!(registry.resolve_name("C", "Bad"), Err(GuestDllError::InvalidImageRange));
+    }
+}
