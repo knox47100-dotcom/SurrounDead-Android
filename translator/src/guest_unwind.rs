@@ -267,6 +267,32 @@ impl GuestUnwindRegistry {
         Ok(return_address)
     }
 
+    /// Unwind a bounded sequence of integer-only guest frames until IP leaves
+    /// registered function metadata or max_frames is reached.
+    pub fn unwind_stack(
+        &self, thread: &mut GuestThreadContext, memory: &GuestMemory, max_frames: usize,
+    ) -> Result<Vec<u64>, GuestUnwindError> {
+        let mut returns = Vec::new();
+        for _ in 0..max_frames {
+            if self.lookup(thread.rip).is_none() { break; }
+            returns.push(self.unwind_one_frame(thread, memory)?);
+        }
+        Ok(returns)
+    }
+
+    /// SIMD-aware bounded stack unwind for frames that save XMM6-XMM15.
+    pub fn unwind_stack_with_simd(
+        &self, thread: &mut GuestThreadContext, simd: &mut GuestXmmContext,
+        memory: &GuestMemory, max_frames: usize,
+    ) -> Result<Vec<u64>, GuestUnwindError> {
+        let mut returns = Vec::new();
+        for _ in 0..max_frames {
+            if self.lookup(thread.rip).is_none() { break; }
+            returns.push(self.unwind_one_frame_with_simd(thread, simd, memory)?);
+        }
+        Ok(returns)
+    }
+
     pub fn unregister_module(&mut self, module_id: u64) -> Result<GuestUnwindModule, GuestUnwindError> {
         self.modules.remove(&module_id).ok_or(GuestUnwindError::UnknownModule(module_id))
     }
@@ -451,6 +477,28 @@ mod tests {
             handler_address: 0x1400_00A0,
             kind: GuestLanguageHandlerKind::Exception,
         }));
+    }
+
+    #[test]
+    fn unwinds_multiple_registered_guest_frames_with_a_frame_budget() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x84].copy_from_slice(&[1, 0, 0, 0]);
+        let mut pdata = vec![0u8; 24];
+        put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
+        put_u32(&mut pdata, 12, 0x60); put_u32(&mut pdata, 16, 0x90); put_u32(&mut pdata, 20, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(22, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x8000, 0x1400_0070).unwrap();
+        memory.write_u64(0x8008, 0x1500_0000).unwrap();
+        let mut thread = GuestThreadContext::new(0x1400_0030, GuestStack::new(0x7000, 0x2000, 0x8000).unwrap(), 1, 1);
+        assert_eq!(registry.unwind_stack(&mut thread, &memory, 8), Ok(vec![0x1400_0070, 0x1500_0000]));
+        assert_eq!(thread.rip, 0x1500_0000);
+        assert_eq!(thread.gpr[4], 0x8010);
     }
 
 }
