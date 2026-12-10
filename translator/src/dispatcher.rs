@@ -175,7 +175,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = callback;
-        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None) {
+        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, None) {
             Ok(result) => result,
             Err(error) => {
                 *thread = original;
@@ -216,7 +216,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = entry_point;
-        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None) {
+        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, None) {
             Ok(result) => result,
             Err(error) => { *thread = original; return Err(error); }
         };
