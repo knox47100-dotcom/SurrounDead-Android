@@ -4,6 +4,7 @@ pub mod base_reloc;
 pub mod import_plan;
 #[rustfmt::skip]
 pub mod pe_image;
+#[rustfmt::skip]
 pub mod page_plan;
 
 use iced_x86::{
