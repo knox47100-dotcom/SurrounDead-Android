@@ -112,3 +112,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - `d4ad5e4a717db039a47d22b4fe2006f5bc8b2e48` plus `c5da54e3f38cfd1873097f49f276f6c895e5092d`, corrected by `4c51980df5a3ae20ce002ab318eac2dd90066c14`: added `x64_flags.rs`, a pure architectural RFLAGS model with width-checked ADD/SUB/logic result updates and all 16 x86 condition-code evaluations, including parity. Tests cover carry, borrow, signed overflow, auxiliary carry, parity, reserved bit 1, and preservation of IF/DF. This is semantic state support, not yet wired into a full instruction interpreter or dispatcher.
 - The new flags commits did not yet have workflow runs visible when recorded. Treat them as unverified until CI passes.
 - Current next task: connect the existing `GuestThreadContext` RFLAGS/RIP/GPR state to a tested interpreter/dispatcher boundary. Do not duplicate the thread-context model or map guest RSP directly to a host pointer.
+
+
+### 2026-12-10 — thread-context arithmetic execution helpers
+
+- Commit `e96e5e44fc6fd02c1491ff1fbd0caa8ed4fddfca`: connected the new x64 flags semantics to the existing `GuestThreadContext`. Added condition evaluation from stored RFLAGS and bounded ADD/SUB operations on architectural GPR slots. The helpers implement x86 write-width rules: 8/16-bit writes preserve upper bits, 32-bit writes zero-extend, and 64-bit writes replace the full register. Invalid indices/widths fail without mutating state.
+- Tests cover 8-bit preservation, 32-bit zero-extension, arithmetic flags, condition evaluation, and invalid-input non-mutation. This is a small interpreter semantic primitive, not yet a decoder/dispatch loop, memory operand engine, or full instruction executor.
+- CI for this newest thread-context commit had not yet appeared at the time of writing. The preceding x64 flags commit `4c51980df5a3ae20ce002ab318eac2dd90066c14` has push/PR workflows running; their final outcomes still need inspection.
+- Next: connect decoded instruction operands to these state helpers through an explicit interpreter step interface, keeping memory access behind checked guest-memory APIs. Do not add more direct host-pointer memory lowering.
