@@ -409,3 +409,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Restores only valid Windows x64 nonvolatile integer registers, advances guest RSP through checked guest stack bounds, reads the caller return address from guest memory, and commits the cloned thread context only after the complete unwind succeeds.
 - Fails closed for XMM save operations, machine-frame unwind, chained unwind records, unsupported operations and missing guest stack memory. It does not dispatch SEH handlers or language-specific exception personalities; chained records currently register only when exact targets are present, but execution refuses them until recursive chained unwind is implemented.
 - Added success and rollback tests. CI for this newest source revision is pending. No APK was built.
+
+
+## 71. Unwind test-fixture correction and frame-register validation (2026-12-10)
+
+- Corrected the synthetic unwind test so the saved nonvolatile register and caller return address are mapped inside the guest stack memory; the previous fixture wrote at the exclusive end of its mapped region and failed with `UnmappedAddress`.
+- `UWOP_SET_FPREG` now validates the frame register against the Windows x64 nonvolatile GPR set before reading it. This prevents invalid volatile/RSP frame-register values from changing guest RSP.
+- CI was rerun by the branch workflow after this commit. Until that run passes, the change is not marked validated.
+- Stage 1 remains OPEN: TLS callbacks are only returned as work items, GS-base/GS-relative execution is absent, DLL loading and export forwarding are not implemented, and unwind chaining/XMM/machine-frame/SEH language handlers remain unsupported. No APK or real SurrounDead launch.
