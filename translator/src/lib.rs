@@ -1,4 +1,5 @@
-pub mod api_set_v6;\npub mod code_cache;
+pub mod api_set_v6;
+pub mod code_cache;
 pub mod control_flow;
 pub mod pak_probe;
 #[rustfmt::skip]
