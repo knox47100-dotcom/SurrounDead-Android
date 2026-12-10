@@ -148,7 +148,24 @@ impl GuestProgram {
 
     /// Invoke a guest TLS callback with the Windows x64 callback ABI.
     /// RCX=module base, RDX=reason, R8=reserved; a guest sentinel detects RET.
+    /// Invoke a TLS callback without a GS base (legacy bounded entry point).
     pub fn run_tls_callback(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        callback: u64, module_base: u64, reason: u32, reserved: u64, instruction_budget: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved, instruction_budget, None)
+    }
+
+    /// Invoke a TLS callback with the calling guest thread's TEB as GS base.
+    pub fn run_tls_callback_with_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        callback: u64, module_base: u64, reason: u32, reserved: u64,
+        instruction_budget: u64, gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved, instruction_budget, Some(gs_base))
+    }
+
+    fn run_tls_callback_internal(
         &self,
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
@@ -157,6 +174,7 @@ impl GuestProgram {
         reason: u32,
         reserved: u64,
         instruction_budget: u64,
+        gs_base: Option<u64>,
     ) -> Result<DispatchStop, DispatchError> {
         const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
         let original = thread.clone();
@@ -175,7 +193,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = callback;
-        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, None) {
+        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, gs_base) {
             Ok(result) => result,
             Err(error) => {
                 *thread = original;
