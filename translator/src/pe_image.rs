@@ -327,7 +327,7 @@ mod tests {
         p32(&mut b, 0x400, 0x2040); // OriginalFirstThunk
         p32(&mut b, 0x40c, 0x2080); // DLL name
         p32(&mut b, 0x410, 0x2050); // FirstThunk
-        b[0x420..0x42d].copy_from_slice(b"KERNEL32.dll\0");
+        b[0x480..0x48d].copy_from_slice(b"KERNEL32.dll\0");
         p64(&mut b, 0x440, 0x2060);
         p64(&mut b, 0x450, 0x2060);
         p16(&mut b, 0x460, 7);
