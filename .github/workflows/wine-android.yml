@@ -1,11 +1,7 @@
 name: Build Android Bionic Wine x86_64 component
 
 on:
-  push:
-    branches:
-      - "work/**"
-    paths:
-      - ".github/workflows/wine-android.yml"
+  # Historical experiment only; no automatic builds for the native Android port.
   workflow_dispatch:
 
 permissions:
