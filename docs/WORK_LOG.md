@@ -618,3 +618,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - This confirms compilation and synthetic/unit tests only. It does not validate the loader against the original SurrounDead executable or its 38 Windows DLL dependencies, and does not demonstrate execution of any original game code.
 - Stage 1 remains OPEN. Outstanding implementation includes automatic dependency discovery/loading and rollback, callable LoadLibrary/GetProcAddress services, full process/thread TLS and DllMain notification ordering, host GS context switching, chained unwind execution, and complete SEH/VEH/language-handler dispatch. Actual executable/DLL validation is blocked because those original binary files are not present in the repository or this execution environment. No APK or game launch was produced.
 - Do not advance to Stage 2 or mark Stage 1 complete until these loader requirements are implemented and validated against the real files; if the original files remain inaccessible, record that as an external validation blocker rather than claiming completion.
+
+
+## 100. Seven-gate Stage 1 closure specification (2026-12-10)
+
+- Added docs/STAGE1_CLOSURE_GATE.md to consolidate the seven outstanding closure areas into explicit implementation, rollback, integration-test, and real-game acceptance criteria.
+- The seven gates are: (1) recursive dependency graph + transactional PE/DLL loader, (2) callable dynamic loader APIs, (3) automatic process/thread TLS and DllMain lifecycle, (4) automatic per-thread GS/TEB integration, (5) chained x64 unwind execution, (6) SEH/VEH/language-handler dispatch, and (7) real SurrounDead executable/DLL validation.
+- This commit is an engineering specification and anti-regression gate, not implementation of those seven systems. Existing code remains bounded prototypes; no new runtime capability is claimed here.
+- Critical blocker remains unchanged: original game EXE/DLL bytes are not mounted in this environment. Synthetic CI cannot establish real-game loader compatibility. Stage 1 remains OPEN; Stage 2 must not begin.
