@@ -38,8 +38,39 @@ fn gpr64(reg: Register) -> Option<u32> {
     })
 }
 
+fn gpr32(reg: Register) -> Option<u32> {
+    Some(match reg {
+        Register::EAX => 0,
+        Register::ECX => 1,
+        Register::EDX => 2,
+        Register::EBX => 3,
+        Register::ESP => 4,
+        Register::EBP => 5,
+        Register::ESI => 6,
+        Register::EDI => 7,
+        Register::R8D => 8,
+        Register::R9D => 9,
+        Register::R10D => 10,
+        Register::R11D => 11,
+        Register::R12D => 12,
+        Register::R13D => 13,
+        Register::R14D => 14,
+        Register::R15D => 15,
+        _ => return None,
+    })
+}
+
 fn emit_word(out: &mut Vec<u8>, word: u32) {
     out.extend_from_slice(&word.to_le_bytes());
+}
+
+fn emit_mov_imm32(out: &mut Vec<u8>, rd: u32, value: u32) {
+    let low = value as u16;
+    emit_word(out, 0x52800000 | ((low as u32) << 5) | rd);
+    let high = (value >> 16) as u16;
+    if high != 0 {
+        emit_word(out, 0x72A00000 | ((high as u32) << 5) | rd);
+    }
 }
 
 fn emit_mov_imm64(out: &mut Vec<u8>, rd: u32, value: u64) {
@@ -82,62 +113,105 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
             Mnemonic::Nop if ins.op_count() == 0 => emit_word(&mut out, 0xD503201F),
             Mnemonic::Ret if ins.op_count() == 0 => emit_word(&mut out, 0xD65F03C0),
             Mnemonic::Mov if ins.op_count() == 2 && ins.op0_kind() == OpKind::Register => {
-                let rd = gpr64(ins.op0_register()).ok_or(TranslationError {
-                    offset,
-                    reason: "destination is not a 64-bit GPR",
-                })?;
-                match ins.op1_kind() {
-                    OpKind::Register => {
-                        let rm = gpr64(ins.op1_register()).ok_or(TranslationError {
+                if let Some(rd) = gpr64(ins.op0_register()) {
+                    match ins.op1_kind() {
+                        OpKind::Register => {
+                            let rm = gpr64(ins.op1_register()).ok_or(TranslationError {
+                                offset,
+                                reason: "source is not a 64-bit GPR",
+                            })?;
+                            emit_word(&mut out, 0xAA0003E0 | (rm << 16) | rd);
+                        }
+                        OpKind::Immediate64 => emit_mov_imm64(&mut out, rd, ins.immediate64()),
+                        OpKind::Memory
+                            if ins.memory_size() == MemorySize::UInt64
+                                && ins.memory_index() == Register::None
+                                && ins.memory_displacement64() <= 32760
+                                && ins.memory_displacement64() % 8 == 0 =>
+                        {
+                            let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                                offset,
+                                reason: "memory base must be a 64-bit GPR without index",
+                            })?;
+                            let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
+                            emit_word(&mut out, 0xF9400000 | scaled_offset | (rn << 5) | rd);
+                        }
+                        _ => return Err(TranslationError {
                             offset,
-                            reason: "source is not a 64-bit GPR",
-                        })?;
-                        // ORR Xd, XZR, Xm (the AArch64 register-move alias).
-                        emit_word(&mut out, 0xAA0003E0 | (rm << 16) | rd);
+                            reason: "unsupported 64-bit MOV operand form",
+                        }),
                     }
-                    OpKind::Immediate64 => emit_mov_imm64(&mut out, rd, ins.immediate64()),
-                    OpKind::Memory
-                        if ins.memory_size() == MemorySize::UInt64
-                            && ins.memory_index() == Register::None
-                            && ins.memory_displacement64() <= 32760
-                            && ins.memory_displacement64() % 8 == 0 =>
-                    {
-                        let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                } else if let Some(rd) = gpr32(ins.op0_register()) {
+                    match ins.op1_kind() {
+                        OpKind::Register => {
+                            let rm = gpr32(ins.op1_register()).ok_or(TranslationError {
+                                offset,
+                                reason: "source is not a 32-bit GPR",
+                            })?;
+                            emit_word(&mut out, 0x2A0003E0 | (rm << 16) | rd);
+                        }
+                        OpKind::Immediate32 => emit_mov_imm32(&mut out, rd, ins.immediate32()),
+                        OpKind::Memory
+                            if ins.memory_size() == MemorySize::UInt32
+                                && ins.memory_index() == Register::None
+                                && ins.memory_displacement64() <= 16380
+                                && ins.memory_displacement64() % 4 == 0 =>
+                        {
+                            let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                                offset,
+                                reason: "32-bit memory base must be a 64-bit GPR without index",
+                            })?;
+                            let scaled_offset = (ins.memory_displacement64() as u32 / 4) << 10;
+                            emit_word(&mut out, 0xB9400000 | scaled_offset | (rn << 5) | rd);
+                        }
+                        _ => return Err(TranslationError {
                             offset,
-                            reason: "memory base must be a 64-bit GPR without index",
-                        })?;
-                        let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
-                        // LDR Xt, [Xn, #imm12*8].
-                        emit_word(&mut out, 0xF9400000 | scaled_offset | (rn << 5) | rd);
+                            reason: "unsupported 32-bit MOV operand form",
+                        }),
                     }
-                    _ => {
-                        return Err(TranslationError {
-                            offset,
-                            reason: "unsupported MOV operand form",
-                        });
-                    }
+                } else {
+                    return Err(TranslationError {
+                        offset,
+                        reason: "destination is not a supported GPR",
+                    });
                 }
             }
             Mnemonic::Mov
                 if ins.op_count() == 2
                     && ins.op0_kind() == OpKind::Memory
                     && ins.op1_kind() == OpKind::Register
-                    && ins.memory_size() == MemorySize::UInt64
                     && ins.memory_index() == Register::None
-                    && ins.memory_displacement64() <= 32760
-                    && ins.memory_displacement64() % 8 == 0 =>
+                    && ins.memory_displacement64() <= 32760 =>
             {
                 let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
                     offset,
                     reason: "memory base must be a 64-bit GPR without index",
                 })?;
-                let rt = gpr64(ins.op1_register()).ok_or(TranslationError {
-                    offset,
-                    reason: "source must be a 64-bit GPR",
-                })?;
-                let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
-                // STR Xt, [Xn, #imm12*8].
-                emit_word(&mut out, 0xF9000000 | scaled_offset | (rn << 5) | rt);
+                let (rt, scale, opcode) = match ins.memory_size() {
+                    MemorySize::UInt64 if ins.memory_displacement64() % 8 == 0 => (
+                        gpr64(ins.op1_register()).ok_or(TranslationError {
+                            offset,
+                            reason: "source must be a 64-bit GPR",
+                        })?,
+                        8u64,
+                        0xF9000000u32,
+                    ),
+                    MemorySize::UInt32 if ins.memory_displacement64() <= 16380
+                        && ins.memory_displacement64() % 4 == 0 => (
+                        gpr32(ins.op1_register()).ok_or(TranslationError {
+                            offset,
+                            reason: "source must be a 32-bit GPR",
+                        })?,
+                        4u64,
+                        0xB9000000u32,
+                    ),
+                    _ => return Err(TranslationError {
+                        offset,
+                        reason: "unsupported store width or displacement",
+                    }),
+                };
+                let scaled_offset = (ins.memory_displacement64() / scale) as u32 << 10;
+                emit_word(&mut out, opcode | scaled_offset | (rn << 5) | rt);
             }
             // Arithmetic is intentionally rejected: x86 condition flags do not
             // map directly to AArch64 NZCV (notably carry/borrow and parity).
@@ -203,6 +277,26 @@ mod tests {
         assert!(translate_x64_subset(&[0x48, 0x8B, 0x04, 0x51], 0x1000).is_err());
         // Negative displacement is deliberately rejected.
         assert!(translate_x64_subset(&[0x48, 0x8B, 0x41, 0xF8], 0x1000).is_err());
+    }
+
+    #[test]
+    fn translates_32_bit_register_immediate_load_and_store() {
+        // mov eax, ecx; mov edx, 0x12345678; mov eax, [rbx+4]; mov [rsi+8], eax
+        let bytes = [
+            0x89, 0xC8,
+            0xBA, 0x78, 0x56, 0x34, 0x12,
+            0x8B, 0x43, 0x04,
+            0x89, 0x46, 0x08,
+        ];
+        let result = translate_x64_subset(&bytes, 0x1000).unwrap();
+        assert_eq!(result.instruction_count, 4);
+        let words: Vec<u32> = result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words[0], 0x2A0103E0); // ORR W0, WZR, W1
+        assert_eq!(words[1], 0x72A24680); // MOVK W2, #0x1234, LSL #16
+        assert_eq!(words[2], 0xB9400460); // LDR W0, [X3, #4]
+        assert_eq!(words[3], 0xB9000AC0); // STR W0, [X6, #8]
     }
 
     #[test]
