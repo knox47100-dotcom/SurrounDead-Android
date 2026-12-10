@@ -603,3 +603,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - CI evidence for `994ea413a826757d2817d12be85bd675c223aa22` was rechecked: Android/translator push run `48651365294` passed including Rust tests and Android unit tests; x64 inspector run `48651378867` passed; native research run `48651378696` passed including ARM64 compilation and Python inspector tests.
 - The Android workflow ran unit tests and did not package/upload an APK. No diagnostic APK was created.
 - Next task is explicitly constrained in `WORK_LOG.md`: audit current instruction coverage, then implement one additional high-frequency x64 instruction with bounded forms, tests, and host/ARM64 CI. Do not duplicate already implemented modules.
+
+
+## 46. Bounded CDQE translator increment (2026-12-10)
+
+- Commit `014bbe6897e54229e8ae51ed6caf4fbf58c938a4` adds x64 `CDQE` (`48 98`) to the function-level translator, lowering the implicit EAX-to-RAX sign extension to AArch64 `SXTW X0, W0` using the established register map.
+- Tests assert exact output words and instruction count. `CWDE` and `CDQ` are explicitly tested as unsupported, preserving fail-closed behavior.
+- The translator README and durable `WORK_LOG.md` now record this increment. CI has not yet been checked for this new commit; treat it as unverified until all relevant jobs finish.
+- This is one instruction-level improvement, not a general x64 execution engine. The next task is selected only after CI and a review of existing instruction-frequency/unsupported-opcode evidence; no duplicate subsystem work.
