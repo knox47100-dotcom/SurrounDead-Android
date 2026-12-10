@@ -27,6 +27,7 @@ pub enum Win32MemoryService {
     VirtualProtect,
     VirtualQuery,
     GetSystemInfo,
+    GetNativeSystemInfo,
     GetLastError,
     SetLastError,
     GetCurrentProcessId,
@@ -267,7 +268,7 @@ impl Win32MemoryServices {
                     }
                 }
             }
-            Win32MemoryService::GetSystemInfo => {
+            Win32MemoryService::GetSystemInfo | Win32MemoryService::GetNativeSystemInfo => {
                 // Windows x64 SYSTEM_INFO is 48 bytes. Report the guest architecture,
                 // not the ARM64 host running this compatibility layer.
                 let mut info = [0u8; 48];
@@ -534,15 +535,25 @@ mod tests {
         memory.map(0xA000, 48, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         let mut services = Win32MemoryServices::new();
         services.register(BRIDGE + 27, Win32MemoryService::GetSystemInfo).unwrap();
+        services.register(BRIDGE + 28, Win32MemoryService::GetNativeSystemInfo).unwrap();
         let mut cpu = thread();
         cpu.gpr[1] = 0xA000; // LP_SYSTEM_INFO in RCX
         services.dispatch_call(BRIDGE + 27, &mut cpu, &mut memory).unwrap();
+        let expected = memory.read(0xA000, 48).unwrap();
         assert_eq!(memory.read(0xA000, 2), Ok(9u16.to_le_bytes().to_vec())); // AMD64 guest
         assert_eq!(memory.read_u32(0xA004), Ok(4096));
         assert_eq!(memory.read_u32(0xA020), Ok(1)); // processor count
         assert_eq!(memory.read_u32(0xA024), Ok(8664));
         assert_eq!(memory.read_u32(0xA028), Ok(65536));
         assert_eq!(cpu.rip, 0x1234);
+
+        // GetNativeSystemInfo is the WOW64-aware counterpart; our guest is already AMD64.
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
+        services.dispatch_call(BRIDGE + 28, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0xA000, 48), Ok(expected));
+        assert_eq!(cpu.rip, 0x2345);
     }
 
     #[test]
