@@ -141,7 +141,7 @@ object PeMetadataInspector {
                         val libraries = ArrayList<ImportedLibrary>()
                         val thunkSize = if (is64) 8L else 4L
                         val ordinalFlag = if (is64) Long.MIN_VALUE else 0x80000000L
-                        val ordinalMask = if (is64) 0x7fff_ffff_ffff_ffffL else 0x7fff_ffffL
+                        val ordinalMask = 0xffffL
 
                         for (descriptorIndex in 0 until 256) {
                             val descriptor = tableOffset + descriptorIndex * descriptorSize
@@ -188,7 +188,12 @@ object PeMetadataInspector {
                                         value - imageBase
                                     } else value
                                     if (importNameRva <= 0L) continue
-                                    val importName = ascii(rvaToOffset(importNameRva) + 2, 180)
+                                    val importName = try {
+                                        ascii(rvaToOffset(importNameRva) + 2, 180)
+                                    } catch (_: Exception) {
+                                        symbols.add("nombre no disponible (IAT enlazada o RVA no válido)")
+                                        break
+                                    }
                                     if (importName.isNotBlank()) symbols.add(importName)
                                 }
                             }
