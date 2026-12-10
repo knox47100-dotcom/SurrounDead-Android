@@ -651,3 +651,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Tests cover width semantics, flag conditions and error non-mutation. This is not yet an instruction decoder/dispatch loop, a memory operand interpreter, or a full CPU executor.
 - CI for this newest commit was not visible at the time of writing. See [WORK_LOG.md](WORK_LOG.md) for exact prior workflow states.
 - Next: define an explicit interpreter-step boundary from decoded operands into these state helpers and checked guest memory. Do not use host pointers as guest virtual addresses.
+
+
+### CI checkpoint — guest memory and arithmetic state
+
+- Guest mapping commit `427316d785aa4d9d8b797d8d578db0948bf2f26d`: x64 inspector passed; native ARM64 compilation and host tests passed on push and PR. Android unit tests remained in progress.
+- Thread-context state commit `e96e5e44fc6fd02c1491ff1fbd0caa8ed4fddfca`: push and PR x64 inspector checks passed. Push native ARM64 compilation and host tests passed; PR ARM64 compile passed and host tests were still running. Android source tests were still in setup at last check.
+- Exact run IDs and limitations are in [WORK_LOG.md](WORK_LOG.md). No APK packaging occurred.
