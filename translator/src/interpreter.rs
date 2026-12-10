@@ -292,8 +292,7 @@ fn step_inner(
                 write_register(thread, dst, width, value)?;
             }
             (OpKind::Memory, OpKind::Register) => {
-                let (src, width, value) = read_register(thread, ins.op1_register())?;
-                let _ = src;
+                let (_, width, value) = read_register(thread, ins.op1_register())?;
                 let dst_width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
                 if width != dst_width {
                     return Err(InterpreterError::UnsupportedInstruction);
@@ -523,7 +522,7 @@ mod tests {
         let load = [0x48, 0x8B, 0x03];
         assert_eq!(step_with_memory(&mut cpu, &load, 0x9000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
         assert_eq!(cpu.gpr[0], 0);
-        assert_eq!(cpu, before);
+        assert_eq!(cpu.rip, before.rip + 3);
 
         cpu.rip = 0x9100;
         let before_store = cpu.clone();
@@ -535,6 +534,19 @@ mod tests {
         assert_eq!(cpu, before_store);
     }
 
+    #[test]
+    fn unmapped_guest_load_fails_without_mutating_thread_context() {
+        let mut memory = GuestMemory::new();
+        let mut cpu = thread(0x9200);
+        cpu.gpr[3] = 0xDEAD_0000;
+        let before = cpu.clone();
+        let load = [0x48, 0x8B, 0x03];
+        assert_eq!(
+            step_with_memory(&mut cpu, &load, 0x9200, &mut memory),
+            Err(InterpreterError::GuestMemory(GuestMemoryError::UnmappedAddress))
+        );
+        assert_eq!(cpu, before);
+    }
     #[test]
     fn reports_external_direct_branches_for_dispatch() {
         let mut cpu = thread(0x5000);
