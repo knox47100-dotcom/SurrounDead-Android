@@ -144,3 +144,6 @@ Guest memory uses sparse 4 KiB pages, so zero-filled VirtualAlloc reservations a
 
 
 The runtime includes a bounded guest heap manager and checked GetProcessHeap/HeapCreate/HeapDestroy/HeapAlloc/HeapFree/HeapReAlloc/HeapSize services. Arenas use 16-byte-aligned first-fit allocation and coalescing, with a 256 MiB cap per heap. This is not a full Windows heap implementation.
+
+
+The heap service tests now exercise HeapAlloc/HeapSize/HeapReAlloc/HeapFree/HeapDestroy end-to-end at the bridge layer, including preservation of guest bytes across reallocation.
