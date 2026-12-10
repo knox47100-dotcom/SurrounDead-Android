@@ -835,3 +835,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added `GetNativeSystemInfo` to the same checked service implementation as `GetSystemInfo`; both return the same 48-byte AMD64 guest structure because this runtime's guest process is x64.
 - Extended tests to verify byte-identical output and independent guest-call return flow. The preceding `GetSystemInfo` commit passed native, ARM64 compile, x64-inspector and Android unit workflows; this alias increment is awaiting CI.
 - This is one more narrow Win32 compatibility surface, not a complete API layer or evidence that the game starts. See [WORK_LOG.md](WORK_LOG.md).
+
+
+## 65. Guest TLS CI correction (2026-12-10)
+
+- CI exposed an error-precedence bug in the TLS manager's capacity-boundary test: unknown module IDs were masked by the global attachment-capacity error. Validation now checks module identity first.
+- The correction is committed as `e952cd3fbb2706c700b7dae0beff3a0fd6d8978d`; the rerun must pass before this TLS foundation is treated as validated. It remains incomplete Windows TLS: TEB/TLS vector integration, callback invocation, and loader/thread notifications are still outstanding.
+- No stage was marked complete, and no APK was produced. See [WORK_LOG.md](WORK_LOG.md).
