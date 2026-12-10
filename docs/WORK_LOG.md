@@ -664,3 +664,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - CI exposed two planner fixture/normalization defects: extensionless roots were always treated as DLLs even when an executable node existed, and one normalization test named a DLL node but requested a different explicit EXE node. The planner now prefers an existing .exe for an extensionless root and otherwise uses the normalized .dll name; the DLL-only fixture now requests its extensionless root.
 - Corrected the ANSI GetModuleHandle fixture to contain an actual NUL terminator rather than the two printable characters backslash and zero.
 - The first CI run on commit 2513f5ab exposed these issues (280 passed, 3 failed). Follow-up source commits: d2eb78460aa7f6f99e4063f3645202727eb77813 and b9fa96382f1af6957fbe0a58387d2e4202a621df. Validation of the corrected HEAD is pending; do not treat earlier failures as passing.
+
+
+## 105. ANSI module-name terminator correction
+
+- The first fixture edit still encoded a literal backslash followed by the character zero; CI correctly caught that the parser then consumed the trailing backslash as part of the module name. The fixture now contains a real NUL byte terminator.
+- Source commit: 37589055ecd1d7d2c59eda4464b429b3cc782840. The corrected source revision still requires a fresh CI result; previous runs on 2513f5a and b9fa963 failed and are not counted as validation.
