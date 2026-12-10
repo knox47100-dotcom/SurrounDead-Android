@@ -40,6 +40,13 @@ jobs:
           git -C external/box64 checkout f95d1e60230879be8e02d018d09b8f169208ff2e
           git -C external/box64 rev-parse HEAD | tee box64-source-commit.txt
 
+      - name: Disable Linux-only Steam discovery source on Android
+        run: |
+          # Box64's optional Steam library scanner uses glob()/globfree(), which Android Bionic does not provide.
+          # The dedicated game runtime does not launch or manage the Steam client; retain Box64's core ELF/Wine path.
+          sed -i '\\|src/steam.c|d' external/box64/CMakeLists.txt
+          ! grep -q 'src/steam.c' external/box64/CMakeLists.txt
+
       - name: Configure Box64 for Android ARM64
         run: |
           cmake -S external/box64 -B build/box64-android \
