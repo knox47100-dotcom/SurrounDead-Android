@@ -107,6 +107,10 @@ fn run() -> Result<(), String> {
         let mut cfg_blocks = 0usize;
         let mut cfg_edges = 0usize;
         let mut semantics = surroundead_x64_inspector::SemanticReport::default();
+        let mut translation_attempts = 0usize;
+        let mut translated_functions = 0usize;
+        let mut translated_instructions = 0usize;
+        let mut translation_rejections = BTreeMap::<&'static str, usize>::new();
 
         for function in &runtime_functions {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
@@ -123,8 +127,22 @@ fn run() -> Result<(), String> {
             if function_bytes.saturating_add(length) > MAX_TEXT_BYTES {
                 break;
             }
+            let function_bytes_slice = &data[start_offset..end_offset];
+            translation_attempts += 1;
+            match surroundead_x64_inspector::arm64::translate_x64_function_subset(
+                function_bytes_slice,
+                begin,
+            ) {
+                Ok(translated) => {
+                    translated_functions += 1;
+                    translated_instructions += translated.instruction_count;
+                }
+                Err(error) => {
+                    *translation_rejections.entry(error.reason).or_insert(0) += 1;
+                }
+            }
             let function_report =
-                surroundead_x64_inspector::inventory_x64(&data[start_offset..end_offset], begin);
+                surroundead_x64_inspector::inventory_x64(function_bytes_slice, begin);
             merge_report(&mut report, function_report);
             merge_semantics(
                 &mut semantics,
@@ -164,6 +182,21 @@ fn run() -> Result<(), String> {
             );
             println!("Bloques básicos identificados: {cfg_blocks}");
             println!("Aristas de flujo directas/fallthrough: {cfg_edges}");
+            println!(
+                "Prueba de traducción ARM64 (subset actual): {translated_functions}/{translation_attempts} funciones aceptadas; {translated_instructions} instrucciones traducidas"
+            );
+            println!("Rechazos del traductor por motivo:");
+            for (reason, count) in &translation_rejections {
+                println!("  {count}: {reason}");
+            }
+            println!(
+                "Cobertura porcentual de funciones: {:.4}%",
+                if translation_attempts == 0 {
+                    0.0
+                } else {
+                    translated_functions as f64 * 100.0 / translation_attempts as f64
+                }
+            );
         } else {
             println!("Funciones .pdata: no disponibles para esta sección; se usa barrido lineal.");
         }
