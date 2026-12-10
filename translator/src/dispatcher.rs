@@ -181,6 +181,45 @@ impl GuestProgram {
         Ok(result)
     }
 
+    /// Invoke a guest DLL entry point using the same Windows x64 ABI as TLS callbacks.
+    /// Returns the DllMain BOOL result (nonzero means success); caller context is restored.
+    pub fn run_dll_main(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        entry_point: u64,
+        module_base: u64,
+        reason: u32,
+        reserved: u64,
+        instruction_budget: u64,
+    ) -> Result<(DispatchStop, bool), DispatchError> {
+        const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
+        let original = thread.clone();
+        if original.gpr[4] & 0xF != 0 { return Err(DispatchError::InvalidCallbackStack); }
+        let entry_rsp = original.gpr[4].checked_sub(0x28).ok_or(DispatchError::InvalidCallbackStack)?;
+        let stack_end = original.stack.end().map_err(|_| DispatchError::InvalidCallbackStack)?;
+        if entry_rsp < original.stack.base || entry_rsp >= stack_end { return Err(DispatchError::InvalidCallbackStack); }
+        memory.write_u64(entry_rsp, RETURN_SENTINEL)?;
+        thread.write_gpr_value(4, entry_rsp, 64).map_err(|_| DispatchError::InvalidCallbackStack)?;
+        thread.gpr[1] = module_base;
+        thread.gpr[2] = u64::from(reason);
+        thread.gpr[8] = reserved;
+        thread.rip = entry_point;
+        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None) {
+            Ok(result) => result,
+            Err(error) => { *thread = original; return Err(error); }
+        };
+        if !matches!(result, DispatchStop::ExternalTarget { target: RETURN_SENTINEL, .. }) {
+            *thread = original;
+            return Err(DispatchError::TlsCallbackDidNotReturn { target: entry_point });
+        }
+        let succeeded = thread.gpr[0] != 0;
+        let last_error = thread.last_error;
+        *thread = original;
+        thread.last_error = last_error;
+        Ok((result, succeeded))
+    }
+
     /// Run with import services and the guest virtual-memory allocator.
     pub fn run_with_services_and_vm(
         &self,
@@ -468,6 +507,21 @@ mod tests {
             Err(DispatchError::Step(_))
         ));
         assert_eq!(cpu, original);
+    }
+
+    #[test]
+    fn invokes_dll_main_and_returns_guest_bool_result() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x7000, vec![0xB8, 1, 0, 0, 0, 0xC3]).unwrap(); // mov eax,1; ret
+        let mut cpu = thread(0x2000);
+        let mut memory = stack_memory();
+        let (stop, succeeded) = program.run_dll_main(
+            &mut cpu, &mut memory, 0x7000, 0x1400_0000, 1, 0, 8,
+        ).unwrap();
+        assert!(succeeded);
+        assert_eq!(stop, DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 2 });
+        assert_eq!(cpu.rip, 0x2000);
+        assert_eq!(cpu.gpr[4], 0x8000);
     }
 
 }
