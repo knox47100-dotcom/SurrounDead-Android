@@ -14,6 +14,7 @@ pub mod abi_bridge;
 pub mod api_requirements;
 pub mod dynamic_load_probe;
 pub mod graphics_profile;
+pub mod guest_memory;
 pub mod guest_stack;
 pub mod guest_thread;
 pub mod resource_budget;
