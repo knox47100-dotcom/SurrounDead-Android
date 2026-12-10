@@ -123,3 +123,6 @@ Memory ADD/SUB/CMP/AND/OR/XOR/TEST are now implemented for register-memory and m
 
 
 The interpreter now supports checked register PUSH/POP, including RSP special cases, and selected immediate 32/64-bit MOV/ADD/SUB/CMP/AND/OR/XOR/TEST forms. The immediate MOV dispatch fix is awaiting CI revalidation.
+
+
+`dispatcher::GuestProgram` runs the bounded interpreter across registered non-overlapping x64 code regions, follows direct cross-region branches, surfaces external targets without invoking them, and enforces an instruction budget. This is not yet the native ARM64 translated-code dispatcher.
