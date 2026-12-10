@@ -610,13 +610,25 @@ mod tests {
         let and_result = translate_x64_function_subset(&[0x48, 0x21, 0xC8], 0xA000).unwrap();
         let or_result = translate_x64_function_subset(&[0x09, 0xC8], 0xA100).unwrap();
         let xor_result = translate_x64_function_subset(&[0x48, 0x31, 0xC8], 0xA200).unwrap();
-        assert_eq!(u32::from_le_bytes(and_result.code[..4].try_into().unwrap()), 0xEA010000);
-        assert_eq!(u32::from_le_bytes(or_result.code[..4].try_into().unwrap()), 0x2A210000);
-        assert_eq!(u32::from_le_bytes(xor_result.code[..4].try_into().unwrap()), 0xCA210000);
+        assert_eq!(
+            u32::from_le_bytes(and_result.code[..4].try_into().unwrap()),
+            0xEA010000
+        );
+        assert_eq!(
+            u32::from_le_bytes(or_result.code[..4].try_into().unwrap()),
+            0x2A210000
+        );
+        assert_eq!(
+            u32::from_le_bytes(xor_result.code[..4].try_into().unwrap()),
+            0xCA210000
+        );
 
         // xor eax,eax clears x86 CF/OF and sets ZF; EORS has matching NZCV.
-        let branch = translate_x64_function_subset(&[0x31, 0xC0, 0x75, 0x00, 0xC3], 0xA300).unwrap();
-        let words: Vec<u32> = branch.code.chunks_exact(4)
+        let branch =
+            translate_x64_function_subset(&[0x31, 0xC0, 0x75, 0x00, 0xC3], 0xA300).unwrap();
+        let words: Vec<u32> = branch
+            .code
+            .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words, [0x4A000000, 0x54000001, 0xD65F03C0]);
