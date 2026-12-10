@@ -214,6 +214,29 @@ impl ImageAddressMap {
             .ok_or(AddressMapError::MappedAddressOverflow)
     }
 
+    /// Map an RVA to its runtime address, including the valid image-end check.
+    pub fn map_rva(&self, rva: u64) -> Result<u64, AddressMapError> {
+        if rva >= self.image_size {
+            return Err(AddressMapError::AddressOutsideImage);
+        }
+        self.mapped_base
+            .checked_add(rva)
+            .ok_or(AddressMapError::MappedAddressOverflow)
+    }
+
+    /// Map a bounded RVA range. Empty ranges are allowed at any RVA up to
+    /// SizeOfImage; non-empty ranges must fit entirely inside the image.
+    pub fn map_rva_range(&self, rva: u64, length: u64) -> Result<std::ops::Range<u64>, AddressMapError> {
+        if rva > self.image_size || length > self.image_size - rva {
+            return Err(AddressMapError::AddressOutsideImage);
+        }
+        let start = self.mapped_base.checked_add(rva)
+            .ok_or(AddressMapError::MappedAddressOverflow)?;
+        let end = start.checked_add(length)
+            .ok_or(AddressMapError::MappedAddressOverflow)?;
+        Ok(start..end)
+    }
+
     /// Resolve an x64 RIP-relative target after moving the image. The result is
     /// the new signed disp32 from the translated instruction's next address.
     /// Callers must still validate the target's section/permissions and choose
@@ -386,6 +409,16 @@ mod tests {
             map.map_va(0x140200000),
             Err(AddressMapError::AddressOutsideImage)
         );
+    }
+
+    #[test]
+    fn maps_rva_and_ranges_with_full_bounds_checks() {
+        let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x2000).unwrap();
+        assert_eq!(map.map_rva(0x1234), Ok(0x7000001234));
+        assert_eq!(map.map_rva(0x2000), Err(AddressMapError::AddressOutsideImage));
+        assert_eq!(map.map_rva_range(0x100, 0x200), Ok(0x7000000100..0x7000000300));
+        assert_eq!(map.map_rva_range(0x1ff0, 0x20), Err(AddressMapError::AddressOutsideImage));
+        assert_eq!(map.map_rva_range(0x2000, 0), Ok(0x7000002000..0x7000002000));
     }
 
     #[test]
