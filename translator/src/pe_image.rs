@@ -3,6 +3,7 @@
 //! and enumerates import names. It does not execute code or implement Win32 APIs.
 
 use crate::base_reloc::{apply_base_relocations, BaseRelocationError, BaseRelocationReport};
+use crate::import_plan::{parse_delay_imports, ImportPlanError};
 
 const AMD64: u16 = 0x8664;
 const PE32_PLUS: u16 = 0x20b;
@@ -182,7 +183,7 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
             u32at(file, opt + 116 + i * 8, "directory size")?))
     };
     let (import_rva, import_size) = directory(1)?;
-    let (reloc_rva, reloc_size) = directory(5)?;
+    let (reloc_rva, reloc_size) = directory(5)?;\n    let (delay_rva, delay_size) = directory(13)?;
 
     let table = opt.checked_add(optional_size).ok_or(PeImageError::Truncated("section table"))?;
     range(file.len(), table, count.checked_mul(40).ok_or(PeImageError::TooManySections)?,
@@ -239,7 +240,7 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
     Ok(PeImage {
         preferred_base: preferred, mapped_base, entry_point_rva: entry,
         size_of_image: image_size, size_of_headers: headers_size,
-        sections, image, imports, relocation_report,
+        sections, image, imports, delay_imports, relocation_report,
     })
 }
 
