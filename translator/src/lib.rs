@@ -35,24 +35,60 @@ pub struct RuntimeFunction {
     pub unwind_info_rva: u32,
 }
 
-pub fn parse_runtime_function_table(bytes: &[u8], max_entries: usize) -> Vec<RuntimeFunction> {
-    let mut entries = Vec::new();
-    for record in bytes.chunks_exact(12).take(max_entries) {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeFunctionTableReport {
+    pub entries: Vec<RuntimeFunction>,
+    pub records_examined: usize,
+    pub invalid_records: usize,
+    pub truncated: bool,
+    pub trailing_bytes: usize,
+}
+
+/// Parses PE x64 .pdata without silently presenting a capped prefix as complete.
+/// A zero record terminates the table; malformed records are counted and skipped.
+pub fn parse_runtime_function_table_report(
+    bytes: &[u8],
+    max_entries: usize,
+) -> RuntimeFunctionTableReport {
+    let complete_records = bytes.len() / 12;
+    let mut report = RuntimeFunctionTableReport {
+        entries: Vec::new(),
+        records_examined: 0,
+        invalid_records: 0,
+        truncated: false,
+        trailing_bytes: bytes.len() % 12,
+    };
+    for record in bytes.chunks_exact(12) {
         let begin_rva = u32::from_le_bytes(record[0..4].try_into().unwrap());
         let end_rva = u32::from_le_bytes(record[4..8].try_into().unwrap());
         let unwind_info_rva = u32::from_le_bytes(record[8..12].try_into().unwrap());
         if begin_rva == 0 && end_rva == 0 && unwind_info_rva == 0 {
             break;
         }
+        report.records_examined += 1;
+        if report.entries.len() >= max_entries {
+            report.truncated = true;
+            break;
+        }
         if begin_rva < end_rva && unwind_info_rva != 0 {
-            entries.push(RuntimeFunction {
+            report.entries.push(RuntimeFunction {
                 begin_rva,
                 end_rva,
                 unwind_info_rva,
             });
+        } else {
+            report.invalid_records += 1;
         }
     }
-    entries
+    if !report.truncated && report.records_examined == complete_records && report.entries.len() >= max_entries && complete_records > max_entries {
+        report.truncated = true;
+    }
+    report
+}
+
+/// Compatibility wrapper for callers that only need the accepted records.
+pub fn parse_runtime_function_table(bytes: &[u8], max_entries: usize) -> Vec<RuntimeFunction> {
+    parse_runtime_function_table_report(bytes, max_entries).entries
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -548,6 +584,45 @@ mod tests {
         assert_eq!(blocks[1].successors, vec![0x2006]);
         assert_eq!(blocks[2].start_ip, 0x2006);
         assert!(blocks[2].successors.is_empty());
+    }
+
+    #[test]
+    fn runtime_function_report_exposes_invalid_trailing_and_truncated_data() {
+        let mut bytes = Vec::new();
+        for (begin, end, unwind) in [
+            (0x1000u32, 0x1020u32, 0x2000u32),
+            (0x1100, 0x10ff, 0x2010),
+            (0x1200, 0x1240, 0x2020),
+        ] {
+            bytes.extend_from_slice(&begin.to_le_bytes());
+            bytes.extend_from_slice(&end.to_le_bytes());
+            bytes.extend_from_slice(&unwind.to_le_bytes());
+        }
+        bytes.push(0xAA);
+        let report = parse_runtime_function_table_report(&bytes, 1);
+        assert_eq!(report.entries.len(), 1);
+        assert_eq!(report.records_examined, 2);
+        assert_eq!(report.invalid_records, 0);
+        assert!(report.truncated);
+        assert_eq!(report.trailing_bytes, 1);
+    }
+
+    #[test]
+    fn runtime_function_report_counts_malformed_records_without_hiding_them() {
+        let mut bytes = Vec::new();
+        for (begin, end, unwind) in [
+            (0x1100u32, 0x10ffu32, 0x2010u32),
+            (0x1200, 0x1240, 0x2020),
+        ] {
+            bytes.extend_from_slice(&begin.to_le_bytes());
+            bytes.extend_from_slice(&end.to_le_bytes());
+            bytes.extend_from_slice(&unwind.to_le_bytes());
+        }
+        let report = parse_runtime_function_table_report(&bytes, 10);
+        assert_eq!(report.records_examined, 2);
+        assert_eq!(report.invalid_records, 1);
+        assert_eq!(report.entries.len(), 1);
+        assert!(!report.truncated);
     }
 
     #[test]
