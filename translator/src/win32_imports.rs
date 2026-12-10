@@ -64,6 +64,34 @@ impl Win32ImportRegistry {
         Ok(Self { services, bindings })
     }
 
+    /// Build only the imports covered by the checked Win32 service allowlist.
+    /// Unrecognized imports are left for a guest DLL export registry to resolve.
+    pub fn build_supported(imports: &[PeImport]) -> Result<Self, Win32ImportError> {
+        Self::build_supported_at(imports, DEFAULT_GUEST_THUNK_BASE)
+    }
+
+    pub fn build_supported_at(imports: &[PeImport], thunk_base: u64) -> Result<Self, Win32ImportError> {
+        if thunk_base == 0 || thunk_base % GUEST_THUNK_STRIDE != 0 {
+            return Err(Win32ImportError::InvalidThunkBase);
+        }
+        let mut requested = BTreeMap::<String, Win32MemoryService>::new();
+        for import in imports {
+            if let Some(service) = resolve_import(import) {
+                requested.insert(import_key(import), service);
+            }
+        }
+        let mut services = Win32MemoryServices::new();
+        let mut bindings = BTreeMap::new();
+        for (index, (key, service)) in requested.into_iter().enumerate() {
+            let offset = (index as u64).checked_mul(GUEST_THUNK_STRIDE)
+                .ok_or(Win32ImportError::AddressOverflow)?;
+            let address = thunk_base.checked_add(offset).ok_or(Win32ImportError::AddressOverflow)?;
+            services.register(address, service)?;
+            bindings.insert(key, address);
+        }
+        Ok(Self { services, bindings })
+    }
+
     pub fn bindings(&self) -> &BTreeMap<String, u64> { &self.bindings }
     pub fn services(&self) -> &Win32MemoryServices { &self.services }
     pub fn contains(&self, thunk: u64) -> bool { self.services.contains(thunk) }
