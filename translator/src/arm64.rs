@@ -576,10 +576,9 @@ pub fn translate_x64_function_subset(
                 });
             }
             let raw = match ins.op1_kind() {
-                OpKind::Immediate8to64 | OpKind::Immediate32to64 => {
-                    ins.immediate64() as i64
-                }
-                OpKind::Immediate8to32 => ins.immediate32() as i32 as i64,
+                OpKind::Immediate8to64 => ins.immediate8() as i8 as i64,
+                OpKind::Immediate32to64 => ins.immediate32() as i32 as i64,
+                OpKind::Immediate8to32 => ins.immediate8() as i8 as i64,
                 OpKind::Immediate8 => ins.immediate8() as i64,
                 OpKind::Immediate32 => {
                     let value = ins.immediate32();
@@ -941,8 +940,9 @@ mod tests {
             0x2B010000
         );
 
-        // Memory/immediate forms remain rejected until their semantics are implemented.
-        assert!(translate_x64_function_subset(&[0x48, 0x83, 0xC0, 0x01, 0xC3], 0x8A00).is_err());
+        // Small immediate forms are supported; memory forms remain rejected.
+        assert!(translate_x64_function_subset(&[0x48, 0x03, 0x01, 0xC3], 0x8A00).is_err());
+        assert!(translate_x64_function_subset(&[0x48, 0x81, 0xC0, 0x00, 0x10, 0x00, 0x00, 0xC3], 0x8A10).is_err());
     }
 
     #[test]
