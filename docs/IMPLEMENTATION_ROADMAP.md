@@ -108,9 +108,12 @@ The requested product is a standalone Android port of the original SurrounDead, 
 
 **Hard blocker:** steps 2–7 cannot honestly be completed from the current Windows shipping files alone. Until step 1 is met, permitted progress is limited to the native app shell, UI/UX, device probes, engineering documentation and developer outreach. Do not describe a shell build as a game port.
 
-## Current priority
+## Current priority — native-only
 
-1. Complete and verify the v0.3.0 dashboard/icon build.
-2. Continue compatibility-layer engineering around the PanVK 3.7.0 + FristOneRR Wrapper 3.1.0 + DXVK 2.7/3.x D3D11 candidate, while keeping fallbacks separate.
-3. Build the runtime architecture and beginner-friendly settings/profile persistence without claiming the game is playable.
-4. Keep native UE Android port feasibility open, but recognize it needs an authorized game-specific build path.
+1. Request an authorized Android project/build path from the SurrounDead rights holder using `docs/RIGHTS_HOLDER_REQUEST.md`.
+2. Keep the native Android shell and POCO C71 device-probe work independent of proprietary game files.
+3. Prepare an isolated UE 5.6 ARM64 Android build pipeline that can accept a rights-holder-approved project handoff; do not fabricate a game project or substitute a Windows executable.
+4. Once authorized project access exists, inventory plugins/middleware and build an unmodified Android baseline before changing graphics or gameplay.
+5. Keep PanPlay/Wine/Proton work frozen as historical compatibility research only. It is not the requested product and must not be the next user-facing setup path.
+
+**Immediate dependency:** a developer/rightsholder response. The project cannot manufacture the missing Unreal project, proprietary game source, or distribution permission from the Windows installation folder.
