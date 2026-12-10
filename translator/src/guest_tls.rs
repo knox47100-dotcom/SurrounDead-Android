@@ -1,0 +1,279 @@
+//! Guest static-TLS block lifecycle for loaded PE modules.
+//!
+//! Allocates one independent guest TLS block per (module, thread), writes the
+//! module TLS index into the image's validated index slot, and returns callback
+//! addresses for the execution layer to invoke. It deliberately does not call
+//! callbacks itself or pretend that a Windows TEB/TLS vector already exists.
+
+use std::collections::BTreeMap;
+
+use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
+use crate::tls_runtime::{TlsRuntimeError, TlsThreadTemplate};
+
+pub const GUEST_TLS_PAGE_SIZE: usize = 4096;
+pub const MAX_GUEST_TLS_BLOCK_BYTES: usize = 1024 * 1024;
+pub const DEFAULT_GUEST_TLS_BASE: u64 = 0x0000_6000_0000_0000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuestTlsError {
+    Memory(GuestMemoryError),
+    Template(TlsRuntimeError),
+    DuplicateModule(u64),
+    UnknownModule(u64),
+    AlreadyAttached { module_id: u64, thread_id: u32 },
+    NotAttached { module_id: u64, thread_id: u32 },
+    BlockTooLarge,
+    AddressOverflow,
+}
+
+impl From<GuestMemoryError> for GuestTlsError {
+    fn from(value: GuestMemoryError) -> Self { Self::Memory(value) }
+}
+impl From<TlsRuntimeError> for GuestTlsError {
+    fn from(value: TlsRuntimeError) -> Self { Self::Template(value) }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestTlsAttachment {
+    pub module_id: u64,
+    pub thread_id: u32,
+    pub block_base: u64,
+    pub block_size: usize,
+    /// DLL_THREAD_ATTACH / process-attach work is scheduled by the caller.
+    pub callback_addresses: Vec<u64>,
+}
+
+#[derive(Debug, Clone)]
+struct GuestTlsModule {
+    image_base: u64,
+    template: TlsThreadTemplate,
+}
+
+#[derive(Debug)]
+pub struct GuestTlsManager {
+    modules: BTreeMap<u64, GuestTlsModule>,
+    attachments: BTreeMap<(u64, u32), GuestTlsAttachment>,
+    next_base: u64,
+    max_modules: usize,
+    max_attachments: usize,
+}
+
+impl Default for GuestTlsManager {
+    fn default() -> Self {
+        Self::new(DEFAULT_GUEST_TLS_BASE, 4096, 16384)
+    }
+}
+
+impl GuestTlsManager {
+    pub fn new(first_guest_base: u64, max_modules: usize, max_attachments: usize) -> Self {
+        Self {
+            modules: BTreeMap::new(),
+            attachments: BTreeMap::new(),
+            next_base: first_guest_base,
+            max_modules,
+            max_attachments,
+        }
+    }
+
+    pub fn module_count(&self) -> usize { self.modules.len() }
+    pub fn attachment_count(&self) -> usize { self.attachments.len() }
+
+    /// Register a parsed TLS template and commit its module index to the loaded
+    /// image. The image slot must already be mapped writable in GuestMemory.
+    pub fn register_module(
+        &mut self,
+        module_id: u64,
+        image_base: u64,
+        template: TlsThreadTemplate,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestTlsError> {
+        if self.modules.contains_key(&module_id) {
+            return Err(GuestTlsError::DuplicateModule(module_id));
+        }
+        if self.modules.len() >= self.max_modules {
+            return Err(GuestTlsError::BlockTooLarge);
+        }
+        if template.initial_data.len() > MAX_GUEST_TLS_BLOCK_BYTES {
+            return Err(GuestTlsError::BlockTooLarge);
+        }
+        if let Some(slot_rva) = template.index_slot_rva {
+            let slot = image_base.checked_add(u64::from(slot_rva))
+                .ok_or(GuestTlsError::AddressOverflow)?;
+            memory.write_u32(slot, template.tls_index)?;
+        }
+        self.modules.insert(module_id, GuestTlsModule { image_base, template });
+        Ok(())
+    }
+
+    /// Allocate a private TLS block for this module/thread pair. The returned
+    /// callback list is a work item for the guest execution engine, not proof
+    /// that TLS callbacks have already run.
+    pub fn attach_thread(
+        &mut self,
+        module_id: u64,
+        thread_id: u32,
+        memory: &mut GuestMemory,
+    ) -> Result<GuestTlsAttachment, GuestTlsError> {
+        let key = (module_id, thread_id);
+        if self.attachments.contains_key(&key) {
+            return Err(GuestTlsError::AlreadyAttached { module_id, thread_id });
+        }
+        if self.attachments.len() >= self.max_attachments {
+            return Err(GuestTlsError::BlockTooLarge);
+        }
+        let module = self.modules.get(&module_id)
+            .ok_or(GuestTlsError::UnknownModule(module_id))?;
+        let _validated_image_base = module.image_base;
+        let data = &module.template.initial_data;
+        if data.len() > MAX_GUEST_TLS_BLOCK_BYTES {
+            return Err(GuestTlsError::BlockTooLarge);
+        }
+        let block_size = data.len().max(1)
+            .checked_add(GUEST_TLS_PAGE_SIZE - 1)
+            .ok_or(GuestTlsError::AddressOverflow)?
+            / GUEST_TLS_PAGE_SIZE * GUEST_TLS_PAGE_SIZE;
+        let block_base = self.next_base;
+        let next_base = block_base.checked_add(block_size as u64)
+            .ok_or(GuestTlsError::AddressOverflow)?;
+        let callbacks = module.template.callback_addresses.clone();
+
+        memory.map(block_base, block_size, GuestMemoryAccess::READ_WRITE, data)?;
+        self.next_base = next_base;
+        let attachment = GuestTlsAttachment {
+            module_id,
+            thread_id,
+            block_base,
+            block_size,
+            callback_addresses: callbacks,
+        };
+        self.attachments.insert(key, attachment.clone());
+        Ok(attachment)
+    }
+
+    pub fn attachment(&self, module_id: u64, thread_id: u32) -> Option<&GuestTlsAttachment> {
+        self.attachments.get(&(module_id, thread_id))
+    }
+
+    pub fn detach_thread(
+        &mut self,
+        module_id: u64,
+        thread_id: u32,
+        memory: &mut GuestMemory,
+    ) -> Result<GuestTlsAttachment, GuestTlsError> {
+        let key = (module_id, thread_id);
+        let attachment = self.attachments.get(&key)
+            .ok_or(GuestTlsError::NotAttached { module_id, thread_id })?;
+        // Unmap first; preserve bookkeeping if GuestMemory reports a failure.
+        memory.unmap(attachment.block_base)?;
+        Ok(self.attachments.remove(&key).expect("attachment checked above"))
+    }
+
+    /// Detach every module's TLS block for a guest thread. If one unmap fails,
+    /// earlier successful detachments remain committed and the error is returned.
+    pub fn detach_all_for_thread(
+        &mut self,
+        thread_id: u32,
+        memory: &mut GuestMemory,
+    ) -> Result<Vec<GuestTlsAttachment>, GuestTlsError> {
+        let keys: Vec<(u64, u32)> = self.attachments.keys()
+            .filter(|(_, tid)| *tid == thread_id).copied().collect();
+        let mut removed = Vec::with_capacity(keys.len());
+        for (module_id, tid) in keys {
+            removed.push(self.detach_thread(module_id, tid, memory)?);
+        }
+        Ok(removed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn template(index: u32, bytes: &[u8], callbacks: &[u64]) -> TlsThreadTemplate {
+        TlsThreadTemplate {
+            index_slot_rva: Some(0x20),
+            tls_index: index,
+            initial_data: bytes.to_vec(),
+            callback_addresses: callbacks.to_vec(),
+        }
+    }
+
+    fn mapped_image(memory: &mut GuestMemory, base: u64) {
+        memory.map(base, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+    }
+
+    #[test]
+    fn allocates_independent_initialized_tls_blocks_per_thread() {
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        mapped_image(&mut memory, image_base);
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(1, image_base, template(3, &[1, 2, 3, 4], &[0x1400_1234]), &mut memory).unwrap();
+        assert_eq!(memory.read_u32(image_base + 0x20), Ok(3));
+
+        let a = tls.attach_thread(1, 10, &mut memory).unwrap();
+        let b = tls.attach_thread(1, 11, &mut memory).unwrap();
+        assert_ne!(a.block_base, b.block_base);
+        assert_eq!(memory.read(a.block_base, 4), Ok(vec![1, 2, 3, 4]));
+        assert_eq!(memory.read(b.block_base, 4), Ok(vec![1, 2, 3, 4]));
+        memory.write(a.block_base, &[9]).unwrap();
+        assert_eq!(memory.read(a.block_base, 1), Ok(vec![9]));
+        assert_eq!(memory.read(b.block_base, 1), Ok(vec![1]));
+        assert_eq!(a.callback_addresses, vec![0x1400_1234]);
+    }
+
+    #[test]
+    fn rejects_duplicate_module_and_duplicate_thread_attachment() {
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        mapped_image(&mut memory, image_base);
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(1, image_base, template(2, &[7], &[]), &mut memory).unwrap();
+        assert_eq!(tls.register_module(1, image_base, template(2, &[7], &[]), &mut memory),
+            Err(GuestTlsError::DuplicateModule(1)));
+        tls.attach_thread(1, 5, &mut memory).unwrap();
+        assert_eq!(tls.attach_thread(1, 5, &mut memory),
+            Err(GuestTlsError::AlreadyAttached { module_id: 1, thread_id: 5 }));
+    }
+
+    #[test]
+    fn detach_releases_only_the_requested_thread_block() {
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        mapped_image(&mut memory, image_base);
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(1, image_base, template(4, &[8, 9], &[]), &mut memory).unwrap();
+        let a = tls.attach_thread(1, 20, &mut memory).unwrap();
+        let b = tls.attach_thread(1, 21, &mut memory).unwrap();
+        let removed = tls.detach_thread(1, 20, &mut memory).unwrap();
+        assert_eq!(removed, a);
+        assert_eq!(memory.read(a.block_base, 1), Err(GuestMemoryError::UnmappedAddress));
+        assert_eq!(memory.read(b.block_base, 2), Ok(vec![8, 9]));
+        assert_eq!(tls.attachment_count(), 1);
+    }
+
+    #[test]
+    fn rolls_back_registration_if_image_index_slot_is_not_writable() {
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        memory.map(image_base, 0x1000, GuestMemoryAccess::READ_ONLY, &[]).unwrap();
+        let mut tls = GuestTlsManager::default();
+        assert_eq!(tls.register_module(1, image_base, template(9, &[1], &[]), &mut memory),
+            Err(GuestTlsError::Memory(GuestMemoryError::AccessDenied)));
+        assert_eq!(tls.module_count(), 0);
+    }
+
+    #[test]
+    fn bounds_tls_block_and_attachment_counts() {
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        mapped_image(&mut memory, image_base);
+        let mut tls = GuestTlsManager::new(0x6000_0000, 1, 1);
+        tls.register_module(1, image_base, template(1, &[1], &[]), &mut memory).unwrap();
+        tls.attach_thread(1, 1, &mut memory).unwrap();
+        assert_eq!(tls.attach_thread(1, 2, &mut memory),
+            Err(GuestTlsError::BlockTooLarge));
+        assert_eq!(tls.attach_thread(2, 1, &mut memory),
+            Err(GuestTlsError::UnknownModule(2)));
+    }
+}
