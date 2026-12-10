@@ -5,11 +5,13 @@ on:
     branches:
       - main
       - "research/**"
+      - "work/**"
     paths:
       - ".github/workflows/android.yml"
       - "android/**"
       - "scripts/**"
       - "docs/**"
+      - "translator/**"
       - "README.md"
   pull_request:
     paths:
