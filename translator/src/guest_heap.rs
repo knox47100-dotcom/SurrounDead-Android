@@ -290,6 +290,9 @@ impl GuestHeapManager {
         virtual_memory: &mut GuestVirtualMemory,
         handle: u64,
     ) -> Result<(), GuestHeapError> {
+        if self.process_heap == Some(handle) {
+            return Err(GuestHeapError::InvalidHeap);
+        }
         let heap = self.heaps.get(&handle).ok_or(GuestHeapError::InvalidHeap)?;
         for arena in &heap.arenas {
             if virtual_memory.allocation(arena.base).is_none() {
@@ -390,13 +393,13 @@ mod tests {
     }
 
     #[test]
-    fn process_heap_is_created_once_and_destroyed_cleanly() {
+    fn process_heap_is_stable_and_cannot_be_destroyed() {
         let (mut memory, mut vm, mut heaps) = managers();
         let first = heaps.process_heap(&mut memory, &mut vm).unwrap();
         let second = heaps.process_heap(&mut memory, &mut vm).unwrap();
         assert_eq!(first, second);
         assert_eq!(heaps.heap_count(), 1);
-        heaps.destroy(&mut memory, &mut vm, first).unwrap();
-        assert_eq!(heaps.heap_count(), 0);
+        assert_eq!(heaps.destroy(&mut memory, &mut vm, first), Err(GuestHeapError::InvalidHeap));
+        assert_eq!(heaps.heap_count(), 1);
     }
 }
