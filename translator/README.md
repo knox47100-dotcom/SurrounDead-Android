@@ -150,3 +150,6 @@ The heap service tests now exercise HeapAlloc/HeapSize/HeapReAlloc/HeapFree/Heap
 
 
 The Win32 memory bridge includes a bounded VirtualQuery implementation for tracked committed guest allocations. It emits the x64 48-byte MEMORY_BASIC_INFORMATION layout, preserving initial allocation protection separately from current protection. Untracked/reserved/decommitted regions are not modeled as Windows does; see the work log for scope and validation status.
+
+
+The bounded Win32 bridge also exposes `GetNativeSystemInfo` with the same AMD64 guest `SYSTEM_INFO` layout as `GetSystemInfo`. Both APIs report guest architecture and page/allocation parameters, not the ARM64 host. This remains a narrow compatibility shim.
