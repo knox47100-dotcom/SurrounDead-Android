@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(normalize_contract("kernel32.dll"), Err(ApiSetError::InvalidName));
         let mut bad = fixture();
         put32(&mut bad, 36, 3);
-        put32(&mut bad, 40, 3);
+        put32(&mut bad, 40, 2);
         assert_eq!(ApiSetNamespaceV6::parse(&bad), Err(ApiSetError::InvalidName));
     }
 }
