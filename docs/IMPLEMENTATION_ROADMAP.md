@@ -15,8 +15,8 @@ The product target is a single installable APK for the original PC game. The use
 - [x] Detect Unreal project descriptors, plugin descriptors, Build.cs and Target.cs.
 - [x] Detect source-code files and populated Source directories.
 - [x] Ensure the inspector never modifies or extracts game files.
-- [ ] Run the inspector on the user's local game copy and review the report.
-- [ ] Identify the actual game build version, executable architecture, graphics backend and required runtime dependencies from available metadata.
+- [x] Run the inspector on the user's local game copy and review the report (user-provided report, 2026-12-10).
+- [x] Identify the main executable architecture and statically imported DLL groups; runtime graphics backend and dynamic dependencies remain unresolved.
 
 **Gate:** establish exactly what the user owns locally. A cooked Windows build is not an Android build target.
 
@@ -37,8 +37,8 @@ Research static recompilation as used by specific unofficial PC-to-Android ports
 
 The Android inventory now reads PE metadata from up to two likely game executables, prioritizing names containing SurrounDead or Shipping. It reports machine type, PE32/PE32+, subsystem, sections and ordinary imported DLL names. This is a read-only first pass; it does not translate or execute code.
 
-- [ ] Run the PE inventory against the user's local SurrounDead folder.
-- [ ] Map the main EXE and required DLL imports / dynamically loaded modules.
+- [x] Run the PE inventory against the user's local SurrounDead folder.
+- [x] Map the main EXE's normal imported DLL groups; dynamically loaded modules remain unresolved.
 - [ ] Identify x64 code patterns and determine whether a static recompiler can handle the executable.
 - [ ] Identify Windows API and Unreal runtime replacements required.
 - [ ] Verify the actual UE5.6 graphics RHI and prove a D3D12/Vulkan path.
@@ -83,6 +83,9 @@ The target device has 3 GB physical RAM, Unisoc T7250 and Mali-G57. This is a se
 - No DRM circumvention or proprietary game assets committed to this repository.
 - No diagnostics APK, menu, or renderer demo presented as the game.
 - No merge to main without explicit approval.
+
+## Latest measured input (2026-12-10)
+The user's read-only report is recorded in [USER_PE_INVENTORY_2026-12-10.md](USER_PE_INVENTORY_2026-12-10.md). The main Shipping PE is AMD64 PE32+, with a 124,422,716-byte virtual .text section, approximately 512,585 .pdata function records, 2 TLS callbacks, 38 normally imported DLLs and 1,234,218 type-10 relocations. The report's .pdata count exceeds the research decoder's previous 500,000-function per-run cap; chunked analysis and exact processed/skipped accounting are now required before coverage claims.
 
 ## Current blocker
 The known input is a packaged Unreal Engine 5.6 Windows x64 Shipping build. It is not an Android project and cannot be converted to ARM64 by wrapping the EXE/Pak files in an APK. A native Unreal project path is not established. Static recompilation is now a separate candidate path, but no SurrounDead-compatible recompiler or graphics/API proof has been demonstrated. A generic Windows compatibility launcher remains out of scope.
