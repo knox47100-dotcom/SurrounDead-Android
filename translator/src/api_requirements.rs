@@ -354,6 +354,42 @@ mod tests {
     }
 
     #[test]
+    fn unknown_dll_and_ordinal_imports_fail_closed() {
+        let unknown_name = PeImport {
+            dll: "vendor_runtime.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "MysteryEntry".into() },
+            iat_rva: 0x3000,
+        };
+        let unknown_ordinal = PeImport {
+            dll: "vendor_runtime.dll".into(),
+            symbol: ImportedSymbol::Ordinal(17),
+            iat_rva: 0x3008,
+        };
+        assert_eq!(classify_import(&unknown_name), ApiFamily::Unknown);
+        assert_eq!(classify_import(&unknown_ordinal), ApiFamily::Unknown);
+        assert_eq!(readiness(ApiFamily::Unknown), BridgeReadiness::UnsupportedOrUnsafe);
+
+        let report = build_import_requirements(&[unknown_name, unknown_ordinal], &[]);
+        assert_eq!(report.len(), 2);
+        assert!(report.iter().all(|entry| entry.readiness == BridgeReadiness::UnsupportedOrUnsafe));
+        assert!(report.iter().any(|entry| entry.key == "vendor_runtime.dll!MysteryEntry"));
+        assert!(report.iter().any(|entry| entry.key == "vendor_runtime.dll!#17"));
+    }
+
+    #[test]
+    fn repeated_symbol_at_distinct_iat_slots_remains_two_bindings() {
+        let mk = |iat_rva| PeImport {
+            dll: "KERNEL32.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "Sleep".into() },
+            iat_rva,
+        };
+        let report = build_import_requirements(&[mk(0x1000), mk(0x1010)], &[]);
+        assert_eq!(report.len(), 2);
+        assert!(report.iter().any(|entry| entry.iat_rva == 0x1000));
+        assert!(report.iter().any(|entry| entry.iat_rva == 0x1010));
+    }
+
+    #[test]
     fn requirement_report_deduplicates_keys_and_never_creates_addresses() {
         let a = PeImport {
             dll: "kernel32.dll".into(),
