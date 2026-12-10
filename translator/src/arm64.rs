@@ -309,7 +309,13 @@ fn arm64_condition(mnemonic: Mnemonic) -> Option<u32> {
     })
 }
 
-fn emit_cmp_registers(out: &mut Vec<u8>, lhs: Register, rhs: Register, is_64: bool, offset: usize) -> Result<(), TranslationError> {
+fn emit_cmp_registers(
+    out: &mut Vec<u8>,
+    lhs: Register,
+    rhs: Register,
+    is_64: bool,
+    offset: usize,
+) -> Result<(), TranslationError> {
     let rn = if is_64 { gpr64(lhs) } else { gpr32(lhs) }.ok_or(TranslationError {
         offset,
         reason: "CMP left operand must be a supported GPR",
@@ -407,7 +413,8 @@ pub fn translate_x64_function_subset(
             .copied()
             .ok_or(TranslationError {
                 offset: source_offset,
-                reason: "direct branch target is outside the function or not an instruction boundary",
+                reason:
+                    "direct branch target is outside the function or not an instruction boundary",
             })?;
         let delta_bytes = target_offset as i64 - branch_offset as i64;
         if delta_bytes % 4 != 0 {
@@ -480,11 +487,12 @@ mod tests {
     #[test]
     fn translates_cmp_and_conditional_branches() {
         // cmp rax, rcx; je +1; nop; ret
-        let result = translate_x64_function_subset(
-            &[0x48, 0x39, 0xC8, 0x74, 0x01, 0x90, 0xC3],
-            0x5000,
-        ).unwrap();
-        let words: Vec<u32> = result.code.chunks_exact(4)
+        let result =
+            translate_x64_function_subset(&[0x48, 0x39, 0xC8, 0x74, 0x01, 0x90, 0xC3], 0x5000)
+                .unwrap();
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words[0], 0xEB01001F); // SUBS XZR, X0, X1
@@ -493,11 +501,11 @@ mod tests {
         assert_eq!(words[3], 0xD65F03C0);
 
         // cmp eax, ecx; jne -1 (to CMP)
-        let loop_result = translate_x64_function_subset(
-            &[0x39, 0xC8, 0x75, 0xFC],
-            0x6000,
-        ).unwrap();
-        let loop_words: Vec<u32> = loop_result.code.chunks_exact(4)
+        let loop_result =
+            translate_x64_function_subset(&[0x39, 0xC8, 0x75, 0xFC], 0x6000).unwrap();
+        let loop_words: Vec<u32> = loop_result
+            .code
+            .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1]);
