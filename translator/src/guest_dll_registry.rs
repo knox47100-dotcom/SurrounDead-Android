@@ -38,6 +38,7 @@ pub enum GuestDllError {
     Dispatch(DispatchError),
     GuestMemory(GuestMemoryError),
     InvalidGuestSymbolString,
+    ApiSet(ApiSetError),
 }
 
 impl From<ImportPlanError> for GuestDllError { fn from(value: ImportPlanError) -> Self { Self::Import(value) } }
