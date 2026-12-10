@@ -12,8 +12,8 @@ android {
         applicationId = "org.surroundead.android.probe"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0-probe"
+        versionCode = 4
+        versionName = "0.4.0-probe"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
