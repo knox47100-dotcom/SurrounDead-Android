@@ -228,11 +228,23 @@ std::string collectVulkanReport() {
         out << "Max per-stage sampled images: " << properties.limits.maxPerStageDescriptorSampledImages << "\n";
         out << "Max uniform buffer range: " << properties.limits.maxUniformBufferRange << "\n";
         out << "Max storage buffer range: " << properties.limits.maxStorageBufferRange << "\n";
+        out << "Max sampler anisotropy: " << properties.limits.maxSamplerAnisotropy << "\n";
         out << "Core feature flags:\n";
         out << "  ASTC LDR texture compression: " << (deviceFeatures.textureCompressionASTC_LDR ? "yes" : "no") << "\n";
         out << "  ETC2 texture compression: " << (deviceFeatures.textureCompressionETC2 ? "yes" : "no") << "\n";
         out << "  BC texture compression: " << (deviceFeatures.textureCompressionBC ? "yes" : "no") << "\n";
         out << "  Sampler anisotropy: " << (deviceFeatures.samplerAnisotropy ? "yes" : "no") << "\n";
+        const bool hasDynamicRenderingExtension = std::any_of(
+            extensions.begin(), extensions.end(), [](const VkExtensionProperties& extension) {
+                return std::string(extension.extensionName) == "VK_KHR_dynamic_rendering";
+            });
+        const bool dynamicRenderingCore = VK_VERSION_MAJOR(properties.apiVersion) > 1 ||
+            (VK_VERSION_MAJOR(properties.apiVersion) == 1 &&
+             VK_VERSION_MINOR(properties.apiVersion) >= 3);
+        out << "  Dynamic rendering available: "
+            << ((dynamicRenderingCore || hasDynamicRenderingExtension) ? "yes" : "no")
+            << " (core 1.3=" << (dynamicRenderingCore ? "yes" : "no")
+            << ", KHR extension=" << (hasDynamicRenderingExtension ? "yes" : "no") << ")\n";
         out << "  Fragment stores and atomics: " << (deviceFeatures.fragmentStoresAndAtomics ? "yes" : "no") << "\n";
         out << "  Shader storage image extended formats: " << (deviceFeatures.shaderStorageImageExtendedFormats ? "yes" : "no") << "\n";
         out << "  Shader image gather extended: " << (deviceFeatures.shaderImageGatherExtended ? "yes" : "no") << "\n";
