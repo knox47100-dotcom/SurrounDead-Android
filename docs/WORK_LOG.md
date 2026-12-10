@@ -523,3 +523,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added a dispatcher entry point that runs normal guest code with all three bounded runtime layers active together: Win32 service thunks, guest virtual memory/heap managers, and explicit per-thread GS base. This avoids forcing the caller to choose between Windows memory services and TEB-relative memory access.
 - The corresponding TLS callback and DllMain variants already accept the same runtime managers and GS base. This is still limited to the implemented Win32 allowlist and interpreter subset; it is not a complete Windows process runtime.
+
+
+## 87. Dynamic module lookup primitives (2026-12-10)
+
+- Added guest module-handle lookup and `GetProcAddress`-style name/ordinal resolution against the registry of already loaded guest DLL metadata. Returned addresses are guest virtual addresses and forwarders continue through the bounded resolver.
+- These are registry primitives, not yet imported Win32 service implementations: guest string-pointer decoding, `GetProcAddress` thunk dispatch, `LoadLibrary` file search/loading, API-set contracts and module reference counts remain to be integrated.
