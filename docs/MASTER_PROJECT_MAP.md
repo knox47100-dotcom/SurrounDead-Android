@@ -288,3 +288,13 @@ Only after the real game starts:
 - No build/test result is claimed for this commit. A push-run lookup did not return a workflow run for this SHA, so CI remains unverified rather than passed.
 - The existing SAF path tests intentionally allow leading/trailing/repeated slash normalization; traversal segments, NUL and overlong segments remain rejected. This behavior is retained.
 - Next: continue Gate A/B/C in order. Do not claim the scan UI or current branch is build-verified until an actual runner/build succeeds. No playable APK exists.
+
+
+## 18. Latest continuation — Windows import classification expansion (2026-12-10)
+
+- Commit 9f37fecb6a8ed6014988180d18b790b340e6c0cf expands `translator/src/api_requirements.rs` to recognize Windows imports from OpenGL32, GDI32, DWMAPI, IPHLPAPI, OLE/COM, Microsoft C/C++ runtime DLLs, IMM32, UIAutomationCore, SetupAPI, WinMM joystick and timing functions, and Advapi32 Reg* symbols.
+- Added unit coverage for representative OpenGL, GDI, IPHLPAPI, registry, COM, IMM32 and WinMM imports.
+- Commit d80819cdbf6fe2f57a6dc1b2874d3acc41100ddc adds `docs/WINDOWS_API_BRIDGE_MATRIX.md`, defining what the static API families mean, why each needs a subsystem, and what remains absent.
+- This improves the import inventory only. No Windows API function is implemented or bound; dynamic LoadLibrary/GetProcAddress use is not fully discovered; the x64-to-ARM64 ABI bridge remains a description/prototype, not a callable trampoline.
+- CI/build remains unverified until a workflow actually starts a runner and executes tests. Do not infer compile success from a GitHub source commit.
+- Next sequence: validate CI; run the inspector on the actual Shipping EXE and capture exact symbol-level import data; then deepen static dynamic-load discovery and select one bounded subsystem for a tested proof of concept. Graphics/runtime execution remain blocked.
