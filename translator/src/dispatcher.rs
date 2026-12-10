@@ -3,7 +3,7 @@
 //! This dispatcher executes only the explicit interpreter subset. It does not
 //! execute cached ARM64 bytes, resolve Windows imports, or start Unreal.
 
-use crate::guest_memory::GuestMemory;
+use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_heap::GuestHeapManager;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::GuestVirtualMemory;
@@ -47,6 +47,7 @@ pub enum DispatchStop {
 pub enum DispatchError {
     Step(InterpreterError),
     Service(ServiceError),
+    GuestMemory(GuestMemoryError),
     TlsCallbackDidNotReturn { target: u64 },
     InvalidCallbackStack,
 }
@@ -58,9 +59,11 @@ impl From<InterpreterError> for DispatchError {
 }
 
 impl From<ServiceError> for DispatchError {
-    fn from(value: ServiceError) -> Self {
-        Self::Service(value)
-    }
+    fn from(value: ServiceError) -> Self { Self::Service(value) }
+}
+
+impl From<GuestMemoryError> for DispatchError {
+    fn from(value: GuestMemoryError) -> Self { Self::GuestMemory(value) }
 }
 
 #[derive(Debug, Default)]
@@ -380,4 +383,31 @@ mod tests {
         assert_eq!(program.add_region(0x1001, vec![0x90]), Err(ProgramError::OverlappingRegions));
         assert_eq!(program.add_region(u64::MAX, vec![0x90]), Err(ProgramError::AddressOverflow));
     }
+    #[test]
+    fn invokes_guest_tls_callback_with_windows_x64_arguments_and_returns() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x4000, vec![0xC3]).unwrap(); // ret
+        let mut cpu = thread(0x2000);
+        let mut memory = stack_memory();
+        let result = program.run_tls_callback(&mut cpu, &mut memory, 0x4000, 0x1400_0000, 1, 0, 8).unwrap();
+        assert_eq!(result, DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1 });
+        assert_eq!(cpu.rip, 0x2000);
+        assert_eq!(cpu.gpr[4], 0x8000);
+        assert_eq!(memory.read_u64(0x7FF8), Ok(0xFFFF_FFFF_FFFF_FFF0));
+    }
+
+    #[test]
+    fn rejects_tls_callback_that_does_not_return_to_sentinel() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x5000, vec![0x90]).unwrap();
+        let mut cpu = thread(0x2000);
+        let mut memory = stack_memory();
+        assert!(matches!(
+            program.run_tls_callback(&mut cpu, &mut memory, 0x5000, 0x1400_0000, 1, 0, 1),
+            Err(DispatchError::TlsCallbackDidNotReturn { target: 0x5000 })
+        ));
+        assert_eq!(cpu.rip, 0x2000);
+        assert_eq!(cpu.gpr[4], 0x8000);
+    }
+
 }
