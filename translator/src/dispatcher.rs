@@ -153,7 +153,7 @@ impl GuestProgram {
         &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
         callback: u64, module_base: u64, reason: u32, reserved: u64, instruction_budget: u64,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved, instruction_budget, None)
+        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved, instruction_budget, None, None, None, None)
     }
 
     /// Invoke a TLS callback with the calling guest thread's TEB as GS base.
@@ -162,7 +162,18 @@ impl GuestProgram {
         callback: u64, module_base: u64, reason: u32, reserved: u64,
         instruction_budget: u64, gs_base: u64,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved, instruction_budget, Some(gs_base))
+        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved, instruction_budget, Some(gs_base), None, None, None)
+    }
+
+    /// Invoke a TLS callback with Win32 services, VM/heap managers and GS context.
+    pub fn run_tls_callback_with_runtime_and_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        callback: u64, module_base: u64, reason: u32, reserved: u64,
+        instruction_budget: u64, services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager, gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_tls_callback_internal(thread, memory, callback, module_base, reason, reserved,
+            instruction_budget, Some(gs_base), Some(services), Some(virtual_memory), Some(heaps))
     }
 
     fn run_tls_callback_internal(
@@ -175,6 +186,9 @@ impl GuestProgram {
         reserved: u64,
         instruction_budget: u64,
         gs_base: Option<u64>,
+        services: Option<&Win32MemoryServices>,
+        virtual_memory: Option<&mut GuestVirtualMemory>,
+        heaps: Option<&mut GuestHeapManager>,
     ) -> Result<DispatchStop, DispatchError> {
         const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
         let original = thread.clone();
@@ -193,7 +207,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = callback;
-        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, gs_base) {
+        let result = match self.run_internal(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base) {
             Ok(result) => result,
             Err(error) => {
                 *thread = original;
@@ -218,7 +232,7 @@ impl GuestProgram {
         entry_point: u64, module_base: u64, reason: u32, reserved: u64,
         instruction_budget: u64,
     ) -> Result<(DispatchStop, bool), DispatchError> {
-        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved, instruction_budget, None)
+        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved, instruction_budget, None, None, None, None)
     }
 
     /// Invoke DllMain with the calling guest thread's TEB as GS base.
@@ -227,7 +241,18 @@ impl GuestProgram {
         entry_point: u64, module_base: u64, reason: u32, reserved: u64,
         instruction_budget: u64, gs_base: u64,
     ) -> Result<(DispatchStop, bool), DispatchError> {
-        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved, instruction_budget, Some(gs_base))
+        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved, instruction_budget, Some(gs_base), None, None, None)
+    }
+
+    /// Invoke DllMain with services, guest VM/heap managers and GS context.
+    pub fn run_dll_main_with_runtime_and_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        entry_point: u64, module_base: u64, reason: u32, reserved: u64,
+        instruction_budget: u64, services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager, gs_base: u64,
+    ) -> Result<(DispatchStop, bool), DispatchError> {
+        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved,
+            instruction_budget, Some(gs_base), Some(services), Some(virtual_memory), Some(heaps))
     }
 
     fn run_dll_main_internal(
@@ -240,6 +265,9 @@ impl GuestProgram {
         reserved: u64,
         instruction_budget: u64,
         gs_base: Option<u64>,
+        services: Option<&Win32MemoryServices>,
+        virtual_memory: Option<&mut GuestVirtualMemory>,
+        heaps: Option<&mut GuestHeapManager>,
     ) -> Result<(DispatchStop, bool), DispatchError> {
         const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
         let original = thread.clone();
@@ -253,7 +281,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = entry_point;
-        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, gs_base) {
+        let result = match self.run_internal(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base) {
             Ok(result) => result,
             Err(error) => { *thread = original; return Err(error); }
         };
