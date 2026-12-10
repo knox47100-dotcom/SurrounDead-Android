@@ -327,11 +327,11 @@ mod tests {
         p32(&mut b, 0x400, 0x2040); // OriginalFirstThunk
         p32(&mut b, 0x40c, 0x2020); // DLL name
         p32(&mut b, 0x410, 0x2050); // FirstThunk
-        b[0x420..0x42c].copy_from_slice(b"KERNEL32.dll\0");
+        b[0x420..0x42d].copy_from_slice(b"KERNEL32.dll\0");
         p64(&mut b, 0x440, 0x2060);
         p64(&mut b, 0x450, 0x2060);
-        p16(&mut b, 0x470, 7);
-        b[0x472..0x47e].copy_from_slice(b"VirtualAlloc\0");
+        p16(&mut b, 0x460, 7);
+        b[0x462..0x46f].copy_from_slice(b"VirtualAlloc\0");
         let mapped = map_pe64_image(&b, 0x140000000).unwrap();
         assert_eq!(mapped.imports.len(), 1);
         assert_eq!(mapped.imports[0].dll, "KERNEL32.dll");
