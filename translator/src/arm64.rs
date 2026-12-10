@@ -644,7 +644,7 @@ mod tests {
             .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(words, [0x4A000000, 0x6A00001F, 0x54000001, 0xD65F03C0]);
+        assert_eq!(words, [0x4A000000, 0x6A00001F, 0x54000021, 0xD65F03C0]);
     }
 
     #[test]
