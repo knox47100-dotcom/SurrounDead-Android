@@ -53,6 +53,25 @@ impl GuestStack {
             .ok_or(GuestStackError::AddressOverflow)
     }
 
+    /// Set the architectural RSP to a guest address inside this stack.
+    pub fn set_rsp(&mut self, rsp: u64) -> Result<(), GuestStackError> {
+        if rsp < self.base || rsp > self.end()? {
+            return Err(GuestStackError::StackPointerOutsideRange);
+        }
+        self.rsp = rsp;
+        Ok(())
+    }
+
+    /// Push an exact byte count without alignment rounding, as x86 PUSH/CALL do.
+    pub fn push(&mut self, bytes: u64) -> Result<u64, GuestStackError> {
+        let next = self.rsp.checked_sub(bytes).ok_or(GuestStackError::OutOfBounds)?;
+        if next < self.base {
+            return Err(GuestStackError::OutOfBounds);
+        }
+        self.rsp = next;
+        Ok(next)
+    }
+
     /// Reserve bytes below RSP, matching downward-growing x64 stack semantics.
     pub fn reserve(&mut self, bytes: u64, alignment: u64) -> Result<u64, GuestStackError> {
         if alignment == 0 || !alignment.is_power_of_two() {
@@ -143,6 +162,20 @@ impl GuestStack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exact_push_does_not_round_rsp_and_set_rsp_checks_stack_bounds() {
+        let mut stack = GuestStack::new(0x1000, 0x1000, 0x2004).unwrap();
+        assert_eq!(stack.push(8), Ok(0x1ffc));
+        assert_eq!(stack.rsp, 0x1ffc);
+        assert_eq!(stack.set_rsp(0x2000), Ok(()));
+        assert_eq!(stack.rsp, 0x2000);
+        assert_eq!(
+            stack.set_rsp(0x0fff),
+            Err(GuestStackError::StackPointerOutsideRange)
+        );
+        assert_eq!(stack.rsp, 0x2000);
+    }
 
     #[test]
     fn models_downward_call_stack_and_release() {
