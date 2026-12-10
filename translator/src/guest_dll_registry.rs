@@ -651,7 +651,7 @@ mod tests {
         let mut memory = GuestMemory::new();
         memory.map(0x20_000, 0x1000,
             crate::guest_memory::GuestMemoryAccess { read: true, write: true, execute: false }, &[]).unwrap();
-        memory.write(0x20_100, b"KERNEL32.DLL\\0").unwrap();
+        memory.write(0x20_100, b"KERNEL32.DLL\0").unwrap();
         let wide: Vec<u8> = "kernel32.dll".encode_utf16().flat_map(u16::to_le_bytes).chain([0, 0]).collect();
         memory.write(0x20_200, &wide).unwrap();
         assert_eq!(registry.get_module_handle_a_from_guest(0x20_100, &memory), Ok(0x7100_0000));
