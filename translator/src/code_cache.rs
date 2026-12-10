@@ -97,10 +97,16 @@ impl TranslatedBlock {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct CodeCache {
     blocks: BTreeMap<u64, TranslatedBlock>,
     next_generation: u64,
+}
+
+impl Default for CodeCache {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl CodeCache {
@@ -265,3 +271,9 @@ mod tests {
         );
     }
 }
+    #[test]
+    fn default_cache_starts_generations_at_one() {
+        let mut cache = CodeCache::default();
+        assert_eq!(cache.insert(block(0x2000, &[1], &[4])), Ok(1));
+    }
+
