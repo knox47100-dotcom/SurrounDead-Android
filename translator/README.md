@@ -135,3 +135,6 @@ The checked service registry now includes a bounded VirtualAlloc/VirtualFree/Vir
 
 
 Additional guest-call services include GetLastError/SetLastError, GetCurrentProcessId/GetCurrentThreadId, and current-process/current-thread pseudo-handles. These use per-thread guest context fields and do not create host OS objects.
+
+
+GuestMemory now uses sparse 4 KiB pages; large VirtualAlloc regions are zero-filled lazily instead of allocating their full reservation immediately. VirtualAlloc is capped at 1 GiB per region; copy/fill operations remain capped at 16 MiB.
