@@ -376,7 +376,7 @@ class MainActivity : Activity() {
             appendLine("LIMITATIONS")
             appendLine("Native graphics section queries EGL/OpenGL ES and Vulkan device capabilities where available.")
             appendLine("This snapshot does not measure frame rate, sustained thermals, or SurrounDead compatibility.")
-        } + "\\n\\n" + MemoryBudgetPlanner.buildReport(this)
+        } + "\n\n" + MemoryBudgetPlanner.buildReport(this)
     }
 
     private fun formatVulkanVersion(encoded: Int): String {
