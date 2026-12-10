@@ -28,7 +28,7 @@ The `arm64` module is a deliberately fail-closed encoder prototype, not yet a us
 - `NOP` and plain `RET`;
 - `MOVSXD r64, r/m32` for register sources (`SXTW`) and a bounded base-plus-positive-displacement memory form (`LDRSW`); indexed and negative-displacement forms remain rejected;
 - `CDQE` (`48 98`) as `SXTW X0, W0`; operand-size-default `CWDE` and `CDQ` remain unsupported and fail closed;
-- register-only 64-bit `PUSH`/`POP` in the bounded function translator, using X4 as guest RSP and explicit load/store plus pointer adjustment; immediate and 16-bit forms remain unsupported. The runtime must ensure X4 addresses mapped guest stack memory.
+- No direct `PUSH`/`POP` lowering is currently supported. A first attempt was withdrawn because guest RSP is a guest virtual address, not a host pointer; see `WORK_LOG.md`.
 - direct unconditional `JMP` within a bounded function;
 - register-to-register `CMP`, `SUB`, `AND`, `OR` and `XOR` (32/64-bit) plus a limited set of direct conditional branches (`JE/JNE`, unsigned/signed comparisons, sign and overflow), using two-pass internal-target fixups;
 - 64-bit register-to-register `MOV`;
