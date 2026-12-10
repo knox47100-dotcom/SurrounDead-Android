@@ -68,7 +68,11 @@ pub fn probe_pak_footer(
         if tail.len() < total_len {
             continue;
         }
-        for pos in (0..=tail.len() - total_len).rev() {
+        // FPakInfo is serialized at the physical end of a .pak. Do not
+        // accept a plausible-looking footer embedded earlier in the tail:
+        // that can be stale data or arbitrary payload bytes.
+        let pos = tail.len() - total_len;
+        {
             let magic_pos = pos + prefix_len;
             if tail.get(magic_pos..magic_pos + 4) != Some(PAK_MAGIC_BYTES.as_slice()) {
                 continue;
@@ -278,6 +282,17 @@ mod tests {
         let magic = 128 + 17;
         unknown[magic + 4..magic + 8].copy_from_slice(&12u32.to_le_bytes());
         assert_eq!(probe_pak_footer(unknown.len() as u64, 0, &unknown), Err(PakProbeError::NoValidFooter));
+    }
+
+    #[test]
+    fn rejects_footer_candidate_not_at_physical_eof() {
+        let valid = make_footer(6, 0, 0, None);
+        let mut bytes = valid.clone();
+        bytes.extend_from_slice(&[0xEE; 32]);
+        assert_eq!(
+            probe_pak_footer(bytes.len() as u64, 0, &bytes),
+            Err(PakProbeError::NoValidFooter)
+        );
     }
 
     #[test]
