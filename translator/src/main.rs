@@ -1,13 +1,38 @@
 use object::{Object, ObjectSection, SectionKind};
-use std::{env, fs, process};
+use std::{collections::BTreeMap, env, fs, process};
 
 const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_FUNCTION_BYTES: usize = 16 * 1024 * 1024;
+const MAX_FUNCTIONS: usize = 500_000;
 
 fn main() {
     if let Err(message) = run() {
         eprintln!("error: {message}");
         process::exit(2);
+    }
+}
+
+fn empty_report() -> surroundead_x64_inspector::DecodeReport {
+    surroundead_x64_inspector::DecodeReport {
+        instruction_count: 0,
+        invalid_count: 0,
+        control_flow_count: 0,
+        byte_count: 0,
+        mnemonic_counts: BTreeMap::new(),
+    }
+}
+
+fn merge_report(
+    total: &mut surroundead_x64_inspector::DecodeReport,
+    next: surroundead_x64_inspector::DecodeReport,
+) {
+    total.instruction_count += next.instruction_count;
+    total.invalid_count += next.invalid_count;
+    total.control_flow_count += next.control_flow_count;
+    total.byte_count += next.byte_count;
+    for (mnemonic, count) in next.mnemonic_counts {
+        *total.mnemonic_counts.entry(mnemonic).or_insert(0) += count;
     }
 }
 
@@ -28,7 +53,22 @@ fn run() -> Result<(), String> {
         ));
     }
 
+    // x64 PE exception metadata stores 12-byte RUNTIME_FUNCTION records in .pdata.
+    let runtime_functions = if let Some(pdata) = pe.section_by_name(".pdata") {
+        let pdata_bytes = pdata
+            .uncompressed_data()
+            .map_err(|e| format!("sección .pdata ilegible: {e}"))?;
+        surroundead_x64_inspector::parse_runtime_function_table(
+            &pdata_bytes,
+            MAX_FUNCTIONS,
+        )
+    } else {
+        Vec::new()
+    };
+    let image_base = pe.relative_address_base();
+
     let mut found = 0usize;
+    let mut total_functions = 0usize;
     for section in pe.sections() {
         if section.kind() != SectionKind::Text && section.name().unwrap_or("") != ".text" {
             continue;
@@ -46,11 +86,55 @@ fn run() -> Result<(), String> {
             ));
         }
         found += 1;
-        let report = surroundead_x64_inspector::inventory_x64(&data, section.address());
+        let section_base = section.address();
+        let section_end = section_base.saturating_add(data.len() as u64);
+        let mut report = empty_report();
+        let mut functions_decoded = 0usize;
+        let mut function_bytes = 0usize;
+
+        for function in &runtime_functions {
+            let begin = image_base.saturating_add(u64::from(function.begin_rva));
+            let end = image_base.saturating_add(u64::from(function.end_rva));
+            if begin < section_base || end > section_end || end <= begin {
+                continue;
+            }
+            let start_offset = (begin - section_base) as usize;
+            let end_offset = (end - section_base) as usize;
+            let length = end_offset - start_offset;
+            if length == 0 || length > MAX_FUNCTION_BYTES {
+                continue;
+            }
+            if function_bytes.saturating_add(length) > MAX_TEXT_BYTES {
+                break;
+            }
+            let function_report = surroundead_x64_inspector::inventory_x64(
+                &data[start_offset..end_offset],
+                begin,
+            );
+            merge_report(&mut report, function_report);
+            function_bytes += length;
+            functions_decoded += 1;
+        }
+
+        let used_function_table = functions_decoded > 0;
+        if !used_function_table {
+            report = surroundead_x64_inspector::inventory_x64(&data, section_base);
+        }
+        total_functions += functions_decoded;
+
         println!("Sección: {}", section.name().unwrap_or("<sin nombre>"));
         println!("Bytes analizados: {}", report.byte_count);
+        if used_function_table {
+            println!(
+                "Funciones x64 decodificadas desde .pdata: {} de {} registros válidos",
+                functions_decoded,
+                runtime_functions.len()
+            );
+        } else {
+            println!("Funciones .pdata: no disponibles para esta sección; se usa barrido lineal.");
+        }
         println!(
-            "Instrucciones lineales decodificadas: {}",
+            "Instrucciones decodificadas: {}",
             report.instruction_count
         );
         println!("Decodificaciones inválidas: {}", report.invalid_count);
@@ -64,11 +148,14 @@ fn run() -> Result<(), String> {
         for (name, count) in counts.into_iter().take(40) {
             println!("  {name}: {count}");
         }
-        println!("Aviso: barrido lineal aproximado; incluye posibles datos incrustados y no reconstruye CFG.");
+        if !used_function_table {
+            println!("Aviso: barrido lineal aproximado; puede decodificar datos incrustados como instrucciones.");
+        }
     }
     if found == 0 {
         return Err("no se encontró ninguna sección de código".into());
     }
+    println!("Total de funciones decodificadas con .pdata: {total_functions}");
     println!("Este programa solo inspecciona instrucciones; no traduce ni ejecuta código.");
     Ok(())
 }
