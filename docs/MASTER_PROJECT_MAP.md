@@ -667,3 +667,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Memory operands, immediates, PUSH/POP, CALL/RET, SIMD, atomics, indirect flow, exceptions and OS services remain unsupported and fail closed. This is a first interpreter step, not a complete x64 CPU/runtime.
 - Commits: `05086231cc5d5056f42bd25f8264ca5dc32a20e0`, `df98085a9156cab1117af2f2de26684bdd404439`. Tests are recorded in [WORK_LOG.md](WORK_LOG.md). CI for this newest change is pending.
 - Next: implement bounded memory operands through checked guest-memory access APIs, then revisit stack/call/return only after dispatcher semantics exist.
+
+
+## 52. Checked guest-memory MOV in interpreter (2026-12-10)
+
+- Added `interpreter::step_with_memory`, supporting MOV between 32/64-bit GPRs and guest memory through the permission-checked `GuestMemory` API. Effective-address subset: base register, optional scaled index, signed displacement, and RIP-relative addressing. Segment overrides and absolute/no-base addressing are rejected.
+- Tests cover load/store, indexed and RIP-relative addressing, read-only and unmapped memory, and context non-mutation on faults. Guest virtual addresses are not used as raw host pointers.
+- Commits: `45c69893efd68a7491b99a1228bc25a4e49a25f7`, `80ed4516de55f2de2eb76737e655c55da1c461db`, `eec6ae3414417ac6c17c022392f5507a8b8eca02`. CI pending for this increment.
+- Next: validate this path, then extend supported widths/operations and add stack/call-return through checked guest memory and explicit dispatcher state.
