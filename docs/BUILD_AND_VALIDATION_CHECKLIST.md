@@ -184,3 +184,16 @@ The user supplied the on-device inventory from the POCO C71: 272 documents exami
 - Integrated the primary-index probe into the diagnostic report and added Kotlin unit fixtures for valid metadata, hash mismatch, malformed boolean, unsupported non-encoded files, absent optional path-hash index, invalid secondary bounds, truncation and trailing bytes.
 - Android CI now runs `:android:app:testDebugUnitTest` before assembling the diagnostics APK.
 - **Pending:** Android unit test/build run for the new parser; then install the newly built diagnostics APK and capture actual primary-index SHA-1/header output from both Pak files. No index validity is claimed yet.
+
+
+## Task 2 — Windows executable compatibility audit (2026-12-10)
+
+- [x] Record actual PE32+ AMD64 Windows executable identity from the POCO C71 report.
+- [x] Record SizeOfImage (172,445,696 B), .text (124,422,716 B), .pdata (6,151,020 B / about 512,585 records), two TLS callbacks and about 1.23 million DIR64 relocations.
+- [x] Record the 38 Windows DLL dependencies and group them as graphics/audio, OS/windowing, network/system/security and MSVC/UCRT runtime requirements.
+- [x] Compare current PE mapper and bounded ARM64 translator with those requirements.
+- [x] Record the decision: NO-GO for executing the Windows EXE using the current translator/runtime.
+- [ ] Measure actual function-level translator acceptance and instruction-level coverage from the proprietary EXE. The binary is not in the repository and the supplied on-device report does not include this output; no percentage is fabricated.
+- [ ] Demonstrate a translated engine function executing under a correct ARM64 ABI, TLS, unwind and API runtime.
+
+**Task 2 audit is complete; implementation feasibility is not.** The current translator is a small instruction subset, not a complete x64 recompiler. No playable build is produced by this milestone.
