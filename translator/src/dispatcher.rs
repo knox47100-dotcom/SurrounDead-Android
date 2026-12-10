@@ -47,6 +47,8 @@ pub enum DispatchStop {
 pub enum DispatchError {
     Step(InterpreterError),
     Service(ServiceError),
+    TlsCallbackDidNotReturn { target: u64 },
+    InvalidCallbackStack,
 }
 
 impl From<InterpreterError> for DispatchError {
