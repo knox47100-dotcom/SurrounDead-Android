@@ -507,3 +507,12 @@ The actual on-device report has been compared against the current PE loader, x64
 **Task 2 outcome: compatibility audit COMPLETE; execution feasibility NO-GO with current implementation.** This is an honest technical decision, not a claim that the game has been ported. Direct execution of the Windows EXE cannot proceed until a complete translation backend and Windows/Unreal runtime exist. A future reconsideration requires actual function-level coverage data and a demonstrated ARM64 engine-function proof.
 
 Task 3 must not be described as a simple API-wrapper exercise: it depends on a viable execution architecture and must be scoped against the exact imported symbols and runtime-loaded dependencies. The no-diagnostics-APK policy remains in force; CI runs tests only.
+
+
+## 39. Task 3 — Windows API bridge scope (2026-12-10)
+
+- Added `docs/WINDOWS_API_BRIDGE_PLAN.md` defining the required exact-symbol census, dynamic import inventory, guest ABI, handle/memory model, subsystem mapping, implementation order and acceptance tests.
+- The current PE mapper already preserves normal/delay-load imports and IAT RVAs; `api_requirements.rs` classifies symbols by subsystem. Neither module implements Win32 APIs or resolves imports to callable Android functions.
+- No fake-success stubs will be added. A bridge must preserve Windows semantics and fail closed for unknown imports.
+- Task 3 is **scoped, not implemented**. Exact imported symbols and dynamic API targets from the proprietary executable are not yet available; more importantly, a guest x64-to-ARM64 ABI/runtime is still missing.
+- Keep graphics, audio, input and networking behind dedicated subsystem interfaces. Do not start broad wrappers before a minimal real startup path and ABI proof exist.
