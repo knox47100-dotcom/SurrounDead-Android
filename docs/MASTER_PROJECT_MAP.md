@@ -554,3 +554,14 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - The focused host-side `imports-tsv` command remains available as a second path. Neither path executes or modifies the original executable.
 - CI for the Android-side Kotlin change is running at this note; no compile/test pass is claimed until the workflow completes. A new report from the actual POCO C71 is still required to observe the exact 38-DLL symbol inventory and its IAT RVAs.
 - This advances Task 3A source support. It does not complete Task 3: dynamic lookup reachability, full ABI thunks, real Win32 implementations and startup execution remain blocked by the missing x64 guest runtime and Gate E NO-GO.
+
+## 42. Embedded Windows runtime architecture decision (2026-12-10)
+
+- Added `docs/INTERNAL_WINDOWS_RUNTIME_ARCHITECTURE.md` to define the next viable proof-of-concept route: ARM64 Android host + private Linux userspace + Box64 + Wine x86-64 + a verified D3D12-to-Vulkan path if the game actually requires D3D12.
+- Important correction: **Box64 alone does not run Windows PE executables.** It translates Linux x86-64 user-space code; Wine supplies Windows loader/API behavior. The current custom PE mapper and small instruction encoder are not substitutes for either.
+- The intended user experience remains one dedicated APK; the compatibility stack would be internal and game-specific, with no generic desktop/container UI and no separate launcher.
+- Unreal-facing work is not a handful of fake API stubs. It requires proving the Windows loader/runtime, UE platform dependencies, actual RHI/shader formats, audio/input, Pak/IoStore and save behavior.
+- Mali-G57 support for the required D3D12/Vulkan feature set is **unproven**. The 2.8 GB low-memory target versus the game's published 8 GB Windows minimum remains a severe feasibility risk.
+- The earlier under-300-MB APK target is provisional because bundling a lawful Windows compatibility stack may exceed it.
+- **Architecture selected for investigation only. No Box64/Wine/VKD3D runtime has been integrated, no Windows x64 smoke test runs in the APK, and no SurrounDead launch is claimed.**
+- Next real gates: (R1) Android 15 process/userspace feasibility; (R2) self-authored Windows x64 smoke program through Box64+Wine inside the APK; (R3) D3D12/Vulkan feature proof on Mali-G57; (R4) actual Unreal title-screen launch; (R5) measured low-RAM stability. Stop or revise the route if a gate fails.
