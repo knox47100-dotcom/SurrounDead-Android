@@ -368,11 +368,11 @@ fn emit_logical_registers(
         reason: "logical source must be a supported GPR",
     })?;
     let base = match (mnemonic, is_64) {
-        (Mnemonic::And, true) => 0xEA000000u32, // ANDS Xd, Xn, Xm
+        (Mnemonic::And, true) => 0xEA000000u32,  // ANDS Xd, Xn, Xm
         (Mnemonic::And, false) => 0x6A000000u32, // ANDS Wd, Wn, Wm
-        (Mnemonic::Or, true) => 0xAA000000u32, // ORR Xd, Xn, Xm
-        (Mnemonic::Or, false) => 0x2A000000u32, // ORR Wd, Wn, Wm
-        (Mnemonic::Xor, true) => 0xCA000000u32, // EOR Xd, Xn, Xm
+        (Mnemonic::Or, true) => 0xAA000000u32,   // ORR Xd, Xn, Xm
+        (Mnemonic::Or, false) => 0x2A000000u32,  // ORR Wd, Wn, Wm
+        (Mnemonic::Xor, true) => 0xCA000000u32,   // EOR Xd, Xn, Xm
         (Mnemonic::Xor, false) => 0x4A000000u32, // EOR Wd, Wn, Wm
         _ => {
             return Err(TranslationError {
