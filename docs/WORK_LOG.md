@@ -547,3 +547,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Expanded the guest DLL loader integration test to bind one normal import and one delay-load import from the same registered guest DLL export table. Both IAT slots must receive the expected guest base + export RVA.
 - The prior native validation at source revision `dec4f070` passed ARM64 compilation and host translator tests; this expanded test needs a fresh run.
+
+
+## 91. PE TLS directory to guest TLS lifecycle integration (2026-12-10)
+
+- Added `GuestTlsManager::register_pe_file_module`: it maps/parses a PE32+ image, reads data-directory index 9, builds the bounded static-TLS template, writes the assigned TLS index into the already-mapped guest image, and registers the module's initial data/zero-fill/callback addresses.
+- Added a synthetic PE fixture test that parses the TLS directory, verifies the image TLS index write, allocates a per-thread block with raw data plus zero-fill, and checks the relocated callback address.
+- This is an end-to-end synthetic PE/TLS path. It still does not validate the original game's actual executable/DLL TLS data or automatically sequence callbacks with DllMain notifications.
