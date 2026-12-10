@@ -326,4 +326,4 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Commit `269050571bda7118a21751bf1ea1b9e804d03db8`: added a bounded `GetSystemInfo` bridge handler that writes the 48-byte x64 `SYSTEM_INFO` layout into guest memory. It reports AMD64 guest architecture, 4 KiB pages, 64 KiB allocation granularity and a conservative single-processor guest view, rather than leaking the ARM64 host architecture.
 - Added a bridge-call test checking guest architecture, page size, processor fields, allocation granularity and return flow.
-- CI for this increment has not yet been checked. This is a compatibility shim, not a complete Windows system-information implementation.
+- First CI exposed a test-only compile error: the test called a nonexistent 16-bit read helper. Fixed the assertion to use the checked byte-read API in commit `df4a475745d2339deb81a85026b8b9624399a031`. The initial implementation also passed the ARM64 compile step; full CI for the correction remains to be confirmed. This is a compatibility shim, not a complete Windows system-information implementation.
