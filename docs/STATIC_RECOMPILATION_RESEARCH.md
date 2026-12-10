@@ -41,12 +41,13 @@ Static recompilation is not the same as placing an EXE in an APK. It is also not
 
 The Android diagnostics app now has an additional PeMetadataInspector component. When the user selects the extracted game directory, it attempts to read metadata from at most the first two .exe files:
 
-- PE machine type (x86, x86-64, ARM64 or unknown);
-- PE32 / PE32+ format;
-- Windows subsystem;
-- section count;
-- names of DLLs and imported symbol names from the normal PE import table;
-- names of DLLs and imported symbol names from the delay-load import table.
+- PE machine type (x86, x86-64, ARM64 or unknown), PE32 / PE32+ format and Windows subsystem;
+- COFF/DLL characteristics, PE timestamp, ImageBase, SizeOfImage, SizeOfHeaders and entry-point RVA;
+- section names, virtual addresses/sizes and raw file ranges;
+- names of DLLs and imported symbol names from normal and delay-load import tables;
+- approximate `.pdata` runtime-function entry count;
+- bounded TLS callback count;
+- base-relocation entry counts grouped by relocation type.
 
 It reads only bounded executable headers and import-name strings. The delay-load parser handles both RVA-based descriptors and the legacy VA-based form by checking the descriptor attribute bit and converting addresses relative to ImageBase. It does not execute, unpack, patch, hash, rename, delete or write to the game files. Some Android document providers expose non-seekable descriptors; in that case the probe reports a read failure rather than copying the executable elsewhere.
 
@@ -108,7 +109,7 @@ The MIT license permits reuse subject to preserving its notice, but any future r
 5. Only then prototype one bounded function on ARM64 and verify its output against the original x64 function on a separate test host.
 6. Audit UE5.6 graphics, audio, threading, memory, file and IoStore boundaries before attempting a game boot.
 
-The PE inspector reports section metadata, image base/entry point, normal and delay-load DLL imports with bounded symbol names, and the .pdata exception-directory range count. Its delay-load path was corrected to distinguish RVA-based and legacy VA-based descriptors/thunk entries as specified by Microsoft. This still does not detect every runtime-loaded DLL, every dynamically resolved function, or prove that any function can be recompiled.
+The PE inspector reports PE headers, section metadata, normal and delay-load DLL imports with bounded symbol names, approximate .pdata entry count, bounded TLS callback count, and base-relocation entry counts by type. RVA conversion now also handles RVAs that point into the PE headers, not only section data. Its delay-load path distinguishes RVA-based and legacy VA-based descriptors/thunk entries as specified by Microsoft. This still does not detect every runtime-loaded DLL, every dynamically resolved function, or prove that any function can be recompiled.
 
 
 ## Graphics backend finding
