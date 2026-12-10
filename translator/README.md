@@ -147,3 +147,6 @@ The runtime includes a bounded guest heap manager and checked GetProcessHeap/Hea
 
 
 The heap service tests now exercise HeapAlloc/HeapSize/HeapReAlloc/HeapFree/HeapDestroy end-to-end at the bridge layer, including preservation of guest bytes across reallocation.
+
+
+The Win32 memory bridge includes a bounded VirtualQuery implementation for tracked committed guest allocations. It emits the x64 48-byte MEMORY_BASIC_INFORMATION layout, preserving initial allocation protection separately from current protection. Untracked/reserved/decommitted regions are not modeled as Windows does; see the work log for scope and validation status.
