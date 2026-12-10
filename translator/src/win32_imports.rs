@@ -1,0 +1,168 @@
+//! Explicit import allowlist for the Win32 bridge subset.
+//!
+//! Each supported import receives a guest-only thunk token. The dispatcher
+//! intercepts that token and calls the corresponding checked Rust service;
+//! these values are never cast to host function pointers. Unknown imports,
+//! ordinals, API-set DLLs and forwarded exports fail closed.
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::import_plan::{import_key, ImportPlanError};
+use crate::pe_image::{ImportedSymbol, PeImport};
+use crate::win32_services::{ServiceError, Win32MemoryService, Win32MemoryServices};
+
+pub const DEFAULT_GUEST_THUNK_BASE: u64 = 0xFFFF_0000_0000_1000;
+pub const GUEST_THUNK_STRIDE: u64 = 16;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Win32ImportError {
+    Import(ImportPlanError),
+    Service(ServiceError),
+    InvalidThunkBase,
+    AddressOverflow,
+}
+
+impl From<ImportPlanError> for Win32ImportError {
+    fn from(value: ImportPlanError) -> Self { Self::Import(value) }
+}
+impl From<ServiceError> for Win32ImportError {
+    fn from(value: ServiceError) -> Self { Self::Service(value) }
+}
+
+#[derive(Debug)]
+pub struct Win32ImportRegistry {
+    services: Win32MemoryServices,
+    bindings: BTreeMap<String, u64>,
+}
+
+impl Win32ImportRegistry {
+    pub fn build(imports: &[PeImport]) -> Result<Self, Win32ImportError> {
+        Self::build_at(imports, DEFAULT_GUEST_THUNK_BASE)
+    }
+
+    pub fn build_at(imports: &[PeImport], thunk_base: u64) -> Result<Self, Win32ImportError> {
+        if thunk_base == 0 || thunk_base % GUEST_THUNK_STRIDE != 0 {
+            return Err(Win32ImportError::InvalidThunkBase);
+        }
+        let mut requested = BTreeMap::<String, Win32MemoryService>::new();
+        for import in imports {
+            let service = resolve_import(import).ok_or_else(|| {
+                Win32ImportError::Import(ImportPlanError::Unresolved { key: import_key(import) })
+            })?;
+            requested.insert(import_key(import), service);
+        }
+
+        let mut services = Win32MemoryServices::new();
+        let mut bindings = BTreeMap::new();
+        for (index, (key, service)) in requested.into_iter().enumerate() {
+            let offset = (index as u64).checked_mul(GUEST_THUNK_STRIDE)
+                .ok_or(Win32ImportError::AddressOverflow)?;
+            let address = thunk_base.checked_add(offset)
+                .ok_or(Win32ImportError::AddressOverflow)?;
+            services.register(address, service)?;
+            bindings.insert(key, address);
+        }
+        Ok(Self { services, bindings })
+    }
+
+    pub fn bindings(&self) -> &BTreeMap<String, u64> { &self.bindings }
+    pub fn services(&self) -> &Win32MemoryServices { &self.services }
+    pub fn contains(&self, thunk: u64) -> bool { self.services.contains(thunk) }
+}
+
+fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
+    let ImportedSymbol::Name { name, .. } = &import.symbol else { return None };
+    let dll = import.dll.to_ascii_lowercase();
+    let name = name.as_str();
+
+    let is_kernel = matches!(dll.as_str(), "kernel32.dll" | "kernelbase.dll");
+    if is_kernel {
+        return Some(match name {
+            "VirtualAlloc" => Win32MemoryService::VirtualAlloc,
+            "VirtualFree" => Win32MemoryService::VirtualFree,
+            "VirtualProtect" => Win32MemoryService::VirtualProtect,
+            "VirtualQuery" => Win32MemoryService::VirtualQuery,
+            "GetSystemInfo" => Win32MemoryService::GetSystemInfo,
+            "GetNativeSystemInfo" => Win32MemoryService::GetNativeSystemInfo,
+            "GetLastError" => Win32MemoryService::GetLastError,
+            "SetLastError" => Win32MemoryService::SetLastError,
+            "GetCurrentProcessId" => Win32MemoryService::GetCurrentProcessId,
+            "GetCurrentThreadId" => Win32MemoryService::GetCurrentThreadId,
+            "GetCurrentProcess" => Win32MemoryService::GetCurrentProcess,
+            "GetCurrentThread" => Win32MemoryService::GetCurrentThread,
+            "GetProcessHeap" => Win32MemoryService::GetProcessHeap,
+            "HeapCreate" => Win32MemoryService::HeapCreate,
+            "HeapDestroy" => Win32MemoryService::HeapDestroy,
+            "HeapAlloc" => Win32MemoryService::HeapAlloc,
+            "HeapFree" => Win32MemoryService::HeapFree,
+            "HeapReAlloc" => Win32MemoryService::HeapReAlloc,
+            "HeapSize" => Win32MemoryService::HeapSize,
+            _ => return None,
+        });
+    }
+
+    let is_crt = matches!(dll.as_str(), "ucrtbase.dll" | "msvcrt.dll");
+    if is_crt {
+        return Some(match name {
+            "memcpy" => Win32MemoryService::Memcpy,
+            "memmove" => Win32MemoryService::Memmove,
+            "memset" => Win32MemoryService::Memset,
+            _ => return None,
+        });
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(dll: &str, name: &str, slot: u32) -> PeImport {
+        PeImport {
+            dll: dll.into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: name.into() },
+            iat_rva: slot,
+        }
+    }
+
+    #[test]
+    fn builds_deterministic_guest_thunks_for_supported_kernel_and_crt_imports() {
+        let imports = vec![
+            named("KERNEL32.dll", "VirtualAlloc", 0x100),
+            named("ucrtbase.dll", "memcpy", 0x108),
+            named("KERNELBASE.dll", "GetLastError", 0x110),
+        ];
+        let a = Win32ImportRegistry::build(&imports).unwrap();
+        let b = Win32ImportRegistry::build(&imports).unwrap();
+        assert_eq!(a.bindings(), b.bindings());
+        assert_eq!(a.bindings().len(), 3);
+        assert!(a.bindings().contains_key("kernel32.dll!VirtualAlloc"));
+        assert!(a.bindings().contains_key("ucrtbase.dll!memcpy"));
+        assert!(a.bindings().contains_key("kernelbase.dll!GetLastError"));
+        assert_eq!(a.bindings().values().copied().collect::<BTreeSet<_>>().len(), 3);
+        for thunk in a.bindings().values() { assert!(a.contains(*thunk)); }
+    }
+
+    #[test]
+    fn fails_closed_for_unknown_dll_symbol_and_ordinal() {
+        assert!(matches!(
+            Win32ImportRegistry::build(&[named("kernel32.dll", "CreateFileW", 0x100)]),
+            Err(Win32ImportError::Import(ImportPlanError::Unresolved { .. }))
+        ));
+        assert!(matches!(
+            Win32ImportRegistry::build(&[named("api-ms-win-core-file-l1-1-0.dll", "CreateFileW", 0x100)]),
+            Err(Win32ImportError::Import(ImportPlanError::Unresolved { .. }))
+        ));
+        let ordinal = PeImport { dll: "kernel32.dll".into(), symbol: ImportedSymbol::Ordinal(1), iat_rva: 0x100 };
+        assert!(matches!(
+            Win32ImportRegistry::build(&[ordinal]),
+            Err(Win32ImportError::Import(ImportPlanError::Unresolved { .. }))
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_and_overflowing_thunk_ranges() {
+        let import = named("kernel32.dll", "VirtualAlloc", 0x100);
+        assert_eq!(Win32ImportRegistry::build_at(&[import.clone()], 0), Err(Win32ImportError::InvalidThunkBase));
+        assert_eq!(Win32ImportRegistry::build_at(&[import], u64::MAX - 7), Err(Win32ImportError::InvalidThunkBase));
+    }
+}
