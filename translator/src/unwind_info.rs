@@ -136,7 +136,7 @@ pub fn parse_unwind_info(
             }
             4 | 8 => {
                 i += 1;
-                checked_slot(slots, i)?
+                u32::from(checked_slot(slots, i)?)
             }
             5 | 9 => {
                 let low = checked_slot(slots, i + 1)? as u32;
