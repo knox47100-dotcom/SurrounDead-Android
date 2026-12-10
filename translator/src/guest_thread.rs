@@ -133,6 +133,27 @@ impl GuestThreadContext {
 mod tests {
     use super::*;
     #[test]
+    fn writes_to_rsp_keep_thread_register_and_guest_stack_in_sync() {
+        let mut t = GuestThreadContext {
+            gpr: [0; 16],
+            rip: 0x1000,
+            rflags: 2,
+            stack: GuestStack::new(0x1000, 0x1000, 0x2000).unwrap(),
+            state: ThreadState::Running,
+            exit_code: None,
+        };
+        t.gpr[4] = 0x2000;
+        assert_eq!(t.write_gpr_value(4, 0x1ff8, 64), Ok(()));
+        assert_eq!(t.gpr[4], 0x1ff8);
+        assert_eq!(t.stack.rsp, 0x1ff8);
+        assert_eq!(
+            t.write_gpr_value(4, 0x0fff, 64),
+            Err(ThreadExecutionError::GuestStack(GuestStackError::StackPointerOutsideRange))
+        );
+        assert_eq!(t.gpr[4], 0x1ff8);
+        assert_eq!(t.stack.rsp, 0x1ff8);
+    }
+    #[test]
     fn executes_width_correct_add_sub_and_conditional_checks_in_thread_context() {
         let mut t = GuestThreadContext {
             gpr: [0; 16],
