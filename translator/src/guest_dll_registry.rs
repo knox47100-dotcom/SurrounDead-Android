@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::import_plan::{import_key, ImportPlanError};
 use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
-use crate::guest_memory::GuestMemory;
 use crate::guest_thread::GuestThreadContext;
 use crate::pe_exports::{parse_pe_exports, ExportTarget, PeExportError, PeExportTable};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError, PeImport};
@@ -53,6 +52,18 @@ impl GuestDllRegistry {
     }
 
     pub fn module_count(&self) -> usize { self.modules.len() }
+
+    pub fn set_entry_point(&mut self, name: &str, entry_point: Option<u64>) -> Result<(), GuestDllError> {
+        let key = normalize_module(name)?;
+        let module = self.modules.get_mut(&key).ok_or(GuestDllError::UnknownModule(key))?;
+        if let Some(address) = entry_point {
+            let end = module.guest_base.checked_add(module.image_size).ok_or(GuestDllError::InvalidImageRange)?;
+            if address < module.guest_base || address >= end { return Err(GuestDllError::InvalidImageRange); }
+        }
+        module.entry_point = entry_point;
+        Ok(())
+    }
+
 
     /// Invoke the registered module entry point (DllMain) if the PE has one.
     /// The caller explicitly selects the loader reason and is responsible for lifecycle order.
