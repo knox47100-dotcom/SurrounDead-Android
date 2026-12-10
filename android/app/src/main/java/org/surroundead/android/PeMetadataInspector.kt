@@ -22,7 +22,8 @@ object PeMetadataInspector {
         val rawSize: Long
     )
 
-    private data class ImportedLibrary(val name: String, val symbols: List<String>)
+    private data class ImportedSymbol(val name: String, val iatRva: Long)
+    private data class ImportedLibrary(val name: String, val symbols: List<ImportedSymbol>)
 
     fun inspect(resolver: ContentResolver, uri: Uri): String {
         return try {
@@ -135,6 +136,7 @@ object PeMetadataInspector {
                         descriptorSize: Int,
                         nameFieldOffset: Long,
                         thunkFieldOffset: Long,
+                        iatFieldOffset: Long,
                         isDelayTable: Boolean
                     ): List<ImportedLibrary> {
                         if (tableRva == 0L || tableSize < descriptorSize.toLong()) return emptyList()
@@ -163,6 +165,14 @@ object PeMetadataInspector {
                             val fallbackThunk = if (!isDelayTable && rawThunk == 0L) {
                                 u32(descriptor + 16)
                             } else rawThunk
+                            val rawIat = u32(descriptor + iatFieldOffset)
+                            val iatBaseRva = if (isDelayTable && (fields[0] and 1L) == 0L) {
+                                rawIat - imageBase
+                            } else rawIat
+                            if (iatBaseRva <= 0L) {
+                                libraries.add(ImportedLibrary(libraryName, emptyList()))
+                                continue
+                            }
                             if (fallbackThunk == 0L) {
                                 libraries.add(ImportedLibrary(libraryName, emptyList()))
                                 continue
@@ -183,7 +193,9 @@ object PeMetadataInspector {
                                 val value = if (is64) u64(entryOffset) else u32(entryOffset)
                                 if (value == 0L) break
                                 if ((value and ordinalFlag) != 0L) {
-                                    symbols.add("ordinal #${value and ordinalMask}")
+                                    val slotRva = Math.addExact(iatBaseRva, Math.multiplyExact(thunkIndex.toLong(), thunkSize))
+                                    rvaToOffset(slotRva)
+                                    symbols.add(ImportedSymbol("ordinal #${value and ordinalMask}", slotRva))
                                 } else {
                                     // Delay-load INT entries are also VAs in non-RVA-based descriptors.
                                     val importNameRva = if (isDelayTable && (fields[0] and 1L) == 0L) {
@@ -196,7 +208,11 @@ object PeMetadataInspector {
                                         symbols.add("nombre no disponible (IAT enlazada o RVA no válido)")
                                         break
                                     }
-                                    if (importName.isNotBlank()) symbols.add(importName)
+                                    if (importName.isNotBlank()) {
+                                        val slotRva = Math.addExact(iatBaseRva, Math.multiplyExact(thunkIndex.toLong(), thunkSize))
+                                        rvaToOffset(slotRva)
+                                        symbols.add(ImportedSymbol(importName, slotRva))
+                                    }
                                 }
                             }
                             libraries.add(ImportedLibrary(libraryName, symbols))
@@ -206,11 +222,11 @@ object PeMetadataInspector {
 
                     val normalDirectory = directory(1)
                     val normal = importTable(
-                        normalDirectory.first, normalDirectory.second, 20, 12, 0, false
+                        normalDirectory.first, normalDirectory.second, 20, 12, 0, 16, false
                     )
                     val delayDirectory = directory(13)
                     val delay = importTable(
-                        delayDirectory.first, delayDirectory.second, 32, 4, 16, true
+                        delayDirectory.first, delayDirectory.second, 32, 4, 16, 12, true
                     )
                     val exceptionDirectory = directory(3)
                     val runtimeFunctionCount = if (exceptionDirectory.first != 0L) {
@@ -296,19 +312,33 @@ object PeMetadataInspector {
                         appendLine("Relocations por tipo: " + if (relocationCounts.isEmpty()) "no encontradas" else
                             relocationCounts.entries.joinToString { (type, count) -> "tipo $type=$count" })
                         appendLine("DLL importadas normalmente: ${normal.size}")
-                        if (normal.isEmpty()) appendLine("  No encontradas / tabla ausente.")
-                        normal.take(100).forEach { library ->
+                        normal.forEach { library ->
                             appendLine("  ${library.name} (${library.symbols.size} símbolos)")
-                            library.symbols.take(80).forEach { appendLine("    $it") }
-                            if (library.symbols.size > 80) appendLine("    ...")
                         }
                         appendLine("DLL de carga retardada: ${delay.size}")
-                        if (delay.isEmpty()) appendLine("  No encontradas / tabla ausente.")
-                        delay.take(100).forEach { library ->
+                        delay.forEach { library ->
                             appendLine("  ${library.name} (${library.symbols.size} símbolos)")
-                            library.symbols.take(80).forEach { appendLine("    $it") }
-                            if (library.symbols.size > 80) appendLine("    ...")
                         }
+                        appendLine("INVENTARIO DE IMPORTACIONES TSV (máx. 20.000 registros)")
+                        appendLine("kind\\tdll\\tsymbol_or_ordinal\\tiat_rva")
+                        var emitted = 0
+                        var truncated = false
+                        for ((kind, libraries) in listOf("NORMAL" to normal, "DELAY" to delay)) {
+                            for (library in libraries) {
+                                for (symbol in library.symbols) {
+                                    if (emitted >= 20_000) {
+                                        truncated = true
+                                        break
+                                    }
+                                    appendLine("$kind\\t${library.name}\\t${symbol.name}\\t0x${java.lang.Long.toUnsignedString(symbol.iatRva, 16)}")
+                                    emitted++
+                                }
+                                if (truncated) break
+                            }
+                            if (truncated) break
+                        }
+                        appendLine("Registros emitidos: $emitted")
+                        if (truncated) appendLine("AVISO: inventario truncado por el límite de 20.000 registros.")
                         append("Nota: no detecta todas las llamadas LoadLibrary/GetProcAddress ni prueba compatibilidad o ejecución.")
                     }
                 }
