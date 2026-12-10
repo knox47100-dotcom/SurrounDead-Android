@@ -213,3 +213,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `bd89d1302ef27b225a26e0df1ddc0e3507332384`: connected the service registry to GuestProgram.run_with_services. An indirect CALL through a guest IAT-like slot can now resolve to a registered memory service, perform checked guest-memory work, return to guest code and continue. Tests cover the full path and service edge cases.
 - CI for these latest service/dispatcher commits is pending. Do not count this as a complete Win32 API layer: file I/O, process/thread APIs, synchronization, virtual memory APIs, loader APIs, graphics/audio/input, and Unreal services remain absent.
 - Next: validate service-dispatch CI, then build the Windows virtual-memory/heap service layer needed for PE allocations and Unreal runtime startup.
+
+
+### CI checkpoint — Win32 memory-service bridge fixes
+
+- Initial service bridge commit `bd89d1302ef27b225a26e0df1ddc0e3507332384` failed compilation because `ServiceError` derived Copy while wrapping non-Copy `GuestMemoryError`. Removed Copy in `d769199fabda7d4123caaacb5efa0d77f0e11f8e`.
+- The next run on `d769199` compiled but four service tests failed: direct service-unit fixtures had RSP at stack end (0x8000) while the return address was stored at 0x7ff8. The bridge correctly reads from architectural RSP; test fixtures were wrong. Corrected fixtures in `736e831b99bb19dde0d3d30957c54b10d6556198` to model the already-executed CALL with RSP=0x7ff8.
+- Full push CI is now running on `b73e7de7d5444f302662f308e333a70a4002452c`: native run `48656043560`, x64 run `48656043548`, Android/translator run `48656043537`. Host tests, ARM64 compilation and Android unit tests are pending at last inspection.
+- Do not count the service bridge as validated until this latest run completes. No APK packaging was involved.
