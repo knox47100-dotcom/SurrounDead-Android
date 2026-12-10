@@ -138,7 +138,7 @@ mod tests {
         put32(&mut image, 0x210, 0x230);
         put16(&mut image, 0x220, 0);
         image[0x150..0x15f].copy_from_slice(b"KERNEL32.Sleep\0");
-        image[0x230..0x238].copy_from_slice(b"Direct\0");
+        image[0x230..0x237].copy_from_slice(b"Direct\0");
         let table = parse_pe_exports(&image, 0x100, 0x80, 16).unwrap();
         assert_eq!(table.by_name.get("Direct"), Some(&ExportTarget::ImageRva(0x300)));
         assert_eq!(table.by_ordinal.get(&2), Some(&ExportTarget::Forwarder("KERNEL32.Sleep".into())));
