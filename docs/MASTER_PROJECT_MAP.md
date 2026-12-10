@@ -946,3 +946,10 @@ The guest runtime now has a bounded minimal x64 PEB mapping with the API-set nam
 ## Stage 1 increment — process PEB attachment to thread TEB (2026-12-10)
 
 `GuestPebManager::attach_thread` now links an already-created process PEB into a guest thread's TEB at the Windows x64 PEB pointer offset (0x60). Together with the PEB's API_SET_MAP pointer at 0x68, this creates a testable guest-memory chain for API-set lookup. This remains a minimal synthetic process-environment model, not Windows process creation or a complete loader. Validation is pending for the latest source revision; Stage 1 remains OPEN.
+
+
+## Latest Stage 1 validation checkpoint — 2026-12-10
+
+The latest API-set v6 / PEB / TEB source revision (`31082810d071649deea24f7ccb563d91aee961f6`) passed the completed CI checks: Android ARM64 Rust compilation, native translator tests, x64 instruction inspector tests, package inspector tests, and Android Gradle unit tests (runs `48673865614`, `48673865564`, and `48673865497`). These are source and synthetic/unit validations only; they do not execute SurrounDead.
+
+**Stage 1 is still OPEN.** Remaining work includes automatic dependency DLL search/load and transactional rollback; callable LoadLibrary/GetProcAddress services; Windows-correct process/thread TLS and DllMain lifecycle ordering; host GS context switching; chained unwind execution; complete SEH/VEH/language-handler dispatch; and broad required Win32 API coverage. Validation against the actual SurrounDead EXE and dependent DLLs is currently blocked because those original binaries are not present in the repository or this execution environment. Do not call the stage complete or advance to Stage 2 on the basis of synthetic tests. No playable APK or game launch exists.
