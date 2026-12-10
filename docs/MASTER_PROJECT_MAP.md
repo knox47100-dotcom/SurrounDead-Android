@@ -842,3 +842,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - CI exposed an error-precedence bug in the TLS manager's capacity-boundary test: unknown module IDs were masked by the global attachment-capacity error. Validation now checks module identity first.
 - The correction is committed as `e952cd3fbb2706c700b7dae0beff3a0fd6d8978d`; the rerun must pass before this TLS foundation is treated as validated. It remains incomplete Windows TLS: TEB/TLS vector integration, callback invocation, and loader/thread notifications are still outstanding.
 - No stage was marked complete, and no APK was produced. See [WORK_LOG.md](WORK_LOG.md).
+
+
+## 66. Strict guest Win32 import allowlist (2026-12-10)
+
+- Added an explicit import allowlist for the implemented Kernel32/KernelBase services and a small UCRT/MSVCRT memory-routine subset. Supported names map to deterministic guest thunk tokens intercepted by the dispatcher.
+- Unknown DLLs/symbols, API-set names, forwarded exports and ordinal imports fail closed; no guessed addresses or host function-pointer casts are used.
+- This is a bounded import-resolution foundation, not a complete Windows DLL loader. It has not been compared against the user's actual executable import table and is not yet a complete PE-load-to-entry-point pipeline. CI pending; see [WORK_LOG.md](WORK_LOG.md).
