@@ -312,4 +312,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Commit `cbae7d7a053b5a884013f393f12d3d68659f6838`: added a full service-call test sequence covering HeapAlloc, HeapSize, HeapReAlloc (including data preservation), HeapFree and HeapDestroy through the checked bridge registry.
 - This supplements the dispatcher integration test for GetProcessHeap followed by HeapAlloc. The heap manager is still a guest-side arena model, not the host allocator or a complete Windows heap implementation.
-- CI for this newest sequence is pending.
+- CI validation completed successfully on commit `cbae7d7a053b5a884013f393f12d3d68659f6838`: native run `48658693600` passed package-inspector tests, host translator tests and Android ARM64 compilation; x64 run `48658693731` passed formatting/decoder tests; Android run `48658693665` passed translator research tests and Android unit tests. No APK was packaged.
+
+
+### 2026-12-10 — VirtualQuery service
+
+- Commit `5e591f9addb32b1429ec67f17b9c49dfdeab3b30`: added address-containing allocation lookup to GuestVirtualMemory and retained the original allocation protection separately from the current protection.
+- Commit `e5ffb1b42c0af2f8d67c9fd83e2e5988afdf8f83`: added a checked VirtualQuery bridge service that writes the x64 48-byte MEMORY_BASIC_INFORMATION layout for committed guest allocations, reports original/current protection and MEM_PRIVATE, and returns zero for untracked addresses or undersized output buffers. Added tests for interior addresses, changed protection, region size, and invalid queries.
+- CI for VirtualQuery and its new GuestAllocation field is pending; do not call this increment validated until host tests and ARM64 compile pass.
