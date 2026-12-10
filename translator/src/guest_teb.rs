@@ -253,6 +253,27 @@ mod tests {
     }
 
     #[test]
+    fn synchronizes_last_error_between_teb_and_interpreter_thread_context() {
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        use crate::guest_thread::ThreadState;
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7150_0000, 4);
+        manager.create_thread(6, 2, 0x9000, 0x8000, &mut memory).unwrap();
+        let mut thread = GuestThreadContext {
+            gpr: [0; 16], rip: 0x1000, rflags: 2, last_error: 123,
+            process_id: 2, thread_id: 6,
+            stack: GuestStack::new(0x8000, 0x1000, 0x9000).unwrap(),
+            state: ThreadState::Running, exit_code: None,
+        };
+        manager.sync_last_error_from_context(&thread, &mut memory).unwrap();
+        assert_eq!(manager.last_error(6, &memory), Ok(123));
+        manager.set_last_error(6, 87, &mut memory).unwrap();
+        manager.sync_last_error_to_context(&mut thread, &memory).unwrap();
+        assert_eq!(thread.last_error, 87);
+    }
+
+    #[test]
     fn rolls_back_teb_if_tls_vector_mapping_collides() {
         let mut memory = GuestMemory::new();
         memory.map(0x7200_1000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
