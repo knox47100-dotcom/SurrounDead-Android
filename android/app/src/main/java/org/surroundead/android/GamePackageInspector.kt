@@ -25,6 +25,8 @@ object GamePackageInspector {
         var hasPak = false
         var hasIoStore = false
         var hasAndroidSo = false
+        var hasWindowsDll = false
+        val peReports = mutableListOf<String>()
         var hasSource = false
         val queue = ArrayDeque<Pair<String, Int>>()
         queue.add(DocumentsContract.getTreeDocumentId(treeUri) to 0)
@@ -65,8 +67,7 @@ object GamePackageInspector {
                                 lower.endsWith(".uplugin") -> { hasUplugin = true; sample("Plugins Unreal") }
                                 lower.endsWith(".build.cs") -> { hasBuildCs = true; sample("Build.cs") }
                                 lower.endsWith(".target.cs") -> { hasTargetCs = true; sample("Target.cs") }
-                                lower.endsWith(".exe") -> { hasWindowsExe = true; sample("Ejecutables Windows") }
-                                lower.endsWith(".pak") -> { hasPak = true; sample("Contenedores Pak") }
+                                lower.endsWith(".exe") -> {\n                                    hasWindowsExe = true\n                                    sample("Ejecutables Windows")\n                                    if (peReports.size < 2) {\n                                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)\n                                        peReports.add("$name\\n" + PeMetadataInspector.inspect(resolver, fileUri))\n                                    }\n                                }\n                                lower.endsWith(".dll") -> { hasWindowsDll = true; sample("DLL de Windows") }\n                                lower.endsWith(".pak") -> { hasPak = true; sample("Contenedores Pak") }
                                 lower.endsWith(".utoc") || lower.endsWith(".ucas") -> { hasIoStore = true; sample("Contenedores IoStore") }
                                 lower.endsWith(".so") -> { hasAndroidSo = true; sample("Bibliotecas nativas") }
                             }
@@ -116,7 +117,7 @@ object GamePackageInspector {
                 examples.forEach { (kind, names) -> appendLine("$kind: ${names.joinToString()}") }
             }
             appendLine()
-            appendLine("SEGURIDAD: solo se consultaron nombres y tipos. No se abrieron, extrajeron, modificaron, renombraron ni eliminaron archivos.")
+            appendLine("SEGURIDAD: se consultaron nombres/tipos y se leyeron únicamente cabeceras PE y nombres de DLL importadas de hasta dos EXE. No se ejecutaron, extrajeron, modificaron, renombraron ni eliminaron archivos.")
         }
     }
 }
