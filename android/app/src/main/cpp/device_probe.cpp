@@ -241,15 +241,27 @@ std::string collectVulkanReport() {
         const bool dynamicRenderingCore = VK_VERSION_MAJOR(properties.apiVersion) > 1 ||
             (VK_VERSION_MAJOR(properties.apiVersion) == 1 &&
              VK_VERSION_MINOR(properties.apiVersion) >= 3);
+        auto getPhysicalDeviceFeatures2 =
+            reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(
+                vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceFeatures2"));
         VkPhysicalDeviceDynamicRenderingFeatures dynamicRenderingFeatures{
             VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES};
-        VkPhysicalDeviceFeatures2 features2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-        features2.pNext = &dynamicRenderingFeatures;
-        vkGetPhysicalDeviceFeatures2(devices[i], &features2);
-        out << "  Dynamic rendering feature enabled by device: "
-            << (dynamicRenderingFeatures.dynamicRendering ? "yes" : "no")
+        bool dynamicRenderingFeatureSupported = false;
+        if (getPhysicalDeviceFeatures2 != nullptr &&
+            (dynamicRenderingCore || hasDynamicRenderingExtension)) {
+            VkPhysicalDeviceFeatures2 features2{
+                VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+            features2.pNext = &dynamicRenderingFeatures;
+            getPhysicalDeviceFeatures2(devices[i], &features2);
+            dynamicRenderingFeatureSupported =
+                dynamicRenderingFeatures.dynamicRendering == VK_TRUE;
+        }
+        out << "  Dynamic rendering feature supported by device: "
+            << (dynamicRenderingFeatureSupported ? "yes" : "no")
             << " (core 1.3=" << (dynamicRenderingCore ? "yes" : "no")
-            << ", KHR extension=" << (hasDynamicRenderingExtension ? "yes" : "no") << ")\n";
+            << ", KHR extension=" << (hasDynamicRenderingExtension ? "yes" : "no")
+            << ", query entry point="
+            << (getPhysicalDeviceFeatures2 != nullptr ? "yes" : "no") << ")\\n";
         out << "  Fragment stores and atomics: " << (deviceFeatures.fragmentStoresAndAtomics ? "yes" : "no") << "\n";
         out << "  Shader storage image extended formats: " << (deviceFeatures.shaderStorageImageExtendedFormats ? "yes" : "no") << "\n";
         out << "  Shader image gather extended: " << (deviceFeatures.shaderImageGatherExtended ? "yes" : "no") << "\n";
