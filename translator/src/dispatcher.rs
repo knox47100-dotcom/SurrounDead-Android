@@ -456,4 +456,18 @@ mod tests {
         assert_eq!(cpu.gpr[4], 0x8000);
     }
 
+    #[test]
+    fn restores_caller_context_when_tls_callback_hits_unsupported_instruction() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x6000, vec![0x0F, 0x0B]).unwrap(); // ud2
+        let mut cpu = thread(0x2000);
+        let original = cpu.clone();
+        let mut memory = stack_memory();
+        assert!(matches!(
+            program.run_tls_callback(&mut cpu, &mut memory, 0x6000, 0x1400_0000, 1, 0, 4),
+            Err(DispatchError::Step(_))
+        ));
+        assert_eq!(cpu, original);
+    }
+
 }
