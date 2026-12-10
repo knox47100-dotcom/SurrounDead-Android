@@ -1,6 +1,10 @@
 package org.surroundead.android.probe
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import java.io.FileNotFoundException
 import org.junit.Test
 
 class GameFolderPathTest {
@@ -33,6 +37,46 @@ class GameFolderPathTest {
     @Test(expected = IllegalArgumentException::class)
     fun rejectsOversizedSegments() {
         validatedRelativeSegments("a".repeat(256))
+    }
+
+
+    @Test
+    fun resolvesOneExactDisplayName() {
+        val selected = selectUniqueDocumentCandidate(
+            listOf(
+                DocumentCandidate("other.pak", "id-1", false),
+                DocumentCandidate("wanted.pak", "id-2", false)
+            ),
+            "wanted.pak"
+        )
+        assertEquals("id-2", selected.documentId)
+        assertFalse(selected.isDirectory)
+    }
+
+    @Test
+    fun rejectsDuplicateDisplayNamesInsteadOfChoosingFirst() {
+        try {
+            selectUniqueDocumentCandidate(
+                listOf(
+                    DocumentCandidate("same.pak", "id-1", false),
+                    DocumentCandidate("same.pak", "id-2", false)
+                ),
+                "same.pak"
+            )
+            fail("Expected ambiguous provider name to be rejected")
+        } catch (expected: FileNotFoundException) {
+            assertTrue(expected.message!!.contains("ambiguo"))
+        }
+    }
+
+    @Test
+    fun reportsMissingDisplayNameAsNotFound() {
+        try {
+            selectUniqueDocumentCandidate(emptyList(), "missing.pak")
+            fail("Expected missing document to be rejected")
+        } catch (expected: FileNotFoundException) {
+            assertTrue(expected.message!!.contains("No existe"))
+        }
     }
 
     @Test
