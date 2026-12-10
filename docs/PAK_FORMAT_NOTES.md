@@ -27,12 +27,18 @@ For versions before 8, the parser reports historical default compression method 
 ## Validation performed
 
 - Caller-provided tail window must end exactly at EOF and be no larger than 1 MiB.
-- Candidate footer must fit entirely in the supplied window.
+- Candidate footer must fit entirely in the supplied window and end exactly at the physical EOF; embedded/stale footer-like byte sequences earlier in the tail are rejected.
 - Only known version/layout combinations are accepted.
 - Encryption and frozen-index flags must be canonical 0 or 1.
 - Index offset and size must be nonnegative/nonzero and their checked sum must remain before the footer and within the file.
 - Compression method names must be printable ASCII followed only by zero padding.
 - Rust and Kotlin unit tests use synthetic files for versions 3, 6, 7, both version-8 layouts, 9, 10 and 11, plus malformed flags, bounds, overflows, unknown versions and invalid name padding.
+
+## Latest hardening
+
+- The Rust and Kotlin parsers now test only the candidate whose serialized layout ends at the physical end of the file. They no longer scan earlier positions in the tail, which could mistake arbitrary payload bytes for an embedded footer.
+- Synthetic regression tests were added in both implementations using a valid-looking footer followed by trailing bytes; the expected result is rejection.
+- These changes are source-level only until the Rust and Android test suites run successfully.
 
 ## Important unresolved questions
 
