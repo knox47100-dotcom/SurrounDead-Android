@@ -367,6 +367,29 @@ mod tests {
     }
 
     #[test]
+    fn coordinated_thread_teardown_clears_tls_vector_and_releases_all_blocks() {
+        use crate::guest_tls::GuestTlsManager;
+        use crate::tls_runtime::TlsThreadTemplate;
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1420_0000;
+        memory.map(image_base, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(77, image_base, TlsThreadTemplate {
+            index_slot_rva: None, tls_index: 2, initial_data: vec![9, 8], callback_addresses: vec![],
+        }, &mut memory).unwrap();
+        let mut tebs = GuestTebManager::new(0x7700_0000, 8);
+        let teb = tebs.create_thread(17, 3, 0xb000, 0xa000, &mut memory).unwrap();
+        let attachment = tebs.attach_module_tls(77, 17, &mut tls, &mut memory).unwrap();
+        let (removed_teb, removed_tls) = tebs.destroy_thread_with_tls(17, &mut tls, &mut memory).unwrap();
+        assert_eq!(removed_teb, teb);
+        assert_eq!(removed_tls, vec![attachment.clone()]);
+        assert_eq!(tls.attachment_count(), 0);
+        assert_eq!(memory.read(attachment.block_base, 1), Err(GuestMemoryError::UnmappedAddress));
+        assert_eq!(memory.read(teb.tls_vector_base, 1), Err(GuestMemoryError::UnmappedAddress));
+        assert_eq!(memory.read(teb.teb_base, 1), Err(GuestMemoryError::UnmappedAddress));
+    }
+
+    #[test]
     fn destroys_only_the_selected_thread_teb_and_vector() {
         let mut memory = GuestMemory::new();
         let mut manager = GuestTebManager::new(0x7400_0000, 4);
