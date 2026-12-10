@@ -42,7 +42,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Set up Rust
+      - name: Set up Rust with Android ARM64 target
         uses: dtolnay/rust-toolchain@stable
-      - name: Compile and run translator tests
+        with:
+          targets: aarch64-linux-android
+      - name: Check Android ARM64 compilation
+        run: cargo check --manifest-path translator/Cargo.toml --target aarch64-linux-android
+      - name: Compile and run host translator tests
         run: cargo test --manifest-path translator/Cargo.toml --all-targets
