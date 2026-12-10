@@ -143,7 +143,7 @@ object GamePackageInspector {
                 examples.forEach { (kind, names) -> appendLine("$kind: ${names.joinToString()}") }
             }
             appendLine()
-            appendLine("SEGURIDAD: se consultaron nombres/tipos y se leyeron únicamente cabeceras PE y nombres de DLL importadas de hasta dos EXE. No se ejecutaron, extrajeron, modificaron, renombraron ni eliminaron archivos.")
+            appendLine("SEGURIDAD: se consultaron nombres/tipos y se leyeron únicamente cabeceras PE, tablas de importación y nombres de símbolos de hasta dos EXE. No se ejecutaron, extrajeron, modificaron, renombraron ni eliminaron archivos.")
         }
     }
 }
