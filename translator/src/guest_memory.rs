@@ -69,6 +69,22 @@ impl GuestMemory {
         Ok((region, offset))
     }
 
+    pub fn check_read(&self, address: u64, length: usize) -> Result<(), GuestMemoryError> {
+        let (region, _) = self.locate(address, length)?;
+        if !region.access.read {
+            return Err(GuestMemoryError::AccessDenied);
+        }
+        Ok(())
+    }
+
+    pub fn check_write(&self, address: u64, length: usize) -> Result<(), GuestMemoryError> {
+        let (region, _) = self.locate(address, length)?;
+        if !region.access.write {
+            return Err(GuestMemoryError::AccessDenied);
+        }
+        Ok(())
+    }
+
     pub fn read(&self, address: u64, length: usize) -> Result<Vec<u8>, GuestMemoryError> {
         let (region, offset) = self.locate(address, length)?;
         if !region.access.read { return Err(GuestMemoryError::AccessDenied); }
@@ -151,6 +167,16 @@ mod tests {
         m.protect(0x3000, GuestMemoryAccess::READ_WRITE).unwrap();
         m.write(0x3000, &[2]).unwrap();
         assert_eq!(m.read(0x3000, 1), Ok(vec![2]));
+    }
+
+    #[test]
+    fn preflights_read_and_write_permissions_without_mutating_memory() {
+        let mut m = GuestMemory::new();
+        m.map(0x5000, 8, GuestMemoryAccess::READ_ONLY, &[1; 8]).unwrap();
+        assert_eq!(m.check_read(0x5000, 8), Ok(()));
+        assert_eq!(m.check_write(0x5000, 4), Err(GuestMemoryError::AccessDenied));
+        assert_eq!(m.read(0x5000, 8), Ok(vec![1; 8]));
+        assert_eq!(m.check_read(0x5007, 2), Err(GuestMemoryError::UnmappedAddress));
     }
 
     #[test]
