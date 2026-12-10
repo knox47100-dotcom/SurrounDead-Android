@@ -751,3 +751,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - Commit `b73e7de7d5444f302662f308e333a70a4002452c` passed native ARM64 compilation and host tests (`48656043560`), x64 inspector checks (`48656043548`), and Android unit tests (`48656043537`). This validates the bounded memory-service bridge, not the complete Win32 API surface.
 - Guest virtual allocator code added afterward is still awaiting CI. See [WORK_LOG.md](WORK_LOG.md).
+
+
+## 58. VirtualAlloc/VirtualFree/VirtualProtect bridge subset (2026-12-10)
+
+- Added GuestMemory permission preflight and integrated GuestVirtualMemory with the checked Win32 service registry.
+- Implemented VirtualAlloc for combined MEM_RESERVE|MEM_COMMIT, VirtualFree for MEM_RELEASE/size=0, and VirtualProtect for complete allocations only. Page protections map to GuestMemory permissions; W+X and unsupported flags are rejected. Dispatcher now has a run mode that supplies the guest VM manager to imported calls.
+- Tests cover allocation, protection and old-protection output, free/unmap, unsupported W+X/flags, and an IAT-style indirect call into VirtualAlloc. Latest CI pending; detailed commits and limits in [WORK_LOG.md](WORK_LOG.md).
+- Still missing: MEM_RESERVE-only/partial commit, partial-page protection, heap APIs, last-error semantics, file/process/thread/synchronization APIs, and Unreal-specific services.
