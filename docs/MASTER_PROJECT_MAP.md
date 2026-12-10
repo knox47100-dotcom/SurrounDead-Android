@@ -878,3 +878,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added transactional one-frame unwind for supported integer Windows x64 operations: PUSH_NONVOL, ALLOC_LARGE/SMALL, SET_FPREG and SAVE_NONVOL/FAR. It restores checked nonvolatile GPRs, updates guest RSP within stack bounds and returns to the caller address read from guest memory.
 - Unsupported XMM/machine-frame operations, chained unwind execution, SEH handler dispatch and language-specific exception personalities fail closed or remain unimplemented. The unwind registry is therefore not a complete Windows exception runtime.
 - Added success and no-mutation-on-failure tests; latest CI pending. No APK.
+
+
+## 71. Unwind test-fixture correction and frame-register validation (2026-12-10)
+
+- Corrected the synthetic unwind test so the saved nonvolatile register and caller return address are mapped inside the guest stack memory; the previous fixture wrote at the exclusive end of its mapped region and failed with `UnmappedAddress`.
+- `UWOP_SET_FPREG` now validates the frame register against the Windows x64 nonvolatile GPR set before reading it. This prevents invalid volatile/RSP frame-register values from changing guest RSP.
+- CI was rerun by the branch workflow after this commit. Until that run passes, the change is not marked validated.
+- Stage 1 remains OPEN: TLS callbacks are only returned as work items, GS-base/GS-relative execution is absent, DLL loading and export forwarding are not implemented, and unwind chaining/XMM/machine-frame/SEH language handlers remain unsupported. No APK or real SurrounDead launch.
