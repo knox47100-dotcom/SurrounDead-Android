@@ -626,3 +626,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The seven gates are: (1) recursive dependency graph + transactional PE/DLL loader, (2) callable dynamic loader APIs, (3) automatic process/thread TLS and DllMain lifecycle, (4) automatic per-thread GS/TEB integration, (5) chained x64 unwind execution, (6) SEH/VEH/language-handler dispatch, and (7) real SurrounDead executable/DLL validation.
 - This commit is an engineering specification and anti-regression gate, not implementation of those seven systems. Existing code remains bounded prototypes; no new runtime capability is claimed here.
 - Critical blocker remains unchanged: original game EXE/DLL bytes are not mounted in this environment. Synthetic CI cannot establish real-game loader compatibility. Stage 1 remains OPEN; Stage 2 must not begin.
+
+
+## 101. Recursive PE/DLL dependency closure planner
+
+- Added `translator/src/guest_dependency_graph.rs` and registered it in `translator/src/lib.rs`.
+- The planner normalizes DLL/EXE names, deduplicates normal/delay dependency names, discovers the reachable transitive closure, and emits deterministic dependency-first ordering.
+- Missing modules are explicit (including missing roots); dependency cycles are retained as back-edges so a future loader can map the complete cycle before binding IATs.
+- Added unit tests for transitive ordering, missing transitive dependencies, cycles, case/extension normalization, duplicate imports, invalid names, duplicate nodes, and empty roots.
+- Source commits: `6c3956fcafc0dbe057b2a4256f83a06ddf7207a4` (implementation), `233b9fc6555decba703d42f32bfe78cb74d4c5da` (module registration).
+- Scope is intentionally limited: this is a dependency planner over already-discovered dependency names. It does not read DLLs from SAF, recursively parse their PE imports, map images, bind IATs, or perform transactional rollback. Stage 1 gate 1 remains OPEN.
+- CI was not triggered for this push commit in the workflow-run lookup; the new tests are authored but are not yet verified by a CI run.
