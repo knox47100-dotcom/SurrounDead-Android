@@ -132,3 +132,10 @@ Therefore, the target GPU is an additional unresolved compatibility risk. Vulkan
 References:
 - POCO C71 manufacturer FAQ: https://www.mi.com/my/support/faq/details/KA-559836/
 - Epic UE 5.6 Android support: https://dev.epicgames.com/documentation/en-us/unreal-engine/android-support-for-unreal-engine
+
+
+## Executable-code decoder milestone
+
+A separate Rust crate at `translator/` now uses `iced-x86` to open a local x64 PE image, select executable/text sections, linearly decode instruction bytes, and report mnemonic frequencies, invalid decode count and control-flow instruction count. The crate has three unit tests; its formatting check and tests passed in GitHub Actions. It does not emit ARM64 code.
+
+The current linear sweep is deliberately only an inventory. It can decode embedded data as instructions and does not establish reachability. The next implementation gate is function-boundary and control-flow recovery: use x64 PE runtime-function metadata (where available), validate each range against executable sections, decode function-by-function, and record direct branch/call targets. Only after that can a small translation subset be designed around a defined x64 register, flags, stack and calling-convention model. Any unsupported instruction or unresolved control-flow edge must fail closed.
