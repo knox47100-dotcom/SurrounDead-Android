@@ -216,16 +216,16 @@ mod tests {
         let mut image = [0u8; 128];
         put_u64(&mut image, 0x10, 0x1040);
         put_u64(&mut image, 0x18, 0x1040);
-        put_u64(&mut image, 0x28, 0x1080);
-        put_u64(&mut image, 0x80, 0x2000);
-        put_u64(&mut image, 0x88, 0);
+        put_u64(&mut image, 0x28, 0x1070);
+        put_u64(&mut image, 0x70, 0x2000);
+        put_u64(&mut image, 0x78, 0);
 
         assert_eq!(
             parse_tls_directory(&image, 0x1000, 0x10, 2),
             Err(TlsError::CallbackOutsideImage)
         );
 
-        put_u64(&mut image, 0x28, 0x1081);
+        put_u64(&mut image, 0x28, 0x1071);
         assert_eq!(
             parse_tls_directory(&image, 0x1000, 0x10, 2),
             Err(TlsError::MisalignedCallbackArray)
