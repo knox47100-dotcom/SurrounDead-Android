@@ -226,13 +226,20 @@ impl ImageAddressMap {
 
     /// Map a bounded RVA range. Empty ranges are allowed at any RVA up to
     /// SizeOfImage; non-empty ranges must fit entirely inside the image.
-    pub fn map_rva_range(&self, rva: u64, length: u64) -> Result<std::ops::Range<u64>, AddressMapError> {
+    pub fn map_rva_range(
+        &self,
+        rva: u64,
+        length: u64,
+    ) -> Result<std::ops::Range<u64>, AddressMapError> {
         if rva > self.image_size || length > self.image_size - rva {
             return Err(AddressMapError::AddressOutsideImage);
         }
-        let start = self.mapped_base.checked_add(rva)
+        let start = self
+            .mapped_base
+            .checked_add(rva)
             .ok_or(AddressMapError::MappedAddressOverflow)?;
-        let end = start.checked_add(length)
+        let end = start
+            .checked_add(length)
             .ok_or(AddressMapError::MappedAddressOverflow)?;
         Ok(start..end)
     }
@@ -415,9 +422,18 @@ mod tests {
     fn maps_rva_and_ranges_with_full_bounds_checks() {
         let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x2000).unwrap();
         assert_eq!(map.map_rva(0x1234), Ok(0x7000001234));
-        assert_eq!(map.map_rva(0x2000), Err(AddressMapError::AddressOutsideImage));
-        assert_eq!(map.map_rva_range(0x100, 0x200), Ok(0x7000000100..0x7000000300));
-        assert_eq!(map.map_rva_range(0x1ff0, 0x20), Err(AddressMapError::AddressOutsideImage));
+        assert_eq!(
+            map.map_rva(0x2000),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+        assert_eq!(
+            map.map_rva_range(0x100, 0x200),
+            Ok(0x7000000100..0x7000000300)
+        );
+        assert_eq!(
+            map.map_rva_range(0x1ff0, 0x20),
+            Err(AddressMapError::AddressOutsideImage)
+        );
         assert_eq!(map.map_rva_range(0x2000, 0), Ok(0x7000002000..0x7000002000));
     }
 
