@@ -1,12 +1,7 @@
 name: Build Box64 Android ARM64 runtime component
 
 on:
-  push:
-    branches:
-      - "work/**"
-    paths:
-      - ".github/workflows/box64-android.yml"
-      - "docs/INTERNAL_WINDOWS_RUNTIME_ARCHITECTURE.md"
+  # Historical experiment only; no automatic builds for the native Android port.
   workflow_dispatch:
 
 permissions:
