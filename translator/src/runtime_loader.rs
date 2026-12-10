@@ -4,7 +4,7 @@
 //! remaps/rebases the PE at that address, copies it, and applies W^X page
 //! protections. Imports remain unresolved; no entry point is called.
 use crate::page_plan::{build_page_protection_plan, PagePlanError};
-use crate::pe_image::{map_pe64_image, PeImage, PeImageError};
+use crate::pe_image::{map_pe64_image, preferred_image_base, PeImage, PeImageError};
 use crate::runtime_memory::{host_page_size, RuntimeMemoryError, RuntimeRegion};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +50,8 @@ pub fn load_pe_image(file: &[u8]) -> Result<LoadedPeImage, RuntimeLoadError> {
     let page_size = host_page_size()?;
 
     // First pass validates the PE and obtains SizeOfImage without changing it.
-    let preflight = map_pe64_image(file, 0)?;
+    let preferred_base = preferred_image_base(file)?;
+    let preflight = map_pe64_image(file, preferred_base)?;
     let image_size = preflight.size_of_image as usize;
     drop(preflight);
 
