@@ -37,3 +37,5 @@ The analyzer is a linear sweep over a caller-supplied byte range. It does not ye
 The guest stack code is a validated address/frame model only. It does not write a guest stack, execute CALL/RET, or bridge the Windows x64 ABI. Gates 5 and 6 remain open.
 
 No playable APK exists yet. Diagnostic APKs, PE-loader tests, and translator tests do not satisfy gates 10 or 11. Never reduce the remaining count for a partial implementation.
+
+The native-port workflow now includes `cargo test --manifest-path translator/Cargo.toml --all-targets` and watches `translator/**`. The latest push and pull-request workflow attempts reported failure, but GitHub returned no job steps and its log blobs were unavailable; therefore the Rust tests are still unverified and no passing build is claimed.
