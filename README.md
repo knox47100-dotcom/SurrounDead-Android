@@ -57,3 +57,8 @@ A separate static-recompilation research track now examines whether the Windows 
 ## x64 code-analysis prototype
 
 The new `translator/` Rust crate is a first step toward understanding the executable's machine code. It uses `iced-x86` to inventory instruction mnemonics, parse x64 `.pdata` runtime-function records, and decode bounded function ranges. Its formatting check and four unit tests pass in CI. **It does not translate instructions to ARM64 and cannot run SurrounDead.** Linear decoding can encounter embedded data; `.pdata` also omits some leaf functions. See [translator/README.md](translator/README.md) for the exact scope and next proof gate.
+
+
+## 3 GB low-RAM target
+
+The diagnostics app now reports process PSS, Java heap use, native heap allocation, Android memory class and available physical RAM. A provisional first-playable target of at most 1,024 MiB process PSS and a 64 MiB texture pool are documented as profiling goals, not guaranteed limits or settings already applied to SurrounDead. See [docs/LOW_RAM_3GB_STRATEGY.md](docs/LOW_RAM_3GB_STRATEGY.md). Unreal memory optimization requires control over runtime configuration and asset loading; Android's guidance recommends measuring actual process memory and adapting texture pools, LODs and asset residency rather than assuming PC RAM requirements transfer directly.
