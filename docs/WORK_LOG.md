@@ -275,3 +275,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Win32 per-thread service commit `dff6c8b15fd39886aff8da46f5a7378b56dee56f` compiled for ARM64 but host tests failed because `abi_marshalling.rs` contained one additional GuestThreadContext test initializer that had not received the new `last_error/process_id/thread_id` fields.
 - Corrected that initializer in `69d5593b34682be854b4c5c116c32799f10b8350`. The exact compiler error and location are recorded here to prevent repeating this incomplete struct migration.
 - Re-run host tests and Android ARM64 compile on the corrected revision before marking the per-thread service increment validated.
+
+
+### CI checkpoint — per-thread Win32 state services passed
+
+- Corrected GuestThreadContext test initialization in `abi_marshalling.rs` (commit `69d5593b34682be854b4c5c116c32799f10b8350`) and reran the native research workflow on `fbdae2af5d2961993af723e44f98e7a1f702ee9e`.
+- Native run `48657371681` passed both Android ARM64 Rust compilation and host translator tests; Python package-inspector tests also passed. This validates the added LastError/process/thread identity fields and service tests at the Rust level.
+- Android/Kotlin unit tests and x64 inspector were not part of this specific run; do not claim those were re-run here.
