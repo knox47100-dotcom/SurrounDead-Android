@@ -479,3 +479,16 @@ Only after the real game starts:
 - **Current task 3 status: prepared, not yet device-verified.** This session cannot install or operate an app on the user's physical phone or inspect its private SAF storage. No real Pak footer output has been observed, so no actual game Pak version/layout is claimed.
 - The user must run the diagnostics app on the POCO C71 and provide only the PAK FOOTER report section (and any provider error). Keep all original game files local; never upload them or extracted assets to this public repo.
 - After real footer metadata is reviewed, the next engineering step can be scoped against the actual version/layout. Do not parse the index, decrypt, extract, mount a VFS, or claim game startup based on footer metadata alone.
+
+
+## 37. Actual POCO C71 Pak report and primary-index stage (2026-12-10)
+
+- User supplied the real on-device inventory: 272 documents, 66 folders, zero read errors; both actual Pak files were found and recognized as v11.
+- Main `SurrounDead-Windows.pak`: size 1,614,785,687; index offset 1,612,702,484; index size 679,834; footer offset 1,614,785,466; encrypted=false; all-zero key GUID; Oodle declared.
+- `CrashReportClient.pak`: size 6,610,107; index offset 6,493,832; index size 24,793; footer offset 6,609,886; encrypted=false; all-zero key GUID; Zlib declared.
+- Real footer gate passed. SAF folder listing and PAK tail reads succeeded. Persisted permission across a full process restart was not separately evidenced.
+- Format research identifies v11 as the UE4.25+ primary index layout, not the older flat index. References reviewed: UEViewer Pak structures and reader, and the empirical go-unrealpak v11 format specification. The latter documents primary index, secondary indexes, encoded entry records and full directory structure.
+- Added `PakPrimaryIndexProbe.kt`, a read-only primary-header parser limited to 1 MiB. It checks the footer SHA-1, parses mount point, entry count, path-hash seed, optional path-hash/full-directory descriptors, encoded-entry byte length and non-encoded-file count; exact consumption is required. It does not decode entry records or secondary indexes.
+- Integrated this report into the existing diagnostics app. Added synthetic Kotlin tests for success and malformed conditions. Android workflow now runs Android unit tests before assembling.
+- **Task 4 status: source implementation added; CI validation and a fresh on-device report are pending.** No real primary index SHA-1 match is claimed until the new APK is run against both files.
+- Keep the repo branch `work/pe-api-bridge-audit`; PR #2 remains draft/unmerged. The artifact remains diagnostics-only, not a game.
