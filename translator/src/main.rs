@@ -11,6 +11,7 @@ const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_FUNCTION_BYTES: usize = 16 * 1024 * 1024;
 const MAX_FUNCTIONS: usize = 600_000;
+const MAX_DYNAMIC_STRING_BYTES: usize = 32 * 1024 * 1024;
 
 fn main() {
     if let Err(message) = run() {
@@ -249,6 +250,45 @@ fn run() -> Result<(), String> {
                 "El análisis estático x64 continúa; no se afirma que el ejecutable sea cargable."
             );
         }
+    }
+
+
+    // Static-only hint scan for APIs commonly used to load DLLs and resolve
+    // symbols at runtime. It is bounded to the first 32 MiB of .rdata and does
+    // not prove that a matching string is referenced or executed.
+    match pe.section_by_name(".rdata") {
+        Some(section) => match section.uncompressed_data() {
+            Ok(data) => {
+                let scanned = data.len().min(MAX_DYNAMIC_STRING_BYTES);
+                let hints = surroundead_x64_inspector::dynamic_load_probe::scan_dynamic_load_hints(
+                    &data[..scanned],
+                    8,
+                );
+                println!("\n=== Pistas estáticas de carga dinámica (.rdata) ===");
+                println!("Bytes examinados: {scanned} de {}", data.len());
+                if data.len() > scanned {
+                    println!("AVISO: sección truncada por el límite de análisis.");
+                }
+                if hints.is_empty() {
+                    println!("No se encontraron nombres conocidos de carga dinámica.");
+                } else {
+                    for hint in hints {
+                        let encoding = match hint.encoding {
+                            surroundead_x64_inspector::dynamic_load_probe::StringEncoding::Ascii => "ASCII",
+                            surroundead_x64_inspector::dynamic_load_probe::StringEncoding::Utf16Le => "UTF-16LE",
+                        };
+                        let offsets = hint.offsets.iter()
+                            .map(|offset| format!("0x{offset:X}"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        println!("{} ({encoding}) en offsets .rdata: {offsets}", hint.name);
+                    }
+                }
+                println!("Estas coincidencias son indicios, no llamadas demostradas ni APIs implementadas.");
+            }
+            Err(error) => println!("\nNo se pudo leer .rdata para la búsqueda estática: {error}"),
+        },
+        None => println!("\nNo existe sección .rdata; se omite la búsqueda estática de carga dinámica."),
     }
 
     let mut found = 0usize;
