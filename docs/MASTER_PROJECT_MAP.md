@@ -695,3 +695,9 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - First CALL/RET compile failed on a stale helper name in SUB; corrected in `9e304d9d1a13298816ab5639e786acc40ab45719`.
 - Next host test run passed ARM64 compilation and 166 tests, with one failure caused by the new stack test fixture starting outside its declared stack range. Fixed fixture in `546d236811307abb235de9ba2fda94e23e8584fe`. Full checks must be rerun before this milestone is validated; details in [WORK_LOG.md](WORK_LOG.md).
+
+
+### CALL/RET and memory arithmetic validation status
+
+- CALL/RET implementation after the stack-test fixture correction passed native ARM64 compilation and all host translator tests in push run `48654211333`; x64 inspector passed in `48654211352`. Android unit tests were still pending SDK setup.
+- A subsequent increment adds checked memory arithmetic/logical operations and LOCK rejection; its CI runs `48654495841`, `48654495798`, `48654495726` were still in progress at last check. Detailed scope and status are in [WORK_LOG.md](WORK_LOG.md).
