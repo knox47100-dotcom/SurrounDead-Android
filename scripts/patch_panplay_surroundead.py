@@ -666,7 +666,7 @@ object SurrounDeadGraphics {
     }
 }
 '''
-graphics_path.write_text(graphics_code)
+graphics_path.write_text(graphics_code.replace("\\${", "${"))
 
 # Add a per-game selector to the launch sheet.
 launch = next((app / "src/main/java").rglob("LaunchSheet.kt"))
