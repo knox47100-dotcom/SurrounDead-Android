@@ -18,6 +18,7 @@ pub mod unwind_info;
 pub mod tls;
 pub mod tls_runtime;
 pub mod resource_budget;
+pub mod graphics_profile;
 pub mod api_requirements;
 
 use iced_x86::{
