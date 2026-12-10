@@ -20,6 +20,8 @@ This tracker counts only major gates. A gate is removed from the remaining count
 
 ## Work completed in the current block
 
+- Added `translator/src/code_cache.rs`: validates guest-to-ARM64 instruction maps, requires exact instruction-boundary dispatch lookups, rejects overlapping guest ranges, tracks generations, and invalidates intersecting blocks. This is a code-cache data structure only; it does not execute translated bytes or reclaim code concurrently.
+
 - Added a bounded control-flow analyzer with decoded instruction-boundary tracking.
 - Reports direct internal and external edges, indirect calls/jumps, invalid instructions, branches into instruction interiors, and fall-through beyond the supplied range.
 - Rejects empty ranges and address overflow.
