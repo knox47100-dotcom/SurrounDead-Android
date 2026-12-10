@@ -61,6 +61,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - `translator/Cargo.toml` — Rust research crate.
 - `translator/src/main.rs` — executable/instruction inspection and bounded translation prototype.
 - `translator/src/lib.rs` — exported research modules.
+- `translator/src/guest_memory.rs` — checked guest virtual address space with bounded mapping, overlap/overflow checks, read/write permissions, W^X rejection, little-endian scalar access and bounded UTF-16LE string reads. This is backing storage for future bridges, not a CPU or dispatcher.
 - `translator/src/tls_runtime.rs` — bounded static TLS layout planner; not an operating-system TLS implementation.
 - `translator/src/resource_budget.rs` — pure resource-budget planner; does not allocate or enforce real memory limits.
 - `translator/src/graphics_profile.rs` — pure graphics-policy planner; does not create a renderer or query the GPU itself.
