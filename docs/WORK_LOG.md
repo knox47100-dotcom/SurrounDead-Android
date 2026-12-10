@@ -517,3 +517,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added GS-aware TLS callback and DllMain entry points. Added variants that also carry the checked Win32 service registry, guest virtual-memory allocator and guest heap manager, so callbacks can make supported imported calls while using GS-relative TEB accesses.
 - `GuestTlsManager` and `GuestDllRegistry` now expose corresponding lifecycle invocation methods that pass these runtime services and the explicit GS base through to guest execution.
 - These APIs are still explicit caller-driven operations. They do not install host GS, schedule host guest threads, automatically create/tear down TEBs, implement complete DLL notifications or supply unsupported Win32 imports.
+
+
+## 86. Combined Win32 service + VM/heap + GS dispatch entry point (2026-12-10)
+
+- Added a dispatcher entry point that runs normal guest code with all three bounded runtime layers active together: Win32 service thunks, guest virtual memory/heap managers, and explicit per-thread GS base. This avoids forcing the caller to choose between Windows memory services and TEB-relative memory access.
+- The corresponding TLS callback and DllMain variants already accept the same runtime managers and GS base. This is still limited to the implemented Win32 allowlist and interpreter subset; it is not a complete Windows process runtime.
