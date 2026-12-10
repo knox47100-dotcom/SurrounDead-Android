@@ -3,6 +3,7 @@
 //! This creates guest-memory structures only. It does not install a host GS
 //! base, implement arbitrary GS-relative addressing, or emulate the full TEB.
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
+use crate::guest_tls::{GuestTlsAttachment, GuestTlsError, GuestTlsManager};
 
 pub const WINDOWS_X64_TEB_MIN_SIZE: usize = 0x1000;
 pub const WINDOWS_X64_TEB_SELF_OFFSET: u64 = 0x30;
@@ -17,6 +18,8 @@ pub enum GuestTebError {
     InvalidBase,
     TooManyTlsSlots,
     UnknownThread(u32),
+    ThreadAlreadyExists(u32),
+    Tls(GuestTlsError),
     TlsIndexOutOfRange(u32),
     AddressOverflow,
 }
@@ -60,7 +63,7 @@ impl GuestTebManager {
         memory: &mut GuestMemory,
     ) -> Result<GuestTeb, GuestTebError> {
         if self.threads.contains_key(&thread_id) {
-            return Err(GuestTebError::UnknownThread(thread_id));
+            return Err(GuestTebError::ThreadAlreadyExists(thread_id));
         }
         if self.max_tls_slots == 0 || self.max_tls_slots > 65_536 {
             return Err(GuestTebError::TooManyTlsSlots);
@@ -122,6 +125,42 @@ impl GuestTebManager {
         let slot = teb.tls_vector_base.checked_add(u64::from(index) * 8)
             .ok_or(GuestTebError::AddressOverflow)?;
         Ok(memory.read_u64(slot)?)
+    }
+
+    /// Attach a module's initialized static-TLS block and publish its address
+    /// in this thread's Windows TLS vector. Rolls back the block if the vector
+    /// slot cannot be written.
+    pub fn attach_module_tls(
+        &self,
+        module_id: u64,
+        thread_id: u32,
+        tls: &mut GuestTlsManager,
+        memory: &mut GuestMemory,
+    ) -> Result<GuestTlsAttachment, GuestTebError> {
+        let teb = self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        let index = tls.module_tls_index(module_id).ok_or(GuestTebError::Tls(GuestTlsError::UnknownModule(module_id)))?;
+        if index as usize >= teb.tls_slot_count {
+            return Err(GuestTebError::TlsIndexOutOfRange(index));
+        }
+        let attachment = tls.attach_thread(module_id, thread_id, memory).map_err(GuestTebError::Tls)?;
+        if let Err(error) = self.set_tls_slot(thread_id, index, attachment.block_base, memory) {
+            let _ = tls.detach_thread(module_id, thread_id, memory);
+            return Err(error);
+        }
+        Ok(attachment)
+    }
+
+    /// Clear the TEB vector slot and release this module/thread TLS block.
+    pub fn detach_module_tls(
+        &self,
+        module_id: u64,
+        thread_id: u32,
+        tls: &mut GuestTlsManager,
+        memory: &mut GuestMemory,
+    ) -> Result<GuestTlsAttachment, GuestTebError> {
+        let index = tls.module_tls_index(module_id).ok_or(GuestTebError::Tls(GuestTlsError::UnknownModule(module_id)))?;
+        self.set_tls_slot(thread_id, index, 0, memory)?;
+        tls.detach_thread(module_id, thread_id, memory).map_err(GuestTebError::Tls)
     }
 
     pub fn set_last_error(
