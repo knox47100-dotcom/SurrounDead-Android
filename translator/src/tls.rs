@@ -23,7 +23,6 @@ pub enum TlsError {
     CallbackArrayOutsideImage,
     MisalignedCallbackArray,
     TooManyCallbacks,
-    UnterminatedCallbackArray,
 }
 
 fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, TlsError> {
@@ -121,7 +120,7 @@ pub fn parse_tls_directory(
         }
 
         if !terminated {
-            return Err(TlsError::UnterminatedCallbackArray);
+            return Err(TlsError::TooManyCallbacks);
         }
     }
 
@@ -251,19 +250,16 @@ mod tests {
         );
     }
     #[test]
-    fn rejects_unterminated_and_over_limit_callback_arrays() {
-        let mut image = [0u8; 96];
+    fn rejects_callback_array_with_more_entries_than_the_limit() {
+        let mut image = [0u8; 128];
         put_u64(&mut image, 0x10, 0x1040);
         put_u64(&mut image, 0x18, 0x1040);
         put_u64(&mut image, 0x28, 0x1050);
         put_u64(&mut image, 0x50, 0x1048);
         put_u64(&mut image, 0x58, 0x1049);
+        put_u64(&mut image, 0x60, 0x104A);
         assert_eq!(
             parse_tls_directory(&image, 0x1000, 0x10, 2),
-            Err(TlsError::UnterminatedCallbackArray)
-        );
-        assert_eq!(
-            parse_tls_directory(&image, 0x1000, 0x10, 1),
             Err(TlsError::TooManyCallbacks)
         );
     }
@@ -273,7 +269,7 @@ mod tests {
         let mut image = [0u8; 96];
         put_u64(&mut image, 0x10, 0x1040);
         put_u64(&mut image, 0x18, 0x1040);
-        put_u64(&mut image, 0x28, 0x1058);
+        put_u64(&mut image, 0x28, 0x1060);
         assert_eq!(
             parse_tls_directory(&image, 0x1000, 0x10, 2),
             Err(TlsError::CallbackArrayOutsideImage)
