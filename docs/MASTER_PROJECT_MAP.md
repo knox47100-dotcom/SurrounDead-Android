@@ -732,3 +732,9 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - `GuestProgram::run_with_services` can route an external indirect CALL target to a registered service, execute it and resume at the guest return address. This is a narrow initial bridge, not a complete Win32 API implementation.
 - Commits: `4c9256b357ceb610ee39b06e21409b3423f9bbf7`, `d2350e1f5b63a60e9358a09b4ba34916a67a3493`, `30fde7fb37cc31f8261243adf6f1c8292aafe81c`, `9cf45b07ddbce05c3659886494bb7ef2fadb6c6c`, `f89a68a192a0df872dc62fa7fa519db0ec071e8c`, `bd89d1302ef27b225a26e0df1ddc0e3507332384`. CI pending.
 - Next: validate, then implement virtual-memory/heap services; many other Windows and Unreal subsystems remain blockers.
+
+
+### Win32 memory-service validation correction
+
+- Service bridge initially failed to compile because its error enum derived Copy over GuestMemoryError; corrected by removing Copy. Four later tests exposed incorrect test fixtures with RSP at 0x8000 instead of the already-pushed return slot 0x7ff8. Fixtures corrected in `736e831b99bb19dde0d3d30957c54b10d6556198`.
+- Full CI is running on `b73e7de7d5444f302662f308e333a70a4002452c`: native `48656043560`, x64 `48656043548`, Android `48656043537`. Details in [WORK_LOG.md](WORK_LOG.md).
