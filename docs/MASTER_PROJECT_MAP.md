@@ -618,3 +618,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - For code commit `014bbe6897e54229e8ae51ed6caf4fbf58c938a4`, push native research run `48651921833` and PR native research run `48651930993` passed, including ARM64 Rust compilation and host translator tests. Push x64 run `48651921856` and PR x64 run `48651930819` passed.
 - Android source-test runs `48651921653` and `48651930876` were still installing Android SDK platform/build tools at the last check; Kotlin unit tests had not started. Keep this explicitly pending until rechecked.
 - Detailed evidence is in [WORK_LOG.md](WORK_LOG.md). No APK packaging occurred.
+
+
+## 47. Register PUSH/POP lowering (2026-12-10)
+
+- Commit `08af53523d1cc05c5b66af707d1f0ebfd42d755b` adds bounded register-only 64-bit x64 `PUSH` and `POP` lowering using X4 as guest RSP. It handles the x86 special cases PUSH RSP and POP RSP and rejects immediate/16-bit forms.
+- Exact instruction-word tests cover normal and RSP-special-case behavior. The README and [WORK_LOG.md](WORK_LOG.md) record the scope.
+- Critical unresolved precondition: X4 must be a host-addressable pointer to mapped guest stack memory. The guest-memory allocator/translator integration is not implemented or proven by this patch. CI has not yet reported for this commit.
+- Next work must resolve/prove guest stack address mapping and execute translated output in a controlled ARM64 harness before broadening stack instruction support.
