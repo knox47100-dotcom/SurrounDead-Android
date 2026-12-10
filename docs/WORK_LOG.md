@@ -385,3 +385,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The returned runtime object retains the service registry for as long as guest code can call its thunk tokens. Unsupported imports fail before any guest image page is mapped.
 - Added tests for a supported Kernel32 import being patched to an intercepted guest thunk and for an unsupported CreateFileW import failing without mapping pages.
 - This is now a connected PE-map + allowlisted-import path for a narrow service subset, not a complete Windows DLL loader or EXE startup: missing APIs, API-set/forwarded exports, TLS callback execution, TEB, unwind/exception runtime, DLL initialization and actual game imports remain unresolved. CI for commit `76c14ff3502dfca0aa4de07d3586beaa6498601f` is running. No APK was built.
+
+
+### 2026-12-10 — guest TEB, TLS-vector integration, and unwind metadata registry
+
+- Added `guest_teb.rs`: a bounded x64 guest TEB memory layout with self pointer, stack bounds, process/thread IDs, TLS vector pointer and LastErrorValue. Each guest thread receives separate TEB/vector mappings; allocation rolls back if the second mapping collides. Teardown validates both mappings before removal.
+- Connected `GuestTlsManager` to the TEB TLS vector: module TLS blocks are attached and published at their assigned index, and detach clears the slot and releases the block. Added per-thread LastErrorValue synchronization helpers between TEB memory and the interpreter context.
+- Added `guest_unwind.rs`: validates a module's runtime-function table and UNWIND_INFO records, checks function ranges/overlap and chained-function references, registers metadata per module, and looks up the unwind record for a guest instruction pointer.
+- Important boundary: the TEB is guest memory only; GS-base installation/GS-relative execution is not implemented. TLS callback addresses are still returned as work items and are not executed. The unwind registry stores/looks up metadata but does not perform stack unwinding, restore nonvolatile registers, dispatch SEH handlers, or run language-specific exception personalities.
+- CI exposed a Rust derive error in the new TEB error enum (it owns non-Copy errors); removed the invalid Copy derive. A fresh compile/test run for the TEB + unwind additions is in progress. Earlier ARM64 compile attempt for the first TEB revision failed for that exact reason; do not count that revision as validated. No APK was built.
