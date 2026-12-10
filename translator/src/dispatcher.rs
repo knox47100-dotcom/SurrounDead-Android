@@ -212,7 +212,25 @@ impl GuestProgram {
 
     /// Invoke a guest DLL entry point using the same Windows x64 ABI as TLS callbacks.
     /// Returns the DllMain BOOL result (nonzero means success); caller context is restored.
+    /// Invoke DllMain without an explicit GS base.
     pub fn run_dll_main(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        entry_point: u64, module_base: u64, reason: u32, reserved: u64,
+        instruction_budget: u64,
+    ) -> Result<(DispatchStop, bool), DispatchError> {
+        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved, instruction_budget, None)
+    }
+
+    /// Invoke DllMain with the calling guest thread's TEB as GS base.
+    pub fn run_dll_main_with_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        entry_point: u64, module_base: u64, reason: u32, reserved: u64,
+        instruction_budget: u64, gs_base: u64,
+    ) -> Result<(DispatchStop, bool), DispatchError> {
+        self.run_dll_main_internal(thread, memory, entry_point, module_base, reason, reserved, instruction_budget, Some(gs_base))
+    }
+
+    fn run_dll_main_internal(
         &self,
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
@@ -221,6 +239,7 @@ impl GuestProgram {
         reason: u32,
         reserved: u64,
         instruction_budget: u64,
+        gs_base: Option<u64>,
     ) -> Result<(DispatchStop, bool), DispatchError> {
         const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
         let original = thread.clone();
@@ -234,7 +253,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = entry_point;
-        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, None) {
+        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None, gs_base) {
             Ok(result) => result,
             Err(error) => { *thread = original; return Err(error); }
         };
