@@ -435,3 +435,13 @@ Only after the real game starts:
 - Static source review reconfirmed the core Unreal blocker: no Unreal project/source or Android-cooked game binaries were present in the supplied inventory. Current repository code is research/diagnostics and does not implement a runtime, renderer, full translator, Pak VFS or game startup.
 - No speculative code edits were made merely to create an appearance of progress. No APK was built. PR #2 remains draft/unmerged.
 - Immediate priority: restore an Actions runner that executes steps, obtain actual Rust/Android test output, and verify both real Pak files. A playable beta additionally requires a viable Android Unreal source build path or a proven game-specific compatibility runtime; see `docs/FIRST_BETA_READINESS.md`.
+
+
+## 33. SAF folder access hardening — task 1 (2026-12-10)
+
+- `GameFolderAccess.resolveDocumentId()` no longer stops at the first child with a matching display name. It collects exact matches and rejects duplicate names as ambiguous, preventing an arbitrary same-name document from being opened.
+- Added the pure `DocumentCandidate` / `selectUniqueDocumentCandidate()` resolver and tests for unique, missing and duplicate matches.
+- `contains()` now converts only `FileNotFoundException` to false. Permission, provider and I/O failures propagate so callers can distinguish operational failures from absent files.
+- The existing path contract is intentionally preserved: leading, trailing and repeated separators are normalized; empty path means the selected root; traversal, NUL and overlong segments are rejected. This avoids changing behavior that existing tests explicitly require.
+- Updated `docs/BUILD_AND_VALIDATION_CHECKLIST.md`. Source changes are committed, but Android unit tests, compilation and real SAF-provider behavior are not yet verified. CI startup failures still prevent claiming a passing build.
+- Task 1 source changes are complete. Next in the agreed order is task 2: restore actual build/test execution and resolve any compiler/test failures exposed by a runner. No Pak/runtime/graphics work was started in this task.
