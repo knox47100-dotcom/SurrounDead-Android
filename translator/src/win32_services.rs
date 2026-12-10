@@ -6,6 +6,7 @@
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_stack::GuestStackError;
 use crate::guest_thread::GuestThreadContext;
+use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
 use std::collections::BTreeMap;
 
 pub const MAX_MEMORY_SERVICE_BYTES: usize = 16 * 1024 * 1024;
@@ -19,6 +20,9 @@ pub enum Win32MemoryService {
     RtlMoveMemory,
     RtlZeroMemory,
     RtlFillMemory,
+    VirtualAlloc,
+    VirtualFree,
+    VirtualProtect,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +34,11 @@ pub enum ServiceError {
     StackPointerMismatch,
     GuestMemory(GuestMemoryError),
     GuestStack(GuestStackError),
+    GuestVirtualMemory(GuestVirtualMemoryError),
+    VirtualMemoryManagerRequired,
+    UnsupportedAllocationType,
+    UnsupportedFreeType,
+    UnsupportedProtection,
 }
 
 impl From<GuestMemoryError> for ServiceError {
@@ -41,6 +50,12 @@ impl From<GuestMemoryError> for ServiceError {
 impl From<GuestStackError> for ServiceError {
     fn from(value: GuestStackError) -> Self {
         Self::GuestStack(value)
+    }
+}
+
+impl From<GuestVirtualMemoryError> for ServiceError {
+    fn from(value: GuestVirtualMemoryError) -> Self {
+        Self::GuestVirtualMemory(value)
     }
 }
 
@@ -78,6 +93,26 @@ impl Win32MemoryServices {
         bridge_address: u64,
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
+    ) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, None)
+    }
+
+    pub fn dispatch_call_with_virtual_memory(
+        &self,
+        bridge_address: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        virtual_memory: &mut GuestVirtualMemory,
+    ) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory))
+    }
+
+    fn dispatch_call_inner(
+        &self,
+        bridge_address: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        mut virtual_memory: Option<&mut GuestVirtualMemory>,
     ) -> Result<(), ServiceError> {
         let service = *self
             .bridges
@@ -136,6 +171,33 @@ impl Win32MemoryServices {
                 }
                 None
             }
+            Win32MemoryService::VirtualAlloc => {
+                if third as u32 != 0x3000 {
+                    return Err(ServiceError::UnsupportedAllocationType);
+                }
+                let access = windows_page_access(thread.gpr[9] as u32)?;
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let requested_base = if destination == 0 { None } else { Some(destination) };
+                let base = vm.allocate(memory, requested_base, checked_length(second)?, access)?;
+                Some(base)
+            }
+            Win32MemoryService::VirtualFree => {
+                if second != 0 || third as u32 != 0x8000 {
+                    return Err(ServiceError::UnsupportedFreeType);
+                }
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                vm.free(memory, destination)?;
+                Some(1)
+            }
+            Win32MemoryService::VirtualProtect => {
+                let new_access = windows_page_access(third as u32)?;
+                let old_protection_address = thread.gpr[9];
+                memory.check_write(old_protection_address, 4)?;
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let old_access = vm.protect(memory, destination, checked_length(second)?, new_access)?;
+                memory.write_u32(old_protection_address, windows_page_protection(old_access)?)?;
+                Some(1)
+            }
         };
 
         thread.stack = next_stack;
@@ -145,6 +207,28 @@ impl Win32MemoryServices {
             thread.gpr[0] = value;
         }
         Ok(())
+    }
+}
+
+fn windows_page_access(protection: u32) -> Result<GuestMemoryAccess, ServiceError> {
+    match protection {
+        0x01 => Ok(GuestMemoryAccess { read: false, write: false, execute: false }), // PAGE_NOACCESS
+        0x02 => Ok(GuestMemoryAccess::READ_ONLY), // PAGE_READONLY
+        0x04 => Ok(GuestMemoryAccess::READ_WRITE), // PAGE_READWRITE
+        0x10 => Ok(GuestMemoryAccess { read: false, write: false, execute: true }), // PAGE_EXECUTE
+        0x20 => Ok(GuestMemoryAccess::READ_EXECUTE), // PAGE_EXECUTE_READ
+        _ => Err(ServiceError::UnsupportedProtection),
+    }
+}
+
+fn windows_page_protection(access: GuestMemoryAccess) -> Result<u32, ServiceError> {
+    match (access.read, access.write, access.execute) {
+        (false, false, false) => Ok(0x01),
+        (true, false, false) => Ok(0x02),
+        (true, true, false) => Ok(0x04),
+        (false, false, true) => Ok(0x10),
+        (true, false, true) => Ok(0x20),
+        _ => Err(ServiceError::UnsupportedProtection),
     }
 }
 
@@ -251,6 +335,63 @@ mod tests {
         assert_eq!(cpu, before);
     }
 
+    #[test]
+    fn virtual_alloc_free_and_protect_use_guest_virtual_allocator() {
+        let mut memory = stack_memory();
+        let mut vm = GuestVirtualMemory::default();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::VirtualAlloc).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0;
+        cpu.gpr[2] = 0x1800;
+        cpu.gpr[8] = 0x3000; // MEM_RESERVE | MEM_COMMIT
+        cpu.gpr[9] = 0x04; // PAGE_READWRITE
+        services.dispatch_call_with_virtual_memory(BRIDGE, &mut cpu, &mut memory, &mut vm).unwrap();
+        let base = cpu.gpr[0];
+        assert_eq!(base % crate::guest_virtual_memory::GUEST_ALLOCATION_GRANULARITY, 0);
+        assert_eq!(vm.allocation(base).unwrap().mapped_size, 0x2000);
+        memory.write_u32(base, 0xAABBCCDD).unwrap();
+
+        services.register(BRIDGE + 1, Win32MemoryService::VirtualProtect).unwrap();
+        memory.map(0x9000, 4, GuestMemoryAccess::READ_WRITE, &[0; 4]).unwrap();
+        cpu.rip = 0x2000;
+        cpu.gpr[1] = base;
+        cpu.gpr[2] = 0x1800;
+        cpu.gpr[8] = 0x02; // PAGE_READONLY
+        cpu.gpr[9] = 0x9000;
+        services.dispatch_call_with_virtual_memory(BRIDGE + 1, &mut cpu, &mut memory, &mut vm).unwrap();
+        assert_eq!(memory.read_u32(0x9000), Ok(0x04));
+        assert_eq!(memory.read_u32(base), Ok(0xAABBCCDD));
+        assert_eq!(memory.write_u32(base, 1), Err(GuestMemoryError::AccessDenied));
+
+        services.register(BRIDGE + 2, Win32MemoryService::VirtualFree).unwrap();
+        cpu.rip = 0x3000;
+        cpu.gpr[1] = base;
+        cpu.gpr[2] = 0;
+        cpu.gpr[8] = 0x8000; // MEM_RELEASE
+        services.dispatch_call_with_virtual_memory(BRIDGE + 2, &mut cpu, &mut memory, &mut vm).unwrap();
+        assert_eq!(vm.allocation_count(), 0);
+        assert_eq!(memory.read(base, 1), Err(GuestMemoryError::UnmappedAddress));
+    }
+
+    #[test]
+    fn virtual_memory_services_reject_wx_and_unsupported_flags() {
+        let mut memory = stack_memory();
+        let mut vm = GuestVirtualMemory::default();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::VirtualAlloc).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[2] = 0x1000;
+        cpu.gpr[8] = 0x3000;
+        cpu.gpr[9] = 0x40; // PAGE_EXECUTE_READWRITE is rejected by W^X policy.
+        let before = cpu.clone();
+        assert_eq!(services.dispatch_call_with_virtual_memory(BRIDGE, &mut cpu, &mut memory, &mut vm), Err(ServiceError::UnsupportedProtection));
+        assert_eq!(cpu, before);
+        assert_eq!(vm.allocation_count(), 0);
+        cpu.gpr[8] = 0x2000; // reserve-only is not implemented by this committed-region model.
+        assert_eq!(services.dispatch_call_with_virtual_memory(BRIDGE, &mut cpu, &mut memory, &mut vm), Err(ServiceError::UnsupportedAllocationType));
+        assert_eq!(vm.allocation_count(), 0);
+    }
     #[test]
     fn service_length_and_bridge_registry_are_bounded() {
         let mut services = Win32MemoryServices::new();
