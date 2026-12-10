@@ -210,7 +210,7 @@ impl GuestUnwindRegistry {
                     let bytes = memory.read(address, 16).map_err(GuestUnwindError::Memory)?;
                     let mut value = [0u8; 16];
                     value.copy_from_slice(&bytes);
-                    xmm[usize::from(code.info)] = u128::from_le_bytes(value);
+                    xmm.xmm[usize::from(code.info)] = u128::from_le_bytes(value);
                 }
                 10 => {
                     let offset = match code.info { 0 => 0u64, 1 => 8u64, _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)) };
