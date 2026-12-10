@@ -187,7 +187,7 @@ object PeMetadataInspector {
                                 continue
                             }
                             val thunkOffset = rvaToOffset(thunkTableRva)
-                            val symbols = ArrayList<String>()
+                            val symbols = ArrayList<ImportedSymbol>()
                             for (thunkIndex in 0 until 4096) {
                                 val entryOffset = thunkOffset + thunkIndex * thunkSize
                                 val value = if (is64) u64(entryOffset) else u32(entryOffset)
@@ -205,7 +205,8 @@ object PeMetadataInspector {
                                     val importName = try {
                                         ascii(rvaToOffset(importNameRva) + 2, 180)
                                     } catch (_: Exception) {
-                                        symbols.add("nombre no disponible (IAT enlazada o RVA no válido)")
+                                        val slotRva = Math.addExact(iatBaseRva, Math.multiplyExact(thunkIndex.toLong(), thunkSize))
+                                        symbols.add(ImportedSymbol("nombre no disponible (IAT enlazada o RVA no válido)", slotRva))
                                         break
                                     }
                                     if (importName.isNotBlank()) {
