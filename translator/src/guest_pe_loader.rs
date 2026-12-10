@@ -228,6 +228,42 @@ mod tests {
     }
 
     #[test]
+    fn integrated_loader_binds_supported_imports_before_mapping_image() {
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let mut image = fixture_image();
+        image.imports.push(PeImport {
+            dll: "KERNEL32.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "VirtualAlloc".into() },
+            iat_rva: 0x2100,
+        });
+        let mut memory = GuestMemory::new();
+        let loaded = load_pe_image_with_win32_imports(image, 0x1_4000_0000, &mut memory).unwrap();
+        assert!(loaded.image.imports_bound);
+        assert_eq!(loaded.image.normal_import_count, 1);
+        let key = "kernel32.dll!VirtualAlloc";
+        let thunk = loaded.imports.bindings().get(key).copied().unwrap();
+        assert_eq!(memory.read_u64(0x1_4000_2100), Ok(thunk));
+        assert!(loaded.imports.contains(thunk));
+    }
+
+    #[test]
+    fn integrated_loader_rejects_unknown_import_before_mapping_any_pages() {
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let mut image = fixture_image();
+        image.imports.push(PeImport {
+            dll: "KERNEL32.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "CreateFileW".into() },
+            iat_rva: 0x2100,
+        });
+        let mut memory = GuestMemory::new();
+        assert!(matches!(
+            load_pe_image_with_win32_imports(image, 0x1_4000_0000, &mut memory),
+            Err(GuestPeLoadError::Win32Imports(_))
+        ));
+        assert_eq!(memory.read(0x1_4000_0000, 1), Err(GuestMemoryError::UnmappedAddress));
+    }
+
+    #[test]
     fn maps_headers_code_and_data_with_distinct_guest_permissions() {
         let mut memory = GuestMemory::new();
         let image = fixture_image();
