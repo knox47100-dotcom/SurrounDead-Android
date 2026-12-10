@@ -111,7 +111,7 @@ object PakPrimaryIndexProbe {
             if (hasFullDirectory) {
                 directoryOffset = reader.int64()
                 directorySize = reader.int64()
-                val directoryHash = ByteArray(20)
+                directoryHash = ByteArray(20)
                 for (i in directoryHash.indices) directoryHash[i] = reader.byte()
                 validateRegion(directoryOffset, directorySize, fileSize, footerOffset)
             }
@@ -171,7 +171,7 @@ object PakPrimaryIndexProbe {
             appendLine("Encoded entries: " + parsed.encodedEntriesSize + " bytes")
             appendLine("Non-encoded files: " + parsed.nonEncodedFiles)
             appendLine("Bytes consumidos: " + parsed.bytesConsumed + "/" + bytes.size)
-            appendLine("Los índices secundarios aún no se leyeron.")
+            appendLine("Índice secundario de rutas: no se decodificó.")
             append(PakDirectoryIndexProbe.inspect(resolver, uri, footer,
                 parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1))
         }
