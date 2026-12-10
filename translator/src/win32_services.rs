@@ -25,6 +25,7 @@ pub enum Win32MemoryService {
     VirtualAlloc,
     VirtualFree,
     VirtualProtect,
+    VirtualQuery,
     GetLastError,
     SetLastError,
     GetCurrentProcessId,
@@ -242,6 +243,28 @@ impl Win32MemoryServices {
                     old_protection,
                 )?;
                 Some(1)
+            }
+            Win32MemoryService::VirtualQuery => {
+                const MEMORY_BASIC_INFORMATION_SIZE: usize = 48;
+                if third < MEMORY_BASIC_INFORMATION_SIZE as u64 {
+                    Some(0)
+                } else {
+                    let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                    if let Some(allocation) = vm.allocation_containing(destination) {
+                        let mut info = [0u8; MEMORY_BASIC_INFORMATION_SIZE];
+                        info[0..8].copy_from_slice(&allocation.base.to_le_bytes());
+                        info[8..16].copy_from_slice(&allocation.base.to_le_bytes());
+                        info[16..20].copy_from_slice(&windows_page_protection(allocation.allocation_access)?.to_le_bytes());
+                        info[24..32].copy_from_slice(&(allocation.mapped_size as u64).to_le_bytes());
+                        info[32..36].copy_from_slice(&0x1000u32.to_le_bytes()); // MEM_COMMIT
+                        info[36..40].copy_from_slice(&windows_page_protection(allocation.access)?.to_le_bytes());
+                        info[40..44].copy_from_slice(&0x20000u32.to_le_bytes()); // MEM_PRIVATE
+                        memory.write(second, &info)?;
+                        Some(MEMORY_BASIC_INFORMATION_SIZE as u64)
+                    } else {
+                        Some(0)
+                    }
+                }
             }
             Win32MemoryService::GetLastError => Some(u64::from(thread.last_error)),
             Win32MemoryService::SetLastError => {
@@ -573,6 +596,48 @@ mod tests {
         assert_eq!(heaps.heap_count(), 0);
         assert_eq!(vm.allocation_count(), 0);
     }
+    #[test]
+    fn virtual_query_reports_interior_address_and_current_protection() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 25, Win32MemoryService::VirtualQuery).unwrap();
+        let mut memory = stack_memory();
+        let mut vm = GuestVirtualMemory::new(0x10000);
+        let base = vm.allocate(&mut memory, None, 0x1800, GuestMemoryAccess::READ_WRITE).unwrap();
+        vm.protect(&mut memory, base, 0x1800, GuestMemoryAccess::READ_ONLY).unwrap();
+        memory.map(0xA000, 0x100, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = base + 0x1000;
+        cpu.gpr[2] = 0xA000;
+        cpu.gpr[8] = 48;
+        services.dispatch_call_with_virtual_memory(BRIDGE + 25, &mut cpu, &mut memory, &mut vm).unwrap();
+        assert_eq!(cpu.gpr[0], 48);
+        assert_eq!(memory.read_u64(0xA000), Ok(base));
+        assert_eq!(memory.read_u64(0xA008), Ok(base));
+        assert_eq!(memory.read_u32(0xA010), Ok(0x04)); // original PAGE_READWRITE
+        assert_eq!(memory.read_u64(0xA018), Ok(0x2000));
+        assert_eq!(memory.read_u32(0xA020), Ok(0x1000)); // MEM_COMMIT
+        assert_eq!(memory.read_u32(0xA024), Ok(0x02)); // current PAGE_READONLY
+        assert_eq!(memory.read_u32(0xA028), Ok(0x20000)); // MEM_PRIVATE
+    }
+
+    #[test]
+    fn virtual_query_returns_zero_for_unknown_region_or_short_buffer() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 26, Win32MemoryService::VirtualQuery).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0xA000, 0x100, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut vm = GuestVirtualMemory::default();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0xDEAD;
+        cpu.gpr[2] = 0xA000;
+        cpu.gpr[8] = 48;
+        services.dispatch_call_with_virtual_memory(BRIDGE + 26, &mut cpu, &mut memory, &mut vm).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
+        cpu.gpr[8] = 47;
+        services.dispatch_call_with_virtual_memory(BRIDGE + 26, &mut cpu, &mut memory, &mut vm).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
+    }
+
     #[test]
     fn virtual_alloc_reserves_large_sparse_regions_without_eager_backing() {
         let mut memory = stack_memory();
