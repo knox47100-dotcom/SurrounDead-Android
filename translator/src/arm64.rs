@@ -289,6 +289,40 @@ pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, Transl
     })
 }
 
+fn arm64_condition(mnemonic: Mnemonic) -> Option<u32> {
+    Some(match mnemonic {
+        Mnemonic::Je => 0,   // EQ
+        Mnemonic::Jne => 1,  // NE
+        Mnemonic::Jae => 2,  // HS: x86 CF=0 after CMP
+        Mnemonic::Jb => 3,   // LO: x86 CF=1 after CMP
+        Mnemonic::Jns => 5,  // PL
+        Mnemonic::Js => 4,   // MI
+        Mnemonic::Jno => 7,  // VC
+        Mnemonic::Jo => 6,   // VS
+        Mnemonic::Ja => 8,   // HI
+        Mnemonic::Jbe => 9,  // LS
+        Mnemonic::Jge => 10, // GE
+        Mnemonic::Jl => 11,  // LT
+        Mnemonic::Jg => 12,  // GT
+        Mnemonic::Jle => 13, // LE
+        _ => return None,
+    })
+}
+
+fn emit_cmp_registers(out: &mut Vec<u8>, lhs: Register, rhs: Register, is_64: bool, offset: usize) -> Result<(), TranslationError> {
+    let rn = if is_64 { gpr64(lhs) } else { gpr32(lhs) }.ok_or(TranslationError {
+        offset,
+        reason: "CMP left operand must be a supported GPR",
+    })?;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "CMP right operand must be a supported GPR",
+    })?;
+    let base = if is_64 { 0xEB00001Fu32 } else { 0x6B00001Fu32 };
+    emit_word(out, base | (rm << 16) | (rn << 5));
+    Ok(())
+}
+
 /// Translate a bounded function containing the existing instruction subset and
 /// direct unconditional jumps whose destinations are instruction boundaries
 /// inside the same function. Branches are emitted as AArch64 B instructions and
@@ -300,7 +334,7 @@ pub fn translate_x64_function_subset(
     let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
     let mut out = Vec::new();
     let mut source_to_dest = BTreeMap::<u64, usize>::new();
-    let mut pending_branches = Vec::<(u64, usize, usize)>::new();
+    let mut pending_branches = Vec::<(u64, usize, usize, Option<u32>)>::new();
     let mut count = 0usize;
 
     while decoder.can_decode() {
@@ -314,17 +348,47 @@ pub fn translate_x64_function_subset(
         }
         source_to_dest.insert(ins.ip(), out.len());
 
-        if ins.mnemonic() == Mnemonic::Jmp
+        let is_direct_branch = matches!(
+            ins.op0_kind(),
+            OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
+        ) && ins.op_count() == 1;
+        if is_direct_branch
             && ins.flow_control() == FlowControl::UnconditionalBranch
-            && ins.op_count() == 1
-            && matches!(
-                ins.op0_kind(),
-                OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
-            )
+            && ins.mnemonic() == Mnemonic::Jmp
         {
             let branch_offset = out.len();
             emit_word(&mut out, 0x14000000); // B; immediate fixed up below.
-            pending_branches.push((ins.near_branch_target(), branch_offset, source_offset));
+            pending_branches.push((ins.near_branch_target(), branch_offset, source_offset, None));
+        } else if is_direct_branch && ins.flow_control() == FlowControl::ConditionalBranch {
+            let condition = arm64_condition(ins.mnemonic()).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "conditional branch is not in the supported CMP/Jcc subset",
+            })?;
+            let branch_offset = out.len();
+            emit_word(&mut out, 0x54000000 | condition); // B.cond
+            pending_branches.push((
+                ins.near_branch_target(),
+                branch_offset,
+                source_offset,
+                Some(condition),
+            ));
+        } else if ins.mnemonic() == Mnemonic::Cmp
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let lhs = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(lhs).is_some() && gpr64(rhs).is_some() {
+                emit_cmp_registers(&mut out, lhs, rhs, true, source_offset)?;
+            } else if gpr32(lhs).is_some() && gpr32(rhs).is_some() {
+                emit_cmp_registers(&mut out, lhs, rhs, false, source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "CMP register width is unsupported",
+                });
+            }
         } else {
             let end_offset = (ins.next_ip() - ip) as usize;
             let translated = translate_x64_subset(&bytes[source_offset..end_offset], ins.ip())
@@ -337,13 +401,13 @@ pub fn translate_x64_function_subset(
         count += 1;
     }
 
-    for (target_ip, branch_offset, source_offset) in pending_branches {
+    for (target_ip, branch_offset, source_offset, condition) in pending_branches {
         let target_offset = source_to_dest
             .get(&target_ip)
             .copied()
             .ok_or(TranslationError {
                 offset: source_offset,
-                reason: "direct JMP target is outside the function or not an instruction boundary",
+                reason: "direct branch target is outside the function or not an instruction boundary",
             })?;
         let delta_bytes = target_offset as i64 - branch_offset as i64;
         if delta_bytes % 4 != 0 {
@@ -353,14 +417,23 @@ pub fn translate_x64_function_subset(
             });
         }
         let delta_words = delta_bytes / 4;
-        if !(-(1 << 25)..(1 << 25)).contains(&delta_words) {
-            return Err(TranslationError {
-                offset: source_offset,
-                reason: "AArch64 direct branch is outside the imm26 range",
-            });
-        }
-        let imm26 = (delta_words as i32 as u32) & 0x03FF_FFFF;
-        let word = 0x14000000 | imm26;
+        let word = if let Some(condition) = condition {
+            if !(-(1 << 18)..(1 << 18)).contains(&delta_words) {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "AArch64 conditional branch is outside the imm19 range",
+                });
+            }
+            0x54000000 | (((delta_words as i32 as u32) & 0x7FFFF) << 5) | condition
+        } else {
+            if !(-(1 << 25)..(1 << 25)).contains(&delta_words) {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "AArch64 direct branch is outside the imm26 range",
+                });
+            }
+            0x14000000 | ((delta_words as i32 as u32) & 0x03FF_FFFF)
+        };
         out[branch_offset..branch_offset + 4].copy_from_slice(&word.to_le_bytes());
     }
 
@@ -402,6 +475,38 @@ mod tests {
             0x4000
         )
         .is_err());
+    }
+
+    #[test]
+    fn translates_cmp_and_conditional_branches() {
+        // cmp rax, rcx; je +1; nop; ret
+        let result = translate_x64_function_subset(
+            &[0x48, 0x39, 0xC8, 0x74, 0x01, 0x90, 0xC3],
+            0x5000,
+        ).unwrap();
+        let words: Vec<u32> = result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words[0], 0xEB01001F); // SUBS XZR, X0, X1
+        assert_eq!(words[1], 0x54000040); // B.EQ +2 words
+        assert_eq!(words[2], 0xD503201F);
+        assert_eq!(words[3], 0xD65F03C0);
+
+        // cmp eax, ecx; jne -1 (to CMP)
+        let loop_result = translate_x64_function_subset(
+            &[0x39, 0xC8, 0x75, 0xFC],
+            0x6000,
+        ).unwrap();
+        let loop_words: Vec<u32> = loop_result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1]);
+    }
+
+    #[test]
+    fn rejects_conditional_branches_without_supported_condition_codes() {
+        // JP depends on x86 parity, which is not represented by ARM NZCV.
+        assert!(translate_x64_function_subset(&[0x7A, 0x00, 0xC3], 0x7000).is_err());
     }
 
     #[test]
