@@ -70,3 +70,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 5. Run relevant CI and inspect job steps/results; distinguish pass, fail, queued and unverified.
 6. Record changed files, commit SHA, test names/results, remaining limitations, and the next single task in this log and master map.
 7. Keep the PR draft and branch unmerged unless the user explicitly approves otherwise.
+
+
+### 2026-12-10 — bounded CDQE translation
+
+- Commit `014bbe6897e54229e8ae51ed6caf4fbf58c938a4`: added the x64 `CDQE` instruction (`48 98`) to the bounded function translator. It sign-extends EAX into RAX using AArch64 `SXTW X0, W0` under the existing register mapping.
+- Added a test that checks the exact emitted instruction words and instruction count, plus fail-closed tests proving operand-size-default `CWDE` and `CDQ` are not accidentally treated as CDQE.
+- Source-level change only at this point. CI for the new commit must complete before calling this increment validated. No full x64 flags/CPU state, dispatcher, ABI or game execution is implied.
+- Next task after CI: inspect the instruction-frequency/unsupported-opcode evidence already available in the repository, then choose one additional isolated instruction. Do not expand implicit sign-extension handling into other operand-size variants without separate semantics and tests.
