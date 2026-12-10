@@ -4,6 +4,7 @@
 //! base, implement arbitrary GS-relative addressing, or emulate the full TEB.
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
 use crate::guest_tls::{GuestTlsAttachment, GuestTlsError, GuestTlsManager};
+use crate::guest_thread::GuestThreadContext;
 
 pub const WINDOWS_X64_TEB_MIN_SIZE: usize = 0x1000;
 pub const WINDOWS_X64_TEB_SELF_OFFSET: u64 = 0x30;
@@ -179,10 +180,35 @@ impl GuestTebManager {
         Ok(memory.read_u32(teb.teb_base + WINDOWS_X64_TEB_LAST_ERROR_OFFSET)?)
     }
 
+    /// Copy LastErrorValue from the CPU context into the guest TEB after a
+    /// dispatched Win32 service updates the thread context.
+    pub fn sync_last_error_from_context(
+        &self,
+        thread: &GuestThreadContext,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestTebError> {
+        self.set_last_error(thread.thread_id, thread.last_error, memory)
+    }
+
+    /// Load the guest TEB LastErrorValue into the interpreter thread context
+    /// before returning from a guest call boundary.
+    pub fn sync_last_error_to_context(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &GuestMemory,
+    ) -> Result<(), GuestTebError> {
+        thread.last_error = self.last_error(thread.thread_id, memory)?;
+        Ok(())
+    }
+
     pub fn destroy_thread(&mut self, thread_id: u32, memory: &mut GuestMemory) -> Result<GuestTeb, GuestTebError> {
-        let teb = self.threads.remove(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        let teb = *self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        // Validate both mappings before mutating either manager state or memory.
+        memory.access(teb.tls_vector_base)?;
+        memory.access(teb.teb_base)?;
         memory.unmap(teb.tls_vector_base)?;
         memory.unmap(teb.teb_base)?;
+        self.threads.remove(&thread_id);
         Ok(teb)
     }
 }
