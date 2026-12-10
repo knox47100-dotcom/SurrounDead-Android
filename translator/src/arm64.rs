@@ -564,7 +564,7 @@ pub fn translate_rip_relative_one(
     }
     let ins = decoder.decode();
     if ins.is_invalid() || ins.len() != bytes.len() || decoder.can_decode()
-        || ins.op_count() != 2 || ins.op1_kind() != OpKind::Memory
+        || ins.op_count() != 2 || !ins.is_ip_rel_memory_operand()
         || ins.memory_base() != Register::RIP || ins.memory_index() != Register::None
     {
         return Err(TranslationError { offset: 0, reason: "expected exactly one supported RIP-relative instruction without index" });
