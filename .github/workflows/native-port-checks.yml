@@ -7,11 +7,13 @@ on:
     paths:
       - "scripts/inspect_unreal_package.py"
       - "tests/**"
+      - "translator/**"
       - ".github/workflows/native-port-checks.yml"
   pull_request:
     paths:
       - "scripts/inspect_unreal_package.py"
       - "tests/**"
+      - "translator/**"
       - ".github/workflows/native-port-checks.yml"
   workflow_dispatch:
 
@@ -33,3 +35,14 @@ jobs:
         run: python -m py_compile scripts/inspect_unreal_package.py tests/test_inspect_unreal_package.py
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+
+  translator-tests:
+    name: Compile and test native x64-to-ARM64 prototype
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Compile and run translator tests
+        run: cargo test --manifest-path translator/Cargo.toml --all-targets
