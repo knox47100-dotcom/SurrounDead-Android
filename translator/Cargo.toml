@@ -6,5 +6,5 @@ license = "MIT"
 description = "Read-only x64 instruction inventory for the SurrounDead Android port feasibility work"
 
 [dependencies]
-iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder"] }
+iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "instr_info"] }
 object = { version = "0.36.7", features = ["read", "pe"] }
