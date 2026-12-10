@@ -250,4 +250,34 @@ mod tests {
             Err(TlsError::InvalidImageRange)
         );
     }
+    #[test]
+    fn rejects_unterminated_and_over_limit_callback_arrays() {
+        let mut image = [0u8; 96];
+        put_u64(&mut image, 0x10, 0x1040);
+        put_u64(&mut image, 0x18, 0x1040);
+        put_u64(&mut image, 0x28, 0x1050);
+        put_u64(&mut image, 0x50, 0x1048);
+        put_u64(&mut image, 0x58, 0x1049);
+        assert_eq!(
+            parse_tls_directory(&image, 0x1000, 0x10, 2),
+            Err(TlsError::UnterminatedCallbackArray)
+        );
+        assert_eq!(
+            parse_tls_directory(&image, 0x1000, 0x10, 1),
+            Err(TlsError::TooManyCallbacks)
+        );
+    }
+
+    #[test]
+    fn rejects_callback_array_that_runs_past_image_end() {
+        let mut image = [0u8; 96];
+        put_u64(&mut image, 0x10, 0x1040);
+        put_u64(&mut image, 0x18, 0x1040);
+        put_u64(&mut image, 0x28, 0x1058);
+        assert_eq!(
+            parse_tls_directory(&image, 0x1000, 0x10, 2),
+            Err(TlsError::CallbackArrayOutsideImage)
+        );
+    }
+
 }
