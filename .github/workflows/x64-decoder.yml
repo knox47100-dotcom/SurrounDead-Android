@@ -15,9 +15,6 @@ on:
       - ".github/workflows/x64-decoder.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -26,17 +23,5 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Normalize Rust formatting
         run: cargo fmt --manifest-path translator/Cargo.toml
-      - name: Commit formatting on branch pushes
-        if: github.event_name == 'push'
-        run: |
-          if git diff --quiet -- translator; then
-            echo "Rust formatting already clean."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add translator
-          git commit -m "chore: rustfmt Rust sources"
-          git push
       - name: Run decoder tests
         run: cargo test --manifest-path translator/Cargo.toml --all-targets
