@@ -963,7 +963,7 @@ mod tests {
         assert_eq!(words, [
             0xB1001400, // ADDS X0, X0, #5
             0x71000C00, // SUBS W0, W0, #3
-            0xF1000900, // SUBS X8, X8, #2
+            0xF1000908, // SUBS X8, X8, #2 (destination register X8)
             0xD65F03C0, // RET
         ]);
     }
