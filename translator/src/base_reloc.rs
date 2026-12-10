@@ -69,7 +69,8 @@ pub fn apply_base_relocations(
             u32::from_le_bytes(directory[cursor + 4..cursor + 8].try_into().unwrap()) as usize;
 
         // A zero-filled tail is directory padding, not a relocation block.
-        if page_rva == 0 && block_size == 0
+        if page_rva == 0
+            && block_size == 0
             && directory[cursor..].iter().all(|byte| *byte == 0)
         {
             break;
@@ -95,7 +96,8 @@ pub fn apply_base_relocations(
             match relocation_type {
                 0 => report.absolute_entries_ignored += 1,
                 3 => {
-                    let end = rva.checked_add(4)
+                    let end = rva
+                        .checked_add(4)
                         .filter(|end| *end <= image.len())
                         .ok_or(BaseRelocationError::TargetOutsideImage)?;
                     let value = u32::from_le_bytes(image[rva..end].try_into().unwrap());
@@ -105,7 +107,8 @@ pub fn apply_base_relocations(
                     });
                 }
                 10 => {
-                    let end = rva.checked_add(8)
+                    let end = rva
+                        .checked_add(8)
                         .filter(|end| *end <= image.len())
                         .ok_or(BaseRelocationError::TargetOutsideImage)?;
                     let value = u64::from_le_bytes(image[rva..end].try_into().unwrap());
