@@ -113,3 +113,20 @@ The SAF inventory now detects a further row in the current directory after reach
 - `contains()` now returns false only for `FileNotFoundException`. Security, provider and I/O failures propagate to the caller rather than being misreported as a missing file.
 - Added pure unit coverage for unique matches, duplicate-name rejection and missing-name handling.
 - Validation status: source updated, but JUnit/Gradle build and real-provider tests are still pending. The GitHub Actions runner startup issue remains a separate blocker; do not mark Gate A or Gate B passed.
+
+
+## Build recovery task 2 — runner-startup blocker confirmed (2026-12-10)
+
+The workflow definitions were reviewed without finding a source-level YAML/configuration defect that explains the observed failures:
+- Android workflow uses `ubuntu-latest`, checkout, stable Rust, Java 17, Android platform 35/NDK 27.2.12479018/CMake 3.22.1, Gradle 8.9, then Cargo and Android build commands.
+- Native research workflow has separate Python and Rust/Android-target jobs.
+- x64 decoder workflow runs Cargo formatting and tests.
+- The Android module uses AGP 8.7.3, Kotlin 2.0.21, compileSdk 35, Java/Kotlin 17 and JUnit 4.13.2. Static inspection alone cannot prove compatibility or compilation.
+
+For commit `78e5d6311d9a44d307650eae67e0e332d618bebf`, the push Android run `48622043069` and PR runs `48622053173` (Android), `48622053383` (native/Python), and `48622053392` (x64 decoder) all failed before the first step. Their jobs report `runner_id: 0`, empty runner names, and empty step lists. The job-log download returns 404 BlobNotFound. Thus no compiler, formatter, Python test, Gradle task or APK packaging command ran.
+
+This repeats the same pre-runner pattern already seen on earlier commits. It is not evidence of a Kotlin/Rust/Python source error, and changing source or pinning random dependency versions would be guesswork. No workflow changes were made because the evidence points to runner provisioning/account/repository Actions configuration rather than a failing build step.
+
+**External gate required:** the repository owner must open the failed run in GitHub Actions and inspect the banner/details for runner provisioning, then check repository Settings → Actions → General (whether Actions are enabled and allowed actions/runners), account billing/Actions minutes or spending limits, and any organization/repository policy restricting hosted runners. If GitHub displays a service-side runner error, wait for service recovery. Once a job actually receives a runner, rerun the affected workflow and capture the first real step failure, if any.
+
+Current result: task 2 has been investigated to the limit of the available repository connection, but cannot be declared complete until a hosted runner executes the workflows. There is no validated diagnostics APK and no playable game APK. Do not proceed to task 3 until Gate A has real test/build output.
