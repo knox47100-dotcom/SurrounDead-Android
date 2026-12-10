@@ -62,3 +62,9 @@ A complete Windows compatibility layer is a major runtime project. The present c
 The Rust inspector now scans up to the first 32 MiB of the PE `.rdata` section for known loader/symbol-resolution names in ASCII and UTF-16LE: LoadLibraryA/W and Ex variants, GetProcAddress, GetModuleHandleA/W, LdrLoadDll, LdrGetProcedureAddress and AddDllDirectory. It reports section-relative offsets and caps matches per encoding.
 
 This is only a static string hint. It can miss strings outside the scanned window or constructed at runtime, and it can report unused strings. It does not prove a call site, recover dynamically requested DLL names, resolve symbols, or execute code. A future step should correlate these hints with disassembly and import/call references before prioritizing any bridge.
+
+## Normal vs delay-load imports
+
+The import-readiness report now accepts both PE normal imports and delay-load imports separately. Each record retains its kind and IAT RVA, so a symbol imported lazily is not silently omitted from the bridge inventory or merged with a normal import at a different IAT slot. Exact duplicate records of the same kind and IAT slot are deduplicated.
+
+This still covers only static PE import descriptors. It does not discover every runtime-generated DLL or symbol request.
