@@ -149,6 +149,31 @@ fn parse_imports(image: &[u8], rva: u32, size: u32) -> Result<Vec<PeImport>, PeI
     Ok(output)
 }
 
+/// Read one PE32+ data-directory RVA/size pair from the file headers.
+/// A directory index beyond NumberOfRvaAndSizes returns (0, 0).
+pub fn read_pe_data_directory(file: &[u8], index: usize) -> Result<(u32, u32), PeImageError> {
+    if file.get(0..2) != Some(b"MZ") { return Err(PeImageError::BadDosSignature); }
+    let pe = u32at(file, 0x3c, "e_lfanew")? as usize;
+    if file.get(pe..pe.checked_add(4).ok_or(PeImageError::BadPeSignature)?) != Some(b"PE\\0\\0") {
+        return Err(PeImageError::BadPeSignature);
+    }
+    let coff = pe.checked_add(4).ok_or(PeImageError::Truncated("COFF"))?;
+    let machine = u16at(file, coff, "machine")?;
+    if machine != AMD64 { return Err(PeImageError::UnsupportedMachine(machine)); }
+    let optional_size = u16at(file, coff + 16, "optional header size")? as usize;
+    let opt = coff.checked_add(20).ok_or(PeImageError::Truncated("optional header"))?;
+    range(file.len(), opt, optional_size, PeImageError::Truncated("optional header"))?;
+    let magic = u16at(file, opt, "optional header magic")?;
+    if magic != PE32_PLUS { return Err(PeImageError::UnsupportedOptionalHeader(magic)); }
+    if optional_size < 112 { return Err(PeImageError::Truncated("PE32+ optional header")); }
+    let count = (u32at(file, opt + 108, "directory count")? as usize)
+        .min(optional_size.saturating_sub(112) / 8);
+    if index >= count { return Ok((0, 0)); }
+    let offset = opt.checked_add(112).and_then(|v| v.checked_add(index.checked_mul(8)?))
+        .ok_or(PeImageError::Truncated("data directory"))?;
+    Ok((u32at(file, offset, "directory RVA")?, u32at(file, offset + 4, "directory size")?))
+}
+
 /// Read the preferred image base from a bounded AMD64 PE32+ header.
 pub fn preferred_image_base(file: &[u8]) -> Result<u64, PeImageError> {
     if file.get(0..2) != Some(b"MZ") { return Err(PeImageError::BadDosSignature); }
