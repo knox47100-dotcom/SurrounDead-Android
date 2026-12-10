@@ -3,6 +3,7 @@ package org.surroundead.android.probe
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import android.provider.DocumentsContract
 import java.io.FileNotFoundException
 
@@ -61,6 +62,37 @@ class GameFolderAccess private constructor(
         false
     }
 
+    /**
+     * Reads a bounded byte range without copying the whole game file.
+     *
+     * The document provider must expose a seekable file descriptor; providers
+     * backed by pipes or virtual streams can reject positional reads. A short
+     * result means EOF was reached before the requested length.
+     */
+    fun readAt(relativeFile: String, offset: Long, length: Int): ByteArray {
+        require(offset >= 0L) { "El desplazamiento no puede ser negativo." }
+        require(length in 0..MAX_READ_BYTES) { "La lectura supera el límite permitido." }
+        require(offset <= Long.MAX_VALUE - length.toLong()) { "Rango de lectura fuera de límites." }
+        if (length == 0) return ByteArray(0)
+
+        openReadOnly(relativeFile).use { descriptor ->
+            val buffer = ByteArray(length)
+            var completed = 0
+            while (completed < length) {
+                val count = Os.pread(
+                    descriptor.fileDescriptor,
+                    buffer,
+                    completed,
+                    length - completed,
+                    offset + completed.toLong()
+                )
+                if (count <= 0) break
+                completed += count
+            }
+            return if (completed == buffer.size) buffer else buffer.copyOf(completed)
+        }
+    }
+
     private fun resolveDocumentId(path: String, allowDirectory: Boolean?): String {
         val segments = path.split('/').filter { it.isNotEmpty() }
         require(segments.none { it == "." || it == ".." }) { "Ruta relativa no válida." }
@@ -106,6 +138,7 @@ class GameFolderAccess private constructor(
         private const val PREFS = "surroundead_game_folder"
         private const val TREE_URI = "tree_uri"
         private const val DIRECTORY_MIME = "vnd.android.document/directory"
+        private const val MAX_READ_BYTES = 1024 * 1024
 
         /** Call with the URI returned by ACTION_OPEN_DOCUMENT_TREE. */
         fun remember(context: Context, uri: Uri): GameFolderAccess {
