@@ -18,6 +18,7 @@ pub mod graphics_profile;
 pub mod guest_memory;
 /// Guest virtual stack bounds and exact architectural RSP updates.
 pub mod guest_stack;
+/// Per-thread guest registers, stack pointer, LastError and identity state.
 pub mod guest_thread;
 pub mod resource_budget;
 pub mod runtime_loader;
