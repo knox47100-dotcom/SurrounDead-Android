@@ -11,6 +11,7 @@ pub mod pe_image;
 #[rustfmt::skip]
 pub mod page_plan;
 pub mod abi_bridge;
+pub mod abi_marshalling;
 pub mod api_requirements;
 pub mod dynamic_load_probe;
 pub mod graphics_profile;
