@@ -85,29 +85,47 @@ fn run() -> Result<(), String> {
     match surroundead_x64_inspector::pe_image::map_pe64_image(&image, image_base) {
         Ok(mapped) => {
             println!("\n=== Mapeo PE64 / inventario de importaciones ===");
-            println!("Base preferida/runtime: 0x{:016X} / 0x{:016X}", mapped.preferred_base, mapped.mapped_base);
-            println!("SizeOfImage: {} bytes; secciones: {}", mapped.size_of_image, mapped.sections.len());
+            println!(
+                "Base preferida/runtime: 0x{:016X} / 0x{:016X}",
+                mapped.preferred_base, mapped.mapped_base
+            );
+            println!(
+                "SizeOfImage: {} bytes; secciones: {}",
+                mapped.size_of_image,
+                mapped.sections.len()
+            );
             println!("Punto de entrada RVA: 0x{:08X}", mapped.entry_point_rva);
-            println!("Reubicaciones aplicadas: DIR64={} HIGHLOW={} ABSOLUTE={}",
+            println!(
+                "Reubicaciones aplicadas: DIR64={} HIGHLOW={} ABSOLUTE={}",
                 mapped.relocation_report.dir64_applied,
                 mapped.relocation_report.highlow_applied,
-                mapped.relocation_report.absolute_entries_ignored);
+                mapped.relocation_report.absolute_entries_ignored
+            );
             println!("Importaciones enumeradas: {}", mapped.imports.len());
             let mut categories = BTreeMap::<String, usize>::new();
             let mut dlls = BTreeMap::<String, usize>::new();
             for import in &mapped.imports {
-                let category = surroundead_x64_inspector::pe_image::classify_import(&import.dll, &import.symbol);
+                let category = surroundead_x64_inspector::pe_image::classify_import(
+                    &import.dll,
+                    &import.symbol,
+                );
                 *categories.entry(format!("{category:?}")).or_insert(0) += 1;
                 *dlls.entry(import.dll.clone()).or_insert(0) += 1;
             }
             println!("DLL importadas:");
-            for (dll, count) in dlls { println!("  {dll}: {count} símbolos"); }
+            for (dll, count) in dlls {
+                println!("  {dll}: {count} símbolos");
+            }
             println!("Familias API (clasificación preliminar, no implementaciones):");
-            for (category, count) in categories { println!("  {category}: {count}"); }
+            for (category, count) in categories {
+                println!("  {category}: {count}");
+            }
         }
         Err(error) => {
             println!("\nMapeo PE64 no completado: {error:?}");
-            println!("El análisis estático x64 continúa; no se afirma que el ejecutable sea cargable.");
+            println!(
+                "El análisis estático x64 continúa; no se afirma que el ejecutable sea cargable."
+            );
         }
     }
 
