@@ -12,7 +12,7 @@ pub const DEFAULT_GUEST_HEAP_BASE: u64 = 0x0000_5000_0000_0000;
 const MAX_AUTO_ALLOCATION_ATTEMPTS: usize = 4096;
 const GUEST_USER_ADDRESS_LIMIT: u64 = 0x0000_7FFF_FFFF_FFFF;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestVirtualMemoryError {
     ZeroSize,
     AddressOverflow,
@@ -85,6 +85,10 @@ impl GuestVirtualMemory {
         let base = if let Some(base) = requested_base {
             if base % GUEST_ALLOCATION_GRANULARITY != 0 {
                 return Err(GuestVirtualMemoryError::UnalignedRequestedBase);
+            }
+            let end = base.checked_add(mapped_size).ok_or(GuestVirtualMemoryError::AddressOverflow)?;
+            if end > GUEST_USER_ADDRESS_LIMIT {
+                return Err(GuestVirtualMemoryError::NoAddressSpace);
             }
             memory.map(base, mapped_size_usize, access, &[])?;
             base
@@ -190,7 +194,7 @@ mod tests {
         assert_eq!(memory.read_u64(base), Ok(0x1122_3344_5566_7788));
         allocator.free(&mut memory, base).unwrap();
         assert_eq!(allocator.allocation_count(), 0);
-        assert_eq!(memory.read_u8_for_test(base), None);
+        assert_eq!(memory.read(base, 1), Err(GuestMemoryError::UnmappedAddress));
     }
 
     #[test]
