@@ -16,6 +16,8 @@ pub mod api_requirements;
 pub mod dynamic_load_probe;
 pub mod graphics_profile;
 pub mod guest_memory;
+/// Maps validated PE images into checked Windows guest virtual memory.
+pub mod guest_pe_loader;
 /// Guest virtual stack bounds and exact architectural RSP updates.
 pub mod guest_stack;
 /// Per-thread guest registers, stack pointer, LastError and identity state.
