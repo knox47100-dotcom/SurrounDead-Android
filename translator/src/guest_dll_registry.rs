@@ -84,6 +84,25 @@ impl GuestDllRegistry {
             .map(Some).map_err(GuestDllError::Dispatch)
     }
 
+    /// Invoke DllMain while supplying the calling guest thread's TEB as GS base.
+    pub fn invoke_entry_point_with_gs_base(
+        &self,
+        name: &str,
+        program: &GuestProgram,
+        thread: &mut GuestThreadContext,
+        memory: &mut crate::guest_memory::GuestMemory,
+        reason: u32,
+        reserved: u64,
+        instruction_budget: u64,
+        gs_base: u64,
+    ) -> Result<Option<(DispatchStop, bool)>, GuestDllError> {
+        let key = normalize_module(name)?;
+        let module = self.modules.get(&key).ok_or(GuestDllError::UnknownModule(key))?;
+        let Some(entry_point) = module.entry_point else { return Ok(None); };
+        program.run_dll_main_with_gs_base(thread, memory, entry_point, module.guest_base,
+            reason, reserved, instruction_budget, gs_base).map(Some).map_err(GuestDllError::Dispatch)
+    }
+
     pub fn entry_point(&self, name: &str) -> Result<Option<u64>, GuestDllError> {
         let key = normalize_module(name)?;
         self.modules.get(&key).map(|module| module.entry_point)
