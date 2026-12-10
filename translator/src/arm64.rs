@@ -548,6 +548,68 @@ pub fn translate_x64_function_subset(
     })
 }
 
+
+/// Translate one RIP-relative LEA or MOV using an explicitly supplied mapped
+/// target address. X16 is reserved as a temporary address register for memory
+/// operations. The caller must obtain mapped_target from the PE image mapper;
+/// this helper never assumes the x64 preferred VA equals the Android address.
+pub fn translate_rip_relative_one(
+    bytes: &[u8],
+    source_ip: u64,
+    mapped_target: u64,
+) -> Result<Translation, TranslationError> {
+    let mut decoder = Decoder::with_ip(64, bytes, source_ip, DecoderOptions::NONE);
+    if !decoder.can_decode() {
+        return Err(TranslationError { offset: 0, reason: "empty RIP-relative instruction" });
+    }
+    let ins = decoder.decode();
+    if ins.is_invalid() || ins.len() != bytes.len() || decoder.can_decode()
+        || ins.op_count() != 2 || ins.op1_kind() != OpKind::Memory
+        || ins.memory_base() != Register::RIP || ins.memory_index() != Register::None
+    {
+        return Err(TranslationError { offset: 0, reason: "expected exactly one supported RIP-relative instruction without index" });
+    }
+
+    let mut out = Vec::new();
+    if ins.mnemonic() == Mnemonic::Lea {
+        if let Some(rd) = gpr64(ins.op0_register()) {
+            emit_mov_imm64(&mut out, rd, mapped_target);
+        } else if let Some(rd) = gpr32(ins.op0_register()) {
+            let value = u32::try_from(mapped_target).map_err(|_| TranslationError {
+                offset: 0, reason: "32-bit LEA mapped target exceeds 32-bit address space",
+            })?;
+            emit_mov_imm32(&mut out, rd, value);
+        } else {
+            return Err(TranslationError { offset: 0, reason: "RIP-relative LEA destination must be a GPR" });
+        }
+    } else if ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Register {
+        let (rt, opcode) = if ins.memory_size() == MemorySize::UInt64 {
+            (gpr64(ins.op0_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 64-bit load destination must be a GPR" })?, 0xF9400000u32)
+        } else if ins.memory_size() == MemorySize::UInt32 {
+            (gpr32(ins.op0_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 32-bit load destination must be a GPR" })?, 0xB9400000u32)
+        } else {
+            return Err(TranslationError { offset: 0, reason: "RIP-relative load width is unsupported" });
+        };
+        emit_mov_imm64(&mut out, 16, mapped_target);
+        emit_word(&mut out, opcode | (16 << 5) | rt);
+    } else if ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory
+        && ins.op1_kind() == OpKind::Register
+    {
+        let (rt, opcode) = if ins.memory_size() == MemorySize::UInt64 {
+            (gpr64(ins.op1_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 64-bit store source must be a GPR" })?, 0xF9000000u32)
+        } else if ins.memory_size() == MemorySize::UInt32 {
+            (gpr32(ins.op1_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 32-bit store source must be a GPR" })?, 0xB9000000u32)
+        } else {
+            return Err(TranslationError { offset: 0, reason: "RIP-relative store width is unsupported" });
+        };
+        emit_mov_imm64(&mut out, 16, mapped_target);
+        emit_word(&mut out, opcode | (16 << 5) | rt);
+    } else {
+        return Err(TranslationError { offset: 0, reason: "RIP-relative opcode is outside LEA/MOV subset" });
+    }
+    Ok(Translation { code: out, instruction_count: 1 })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
