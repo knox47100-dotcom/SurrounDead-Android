@@ -341,3 +341,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Removed obsolete Gate A language that implied building another diagnostics APK. CI remains source/test-only; the user's game files stay external and read-only.
 - The active remaining work is now ordered: (1) real executable loader/import binding/TLS/unwind, (2) CPU execution and Windows runtime/threading, (3) real Pak index/VFS, (4) graphics/audio/input backend, (5) Android APK integration, (6) on-device gameplay proof and optimization.
 - No code capability was promoted to complete by this documentation change. The actual game has not been launched; no playable APK exists.
+
+
+### 2026-12-10 — guest PE image mapping boundary
+
+- Added `translator/src/guest_pe_loader.rs` and exported it from the translator library.
+- New `load_pe_into_guest` pipeline reuses the existing bounded AMD64 PE parser/relocator, optional strict import registry, and page-protection planner, then maps the resulting image into the integer-addressed `GuestMemory` model.
+- The loader groups adjacent pages with identical permissions into separate guest regions, preserving read-only headers, read/execute code, and read/write data; W+X remains rejected by the existing page planner and GuestMemory policy.
+- Guest base must satisfy the Windows 64 KiB allocation granularity. Address arithmetic is checked. If any region mapping collides or fails, previously inserted regions are rolled back. The returned descriptor records entry point, import counts/binding status, and exact region bases; unload removes only those regions.
+- Tests cover page-permission separation, guest reads/writes, code write denial, alignment validation, rollback on a late collision, and unload.
+- This bridges PE image metadata into the sparse guest address space; it does not bind imports unless a complete ABI-compatible registry is supplied, execute the entry point, implement TLS callbacks/unwind, or run Unreal. It is not yet validated against the user's actual EXE because the original game files are not available in the repository/runtime.
+- CI must validate host tests and Android ARM64 compilation for the new module. No APK was built or uploaded.
