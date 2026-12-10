@@ -611,3 +611,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Tests assert exact output words and instruction count. `CWDE` and `CDQ` are explicitly tested as unsupported, preserving fail-closed behavior.
 - The translator README and durable `WORK_LOG.md` now record this increment. CI has not yet been checked for this new commit; treat it as unverified until all relevant jobs finish.
 - This is one instruction-level improvement, not a general x64 execution engine. The next task is selected only after CI and a review of existing instruction-frequency/unsupported-opcode evidence; no duplicate subsystem work.
+
+
+### CDQE CI checkpoint
+
+- For code commit `014bbe6897e54229e8ae51ed6caf4fbf58c938a4`, push native research run `48651921833` and PR native research run `48651930993` passed, including ARM64 Rust compilation and host translator tests. Push x64 run `48651921856` and PR x64 run `48651930819` passed.
+- Android source-test runs `48651921653` and `48651930876` were still installing Android SDK platform/build tools at the last check; Kotlin unit tests had not started. Keep this explicitly pending until rechecked.
+- Detailed evidence is in [WORK_LOG.md](WORK_LOG.md). No APK packaging occurred.
