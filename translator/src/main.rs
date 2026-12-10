@@ -116,7 +116,7 @@ fn run() -> Result<(), String> {
             println!("Importaciones delay-load: {}", mapped.delay_imports.len());
             let mut categories = BTreeMap::<String, usize>::new();
             let mut dlls = BTreeMap::<String, usize>::new();
-            for import in &mapped.imports {
+            for import in mapped.imports.iter().chain(mapped.delay_imports.iter()) {
                 let category = surroundead_x64_inspector::pe_image::classify_import(
                     &import.dll,
                     &import.symbol,
