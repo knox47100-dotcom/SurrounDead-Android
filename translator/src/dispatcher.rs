@@ -316,7 +316,7 @@ mod tests {
     fn dispatches_process_heap_and_heap_alloc_import_calls() {
         let mut program = GuestProgram::new();
         // call [rip+0xA]; mov rcx,rax; call [rip+0xA]; nop
-        program.add_region(0x7000, vec![
+        program.add_region(0x1000, vec![
             0xFF, 0x15, 0x0A, 0, 0, 0,
             0x48, 0x89, 0xC1,
             0xFF, 0x15, 0x0A, 0, 0, 0,
@@ -325,19 +325,19 @@ mod tests {
         let mut memory = stack_memory();
         const GET_PROCESS_HEAP: u64 = 0xFFFF_0000_0000_0300;
         const HEAP_ALLOC: u64 = 0xFFFF_0000_0000_0301;
-        memory.map(0x7010, 8, GuestMemoryAccess::READ_ONLY, &GET_PROCESS_HEAP.to_le_bytes()).unwrap();
-        memory.map(0x7019, 8, GuestMemoryAccess::READ_ONLY, &HEAP_ALLOC.to_le_bytes()).unwrap();
+        memory.map(0x1010, 8, GuestMemoryAccess::READ_ONLY, &GET_PROCESS_HEAP.to_le_bytes()).unwrap();
+        memory.map(0x1019, 8, GuestMemoryAccess::READ_ONLY, &HEAP_ALLOC.to_le_bytes()).unwrap();
         let mut services = Win32MemoryServices::new();
         services.register(GET_PROCESS_HEAP, crate::win32_services::Win32MemoryService::GetProcessHeap).unwrap();
         services.register(HEAP_ALLOC, crate::win32_services::Win32MemoryService::HeapAlloc).unwrap();
         let mut vm = GuestVirtualMemory::default();
         let mut heaps = GuestHeapManager::new();
-        let mut cpu = thread(0x7000);
+        let mut cpu = thread(0x1000);
         cpu.gpr[2] = 0; // HeapAlloc flags
         cpu.gpr[8] = 64; // allocation size
         assert_eq!(
             program.run_with_services_and_runtime(&mut cpu, &mut memory, 8, &services, &mut vm, &mut heaps),
-            Ok(DispatchStop::CodeEnd { rip: 0x7011, steps: 4 })
+            Ok(DispatchStop::CodeEnd { rip: 0x1010, steps: 4 })
         );
         assert_eq!(heaps.heap_count(), 1);
         assert_eq!(vm.allocation_count(), 1);
