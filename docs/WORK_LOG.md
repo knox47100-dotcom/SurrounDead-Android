@@ -78,3 +78,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a test that checks the exact emitted instruction words and instruction count, plus fail-closed tests proving operand-size-default `CWDE` and `CDQ` are not accidentally treated as CDQE.
 - Source-level change only at this point. CI for the new commit must complete before calling this increment validated. No full x64 flags/CPU state, dispatcher, ABI or game execution is implied.
 - Next task after CI: inspect the instruction-frequency/unsupported-opcode evidence already available in the repository, then choose one additional isolated instruction. Do not expand implicit sign-extension handling into other operand-size variants without separate semantics and tests.
+
+### CI checkpoint — CDQE commit `014bbe6897e54229e8ae51ed6caf4fbf58c938a4`
+
+- Push run `48651921856` (x64 instruction inspector checks): **PASS**, including formatting and decoder tests.
+- Push run `48651921833` (native port research): **PASS**, including Android ARM64 Rust compilation, host translator tests, and Python package-inspector tests.
+- PR run `48651930819` (x64 instruction inspector checks): test job **PASS**.
+- PR run `48651930993` (native port research): both jobs **PASS**.
+- Android source/unit-test push run `48651921653` and PR run `48651930876`: still **in progress** at last inspection; both had completed Rust tests and Java/SDK setup, but SDK platform/build-tools installation was still running and Android unit tests had not started. Do not mark Android unit tests passed until the jobs finish.
+- Therefore the new CDQE code has passed the native ARM64 compile and host translator tests. Full Android/Kotlin test status remains pending. No APK was packaged.
