@@ -137,6 +137,37 @@ fn run() -> Result<(), String> {
             for (category, count) in categories {
                 println!("  {category}: {count}");
             }
+
+            // A second, stricter pass groups each imported symbol by the
+            // subsystem required to implement a real Windows-to-Android bridge.
+            // Readiness is a planning classification, not a claim that a bridge
+            // exists or that the game can execute.
+            let requirements =
+                surroundead_x64_inspector::api_requirements::build_import_requirements(
+                    &mapped.imports
+                );
+            let mut readiness = BTreeMap::<String, usize>::new();
+            let mut families = BTreeMap::<String, usize>::new();
+            for requirement in &requirements {
+                *readiness
+                    .entry(format!("{:?}", requirement.readiness))
+                    .or_insert(0) += 1;
+                *families
+                    .entry(format!("{:?}", requirement.family))
+                    .or_insert(0) += 1;
+            }
+            println!("Auditoría de puentes por símbolo importado (solo clasificación):");
+            for (family, count) in families {
+                println!("  {family}: {count} símbolos");
+            }
+            println!("Estado estimado de implementación requerido:");
+            for (state, count) in readiness {
+                println!("  {state}: {count} símbolos");
+            }
+            println!(
+                "Símbolos clasificados: {}. Ninguno se considera implementado por este informe.",
+                requirements.len()
+            );
         }
         Err(error) => {
             println!("\nMapeo PE64 no completado: {error:?}");
