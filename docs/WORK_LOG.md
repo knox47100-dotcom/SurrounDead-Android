@@ -153,3 +153,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Corrected the error derive in `1534e2c55db797f3d4ec5b19df4416f4086d8291`. Push x64 instruction-inspector run `48653579396` then passed formatting and decoder tests. This confirms the type-derive correction on that revision; it does not yet prove the full interpreter/memory test suite.
 - The latest full checks were triggered on `a62c8bbf8d009dbf9b595335fd86b71f615163cf`: push native run `48653695805`, push Android/translator run `48653695876`, push x64 run `48653695946`, and PR runs `48653701783`, `48653701796`, `48653701767`. At last inspection, native ARM64 compilation and Rust/decoder tests were still in progress; Android Kotlin unit tests had not started. Treat all these as pending until rechecked.
 - The compile failure is not hidden: its exact cause and correction are recorded here. No APK was packaged.
+
+
+### 2026-12-10 — guest stack synchronization and direct CALL/RET
+
+- Commit `2848a0a0e0a94f6ce1e967f7d0c2178b55a48486`: added exact-byte guest stack push and checked RSP setter. Exact push does not round the pointer, matching x86 CALL/PUSH behavior.
+- Commits `8117ec0f289bd6b6c6c2b733a8c568bae7990d30` and `828f4236663517c321020e188b0236a4b866653f`: thread-context GPR writes now keep architectural RSP and GuestStack.rsp synchronized and reject out-of-range updates.
+- Commit `a00af7e701c0f8ebe3f7ee443d6920e81297449a`: interpreter now supports direct relative CALL and near RET through checked GuestMemory. CALL pushes next RIP into guest stack memory; RET reads it and restores RSP. Stack mismatch and memory faults fail closed. External targets are returned as dispatcher handoffs.
+- Tests cover internal call/return, external return handoff, read-only stack write failure, RSP mismatch, exact push and RSP synchronization. This still does not provide indirect calls, RET imm16, API dispatch, or a complete call ABI/shadow-space manager.
+- CI for `a00af7e` is running: push native run `48653992852` and x64 inspector run `48653992906`; ARM64 compile and host tests have not completed at the last check.
+- Next: verify these checks, then implement a dispatcher that consumes TransferOutsideCode and resolves translated functions/import bridges without treating external targets as executable bytes in the current slice.
