@@ -17,6 +17,8 @@ pub enum ImportPlanError {
     TooManyImports,
     Unresolved { key: String },
     InvalidIatSlot(u32),
+    NullBridgeAddress { key: String },
+    DuplicateIatSlot(u32),
 }
 
 fn span(total: usize, start: usize, len: usize) -> Result<std::ops::Range<usize>, ImportPlanError> {
@@ -117,9 +119,14 @@ pub fn plan_import_bindings(
     registry: &BTreeMap<String, u64>,
 ) -> Result<ImportBindingPlan, ImportPlanError> {
     let mut writes = Vec::with_capacity(image.imports.len() + delay_imports.len());
+    let mut occupied_slots = std::collections::BTreeSet::new();
     for import in image.imports.iter().chain(delay_imports.iter()) {
         let key = import_key(import);
         let address = *registry.get(&key).ok_or_else(|| ImportPlanError::Unresolved { key: key.clone() })?;
+        if address == 0 { return Err(ImportPlanError::NullBridgeAddress { key }); }
+        if !occupied_slots.insert(import.iat_rva) {
+            return Err(ImportPlanError::DuplicateIatSlot(import.iat_rva));
+        }
         let end = (import.iat_rva as usize).checked_add(8).ok_or(ImportPlanError::InvalidIatSlot(import.iat_rva))?;
         if end > image.image.len() { return Err(ImportPlanError::InvalidIatSlot(import.iat_rva)); }
         writes.push(IatWrite { rva: import.iat_rva, address, key });
@@ -173,6 +180,20 @@ mod tests {
         let mut bytes = img.image.clone();
         apply_import_bindings(&mut bytes, &plan).unwrap();
         assert_eq!(u64::from_le_bytes(bytes[0x2100..0x2108].try_into().unwrap()), 0x70001000);
+    }
+
+    #[test]
+    fn rejects_null_bridge_addresses_and_duplicate_iat_slots() {
+        let img = image();
+        let mut registry = BTreeMap::new();
+        registry.insert("kernel32.dll!VirtualAlloc".into(), 0);
+        assert_eq!(plan_import_bindings(&img, &[], &registry),
+            Err(ImportPlanError::NullBridgeAddress { key: "kernel32.dll!VirtualAlloc".into() }));
+        let mut duplicate = img.clone();
+        duplicate.imports.push(duplicate.imports[0].clone());
+        registry.insert("kernel32.dll!VirtualAlloc".into(), 0x70001000);
+        assert_eq!(plan_import_bindings(&duplicate, &[], &registry),
+            Err(ImportPlanError::DuplicateIatSlot(0x2100)));
     }
 
     #[test]
