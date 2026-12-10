@@ -35,12 +35,20 @@ Therefore:
 - a native route is blocked until a legitimate Android-capable game build path exists;
 - a self-contained compatibility route is a separate engineering investigation, not a guaranteed shortcut and not equivalent to a native port.
 
+### C. Game-specific static recompilation (new research path)
+
+A third route now needs investigation because unofficial Skyrim ports demonstrate static recompilation of a specific PC executable to ARM64 without a general Windows emulator. A separate Skyrim Special Edition project documents x86-64-to-ARM64 recompilation. This is not a drop-in tool: it requires translating the game's machine code and replacing the Windows, graphics, audio, input and runtime interfaces it uses.
+
+For SurrounDead, the route must be assessed against its actual Unreal Engine 5.6 x64 executable, dynamically loaded engine modules, Windows API dependencies, graphics RHI and Pak/IoStore content. The Steam DirectX 12 requirement is not enough to prove the exact runtime path. The Skyrim Direct3D 9 solution cannot simply be reused for this game.
+
+The Android app now contains a bounded, read-only PE metadata probe for up to two EXE files. It reports architecture, PE format, subsystem, section count and ordinary imported DLL names. This is preliminary inventory, not a recompiler and not proof of compatibility. See [STATIC_RECOMPILATION_RESEARCH.md](STATIC_RECOMPILATION_RESEARCH.md).
+
 ## Required engineering gates
 
 1. **Input evidence:** run the read-only package inspector against the user's local copy. Never alter, extract, rename or delete original files.
 2. **Execution model:** document whether a candidate is native ARM64 or a bundled compatibility runtime. Do not blur the distinction.
 3. **Graphics/API:** identify the actual DirectX feature level and graphics backend used by this game build; verify Android Vulkan driver support before selecting a translation path.
-4. **CPU/runtime:** establish whether the Windows x64 executable and required Windows APIs can run on the target ARM64 Android device using a legally usable, distributable stack.
+4. **CPU/runtime:** assess a game-specific x64-to-ARM64 static recompilation path and its Windows API replacements; separately assess any self-contained compatibility runtime only if the user explicitly approves it.
 5. **Assets:** verify that cooked assets can be consumed by the selected runtime without bypassing encryption/DRM or redistributing proprietary content.
 6. **Memory/performance:** test real peak memory, GPU/CPU frame times, thermal throttling, loading and stability on the POCO C71. A 3 GB device is a severe constraint.
 7. **Packaging:** produce one installable APK with no first-run component downloads only after the previous gates pass.
