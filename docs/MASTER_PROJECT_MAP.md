@@ -116,7 +116,7 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 ### Already implemented foundations — do not repeat as standalone tasks
 
 - PE32+ metadata mapping, base-relocation processing for supported relocation types, normal/delay import enumeration and import classification. This is not a complete executable loader or runtime relocation/TLS implementation.
-- TLS directory/callback metadata and TLS layout planning. Actual per-thread TLS allocation, index handling and callback execution remain incomplete.
+- TLS directory/callback metadata, bounded TLS template planning, and a guest static-TLS manager that allocates independent initialized blocks per module/thread, writes the image TLS index, and releases blocks on detach. Windows TEB/TLS-vector access, callback invocation/scheduling, loader notifications and complete thread lifecycle integration remain incomplete.
 - Guest virtual memory, sparse guest pages, bounded VirtualAlloc/VirtualFree/VirtualProtect/VirtualQuery services.
 - Guest heap manager and bounded Heap* services.
 - Basic guest stack/thread context, per-thread LastError and process/thread identity shims.
@@ -128,10 +128,11 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 
 ### Remaining 1 — make the actual executable loadable
 
+- A guest-memory PE image mapping boundary now maps checked image pages with section-derived permissions and rollback; it is not yet a complete EXE/DLL loader.
 - Complete PE image loading for the game's real EXE and required DLLs.
 - Resolve imported and delay-loaded functions to implemented guest services; report unsupported imports explicitly.
 - Complete relocation edge cases and validate the loader against the user's actual executable and dependent DLLs.
-- Implement real guest TLS: per-thread storage, TLS index, zero-fill, callbacks and thread attach/detach.
+- Extend the new per-thread TLS block lifecycle into full Windows semantics: TEB/TLS vector, callbacks and loader notifications on process/thread attach/detach.
 - Register and process x64 unwind metadata; implement the exception path needed by the compiler/runtime.
 - Do not claim this stage complete from static inspection alone.
 
