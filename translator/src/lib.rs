@@ -36,9 +36,6 @@ pub fn is_control_flow(mnemonic: Mnemonic) -> bool {
         mnemonic,
         Mnemonic::Call
             | Mnemonic::Jmp
-            | Mnemonic::Jmp_rel8_16
-            | Mnemonic::Jmp_rel8_32
-            | Mnemonic::Jmp_rel8_64
             | Mnemonic::Jo
             | Mnemonic::Jno
             | Mnemonic::Jb
@@ -87,9 +84,11 @@ mod tests {
 
     #[test]
     fn marks_invalid_opcode_without_panicking() {
-        let bytes = [0x0f, 0x0b]; // UD2 is a valid instruction; test truncated VEX prefix instead.
-        let report = inventory_x64(&bytes[..1], 0x1000);
+        // LOCK ADD register,register is an invalid x64 encoding.
+        let bytes = [0xf0, 0x01, 0xce];
+        let report = inventory_x64(&bytes, 0x1000);
         assert_eq!(report.instruction_count, 1);
+        assert_eq!(report.invalid_count, 1);
     }
 
     #[test]
