@@ -142,6 +142,16 @@ mod tests {
     }
 
     #[test]
+    fn records_direct_calls_and_internal_conditional_branches() {
+        // call back to the first byte; jz back to its own address.
+        let bytes = [0xe8, 0xfb, 0xff, 0xff, 0xff, 0x74, 0xfe];
+        let report = inventory_x64(&bytes, 0x1000);
+        assert_eq!(report.instruction_count, 2);
+        assert_eq!(report.direct_branch_count, 2);
+        assert_eq!(report.internal_branch_count, 2);
+    }
+
+    #[test]
     fn parses_bounded_runtime_function_records() {
         let mut bytes = Vec::new();
         for (begin, end, unwind) in [
