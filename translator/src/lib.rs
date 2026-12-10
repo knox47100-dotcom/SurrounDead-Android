@@ -31,6 +31,7 @@ pub mod interpreter;
 pub mod dispatcher;
 /// Checked guest-call service registry for bounded memory APIs; arbitrary host pointers are never invoked.
 pub mod win32_services;
+pub mod guest_virtual_memory;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
