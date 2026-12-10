@@ -1,68 +1,50 @@
-# SurrounDead-Android
+# SurrounDead Android — native-port track
 
-Experimental Android ARM64 feasibility and device-probe project targeting the POCO C71.
+**Product decision (2026-12-10): native Android port only.**
 
-> **Status: research/bootstrap only.** The Android research app builds in GitHub Actions. It does not yet run SurrounDead and is not a playable port.
+The intended deliverable is a standalone Android APK dedicated to the original SurrounDead: branded for this game, with the game integrated into the package, no user-managed Windows environment, no Wine/Proton/RootFS downloads, and no generic Windows-game launcher as the product.
 
-## Goal
+## Current truth
 
-Investigate whether the original SurrounDead game can lawfully and technically run on Android ARM64, prioritizing the POCO C71 with 3 GB physical RAM. Reduced resolution and graphics quality are acceptable; replacing the original game with a clone is not the goal.
+**There is not yet a SurrounDead Android port.** The previously built PanPlay-based APK is a Windows compatibility launcher and does not meet the product requirement. It is now a frozen research artifact, not the target product. Do not ask users to install RootFS, Proton, or other Windows runtime components as a step toward the requested native port.
 
-The repository preserves a native Android app and adds a device capability report, engineering assessments, a beginner-first interface and CI packaging. It does not contain Unreal Engine or the proprietary game.
+The separate Kotlin/NDK device-probe app is also only a diagnostic tool. Neither APK contains the game.
 
-## Important technical facts
+## Native-port blocker
 
-- Public release information identifies SurrounDead as an Unreal Engine 5.6 title after its 0.8 engine update.
-- POCO's official C71 specification lists UNISOC T7250, 64-bit CPU, Mali-G57 GPU, 3 GB/4 GB LPDDR4X configurations, and Android 15 Go Edition.
-- A public POCO C71 Vulkan validation record identifies the stock Mali-G57 driver as r49p1. It is a baseline graphics validation, not a game benchmark.
-- PanPlay 1.3.1 from `zenithblue-oss/panvk-kbase-android/apps/panvk-launcher` is the leading reusable Windows-compatibility runtime candidate: Wine/Proton, FEX, DXVK, VKD3D-Proton, built-in X server and PanVK. Its release reports Mali-G57 testing on a Lenovo tablet, not the exact POCO C71.
-- FristOneRR PanVK 3.7.0 is an alternative Mali-G57 driver candidate; it documents DXVK 2.7–3.x with FristOneRR Wrapper 3.1.0 for Direct3D 11. The exact POCO C71 firmware is not on its supported-device list.
-- A separate Winlator Mali fork documents Vortek configurations for Mali-G57 / driver 49.x with DXVK and WineD3D.
-- Winlator Mali 1.2.1 is its final release; the developer says work has moved to DXML, a separate Mali-focused Direct3D project that is not yet a verified dependency for this project.
-- Epic's UE 5.6 Android documentation lists SDK 34, NDK r27c, Build-tools 34.0.0 and OpenJDK 21.0.3 as its Android toolchain baseline.
-- Epic's documented Android GPU family list does not explicitly name Mali-G57. Actual device-driver/API compatibility is an open gate.
-- SteamDB marks SurrounDead as Playable on SteamOS and recommends Proton 11.0-2. PanPlay bundles Proton 11.0-2 arm64ec, a useful version match but not proof of ARM64/Mali compatibility. The Windows depot uses `SurrounDead.exe` and `SurrounDead/Binaries/Win64/SurrounDead-Win64-Shipping.exe`, and occupies about 1.87 GiB installed.
-- Steam lists 8 GB RAM as SurrounDead's minimum PC memory requirement. This is not a direct Android requirement, but it is a serious warning for a 3 GB device.
+SurrounDead is a proprietary Unreal Engine 5.6 game. The Windows game folder and its shipping EXE are packaged outputs, not the Unreal project/source. They do not provide the game source, platform build files, plugin source, middleware SDKs, or the authorized ability to create a native Android build.
 
-## Repository contents
+A genuine native port requires an Android-capable UE 5.6 project/build path from the developer/rightsholder, plus permission to build and distribute the required game content. A Windows executable cannot be transformed into a native Android game by wrapping it in an APK, changing its manifest, or lowering graphics settings.
 
-- `android/`: separate Kotlin ARM64 device-probe companion app (`org.surroundead.android.probe`) with JNI/C++ EGL/OpenGL ES and Vulkan capability reports.
-- PanPlay runtime fork: CI checks out a pinned PanVK/PanPlay source revision, applies the SurrounDead package/icon/theme and first D3D11 profile, then builds a download-only alpha shell (`org.surroundead.android`).
-- `.github/workflows/android.yml`: GitHub Actions build for the diagnostic APK plus a separate PanPlay 1.3.1 reference build. The branded PanPlay fork's component-bundled build succeeded in CI run #184. Its APK is 111.33 MB (SHA-256 `03bb918cc915558b587eb276452e15f91ebbd658799674f2f085588bddec66e6`) and includes the ARM64 PanVK driver plus eight verified runtime component archives. It applies the SurrounDead icon/theme, Spanish navigation and first D3D11/DXVK game profile. Rootfs and Proton remain on-demand downloads; the user must supply game files, and the APK has not been tested on the POCO C71.
-- `docs/TECHNICAL_FEASIBILITY.md`: technical assessment and feasibility gates.
-- `docs/DEVICE_PROFILE.md`: POCO C71 hardware facts and unknowns.
-- `docs/LEGAL_BOUNDARIES.md`: project boundaries for proprietary game and engine material, plus runtime dependency licensing.
-- `docs/IMPLEMENTATION_ROADMAP.md`: engineering phases and exit criteria.
-- `docs/PRODUCT_EXPERIENCE.md`: beginner-first product experience, navigation, accessibility and competitor comparison.
-- `docs/PERFORMANCE_STRATEGY.md`: low-memory optimization strategy, profiles, measurement plan and quality gates.
-- `docs/COMPATIBILITY_TEST_MATRIX.md`: PanPlay runtime-base evaluation and PanVK, Vortek, DXVK, WineD3D, Vulkan and D3D12 test matrix.
-- `docs/PORTING_PLAN.md`: original staged porting plan.
-- `android/app/src/main/res/`: original adaptive launcher icon, monochrome variant and dark/amber theme.
+**The next critical dependency is developer/rightsholder cooperation.** Until that is obtained, work may continue on a standalone Android shell, UI/UX, device capability tests, and a documented porting plan, but no build may be labelled a playable port.
 
-## Build
+## Product acceptance criteria
 
-GitHub Actions installs Android SDK platform 35 and Build-tools 35.0.0, uses Java 17 and Gradle 8.9, then builds:
+The final deliverable must meet all of these:
+- One dedicated SurrounDead Android app, not a general Windows-game launcher.
+- Game-specific home screen, artwork/branding, settings and touch controls.
+- Original SurrounDead gameplay and content, not a clone or remake.
+- No separately installed Wine, Proton, RootFS, Box64, DXVK or user-downloaded runtime components.
+- No streaming requirement; execution is local on the device.
+- Game assets/content included only through an authorized build/distribution path.
+- Builds and startup claims backed by CI/device test evidence.
+- POCO C71 is the priority target, but 3 GB physical RAM is a serious feasibility risk; do not promise compatibility before measurement.
 
-```bash
-gradle --no-daemon :android:app:assembleDebug
-```
+## Repository tracks
 
-The workflow installs NDK r27c and CMake 3.22.1, then builds the JNI/C++ EGL/OpenGL ES and Vulkan probes for arm64-v8a. The workflow artifact is a diagnostic shell only, not a game package.
+- `android/`: native Android capability-probe / shell work. This is not the game.
+- PanPlay compatibility fork: retained only for research history; not the requested product and not the native-port delivery path.
+- `docs/TECHNICAL_FEASIBILITY.md`: engineering gates and device constraints.
+- `docs/LEGAL_BOUNDARIES.md`: proprietary game and third-party licensing boundaries.
+- `docs/IMPLEMENTATION_ROADMAP.md`: native-only milestones and hard blockers.
 
-## Native port requirements
+## What is needed to cross the blocker
 
-A native Android build of this exact game requires a lawful Android-capable project/build path for SurrounDead, plus compatible game code, plugins, middleware, platform services and assets. A Windows executable cannot be turned into a native Android port by changing its manifest or copying it into an APK.
+1. Obtain explicit authorization and an Android-capable UE 5.6 project/build handoff from the SurrounDead developer/rightsholder.
+2. Verify that the handoff includes required game code, plugins, middleware and build dependencies.
+3. Build an unmodified ARM64 Android development package from that project.
+4. Resolve Android renderer, shader, input, audio, save and platform-service issues.
+5. Profile and optimize for low-memory devices, then test on the POCO C71.
+6. Package the original game into the dedicated APK only under the rights-holder's distribution terms.
 
-If the original developer cannot provide an authorized Android-capable UE project/build path, Windows compatibility-layer research is a separate fallback experiment. SurrounDead exposes experimental `-force -d3d11` and `-force -vulkan` launch modes. The POCO C71's Mali-G57 r49p1 record and PanPlay's Mali-G57-tested PanVK runtime make D3D11 + DXVK the first experiment, with FristOneRR PanVK, Vortek/WineD3D and Unreal Vulkan as separate alternatives. None is confirmed to run this game on the C71, and the 3 GB RAM constraint remains severe.
-
-## Milestones
-
-1. **Bootstrap and CI:** reproducibly build and archive the Android research APK.
-2. **Device probe:** collect Android API, ABI, memory and graphics feature information without privileged access.
-3. **UE 5.6 gate:** validate toolchain and actual Mali-G57 driver compatibility with a minimal legitimate UE Android project.
-4. **Game-specific gate:** obtain an authorized Android-capable SurrounDead project/build path and resolve dependencies.
-5. **Compatibility fallback:** evaluate D3D11/PanVK/DXVK, Vortek/WineD3D and Unreal Vulkan on the target device.
-6. **Optimization:** only after game startup, profile memory, rendering, CPU/GPU load and thermal behavior.
-7. **Device validation:** record reproducible sustained gameplay tests.
-
-Never describe a successful bootstrap build as a playable port.
+No game binaries, proprietary assets, extracted code, or credentials belong in this repository.
