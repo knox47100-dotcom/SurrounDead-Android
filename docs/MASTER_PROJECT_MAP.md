@@ -707,3 +707,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - Commit `6e11402c63bd4bba43a4b7020c95c015378f7dc8`: x64 inspector run `48654495798` passed; native ARM64 compilation and host translator tests passed in `48654495726`. Android/Kotlin unit tests were still pending SDK installation in `48654495841`.
 - This validates only the bounded checked-memory arithmetic/logical subset. Remaining CPU gaps are listed in [WORK_LOG.md](WORK_LOG.md).
+
+
+## 54. Interpreter stack and immediate operand coverage (2026-12-10)
+
+- Added checked register PUSH/POP using GuestMemory and exact GuestStack updates, including x86 PUSH RSP pre-decrement value and POP RSP replacement semantics. Memory faults and invalid stack values fail closed.
+- Added immediate register MOV, ADD/SUB, CMP and AND/OR/XOR/TEST forms for supported 32/64-bit operands. CI caught an ordering bug where generic MOV dispatch intercepted MOVABS; fixed by handling immediate operands in the unified MOV match in `1ee8046f551951ef1a352138db7c5e7ac1f1028f`.
+- The failing CI on `29e4e0b809852c20402fd852c2f2533df22bb7ae` had 171 passing tests and one MOVABS test failure. Re-run after the fix is required; see [WORK_LOG.md](WORK_LOG.md).
+- The next task after verification is a bounded interpreter dispatcher over registered guest code ranges and explicit external import handoff. Windows API bridges and Unreal startup remain unimplemented.
