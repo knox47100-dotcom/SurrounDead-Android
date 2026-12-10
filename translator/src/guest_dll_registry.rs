@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::import_plan::{import_key, ImportPlanError};
 use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
 use crate::guest_thread::GuestThreadContext;
+use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::pe_exports::{parse_pe_exports, ExportTarget, PeExportError, PeExportTable};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError, PeImport};
 
@@ -34,6 +35,7 @@ pub enum GuestDllError {
     PeImage(PeImageError),
     PeExport(PeExportError),
     Dispatch(DispatchError),
+    GuestMemory(GuestMemoryError),
 }
 
 impl From<ImportPlanError> for GuestDllError { fn from(value: ImportPlanError) -> Self { Self::Import(value) } }
@@ -52,6 +54,29 @@ impl GuestDllRegistry {
     }
 
     pub fn module_count(&self) -> usize { self.modules.len() }
+
+    /// Resolve GetProcAddress' LPCSTR argument directly from bounded guest memory.
+    /// Values <= 0xffff are treated as MAKEINTRESOURCE-style ordinals.
+    pub fn get_proc_address_from_guest(
+        &self, module_base: u64, symbol_pointer: u64, memory: &GuestMemory,
+    ) -> Result<u64, GuestDllError> {
+        if symbol_pointer <= 0xffff {
+            return self.get_proc_address_ordinal(module_base, symbol_pointer as u32);
+        }
+        let mut bytes = Vec::new();
+        for offset in 0..4096u64 {
+            let address = symbol_pointer.checked_add(offset).ok_or(GuestDllError::AddressOverflow)?;
+            let byte = memory.read(address, 1).map_err(GuestDllError::GuestMemory)?[0];
+            if byte == 0 { break; }
+            bytes.push(byte);
+        }
+        if bytes.is_empty() || bytes.len() >= 4096 {
+            return Err(GuestDllError::InvalidForwarder("unterminated or empty guest export name".into()));
+        }
+        let name = std::str::from_utf8(&bytes)
+            .map_err(|_| GuestDllError::InvalidForwarder("non-UTF8 guest export name".into()))?;
+        self.get_proc_address(module_base, name)
+    }
 
     /// Return the guest HMODULE-like base for an already registered module.
     pub fn module_handle(&self, name: &str) -> Result<u64, GuestDllError> {
@@ -342,6 +367,18 @@ mod tests {
         assert_eq!(registry.get_proc_address(0x8000, "Open"), Ok(0x8200));
         assert_eq!(registry.get_proc_address_ordinal(0x8000, 1), Ok(0x8200));
         assert!(matches!(registry.get_proc_address(0x9000, "Open"), Err(GuestDllError::UnknownModule(_))));
+    }
+
+    #[test]
+    fn reads_get_proc_address_name_and_ordinal_from_guest_memory() {
+        use crate::guest_memory::GuestMemoryAccess;
+        let mut registry = GuestDllRegistry::new(4);
+        registry.register_module("sample", 0xA000, 0x1000,
+            exports(&[("Open", 0x200)], &[(1, ExportTarget::ImageRva(0x200))])).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0xB000, 16, GuestMemoryAccess::READ_ONLY, b"Open\\0").unwrap();
+        assert_eq!(registry.get_proc_address_from_guest(0xA000, 0xB000, &memory), Ok(0xA200));
+        assert_eq!(registry.get_proc_address_from_guest(0xA000, 1, &memory), Ok(0xA200));
     }
 
 }
