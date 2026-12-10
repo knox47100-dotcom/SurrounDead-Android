@@ -5,15 +5,17 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import java.util.Locale
 
-/** Read-only inventory: queries document names/types only, never file contents. */
+/** Read-only inventory: queries document names/types and bounded PE metadata only. */
 object GamePackageInspector {
     private const val MAX_DOCUMENTS = 40000
     private const val MAX_DEPTH = 32
+    private const val MAX_EXE_CANDIDATES = 24
     private const val DIRECTORY_MIME = "vnd.android.document/directory"
 
     fun inspect(resolver: ContentResolver, treeUri: Uri): String {
         val counts = linkedMapOf<String, Int>()
         val examples = linkedMapOf<String, MutableList<String>>()
+        val exeCandidates = mutableListOf<Pair<String, Uri>>()
         var visited = 0
         var directories = 0
         var errors = 0
@@ -22,11 +24,10 @@ object GamePackageInspector {
         var hasBuildCs = false
         var hasTargetCs = false
         var hasWindowsExe = false
+        var hasWindowsDll = false
         var hasPak = false
         var hasIoStore = false
         var hasAndroidSo = false
-        var hasWindowsDll = false
-        val peReports = mutableListOf<String>()
         var hasSource = false
         val queue = ArrayDeque<Pair<String, Int>>()
         queue.add(DocumentsContract.getTreeDocumentId(treeUri) to 0)
@@ -67,7 +68,15 @@ object GamePackageInspector {
                                 lower.endsWith(".uplugin") -> { hasUplugin = true; sample("Plugins Unreal") }
                                 lower.endsWith(".build.cs") -> { hasBuildCs = true; sample("Build.cs") }
                                 lower.endsWith(".target.cs") -> { hasTargetCs = true; sample("Target.cs") }
-                                lower.endsWith(".exe") -> {\n                                    hasWindowsExe = true\n                                    sample("Ejecutables Windows")\n                                    if (peReports.size < 2) {\n                                        val fileUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)\n                                        peReports.add("$name\\n" + PeMetadataInspector.inspect(resolver, fileUri))\n                                    }\n                                }\n                                lower.endsWith(".dll") -> { hasWindowsDll = true; sample("DLL de Windows") }\n                                lower.endsWith(".pak") -> { hasPak = true; sample("Contenedores Pak") }
+                                lower.endsWith(".exe") -> {
+                                    hasWindowsExe = true
+                                    sample("Ejecutables Windows")
+                                    if (exeCandidates.size < MAX_EXE_CANDIDATES) {
+                                        exeCandidates.add(name to DocumentsContract.buildDocumentUriUsingTree(treeUri, id))
+                                    }
+                                }
+                                lower.endsWith(".dll") -> { hasWindowsDll = true; sample("DLL de Windows") }
+                                lower.endsWith(".pak") -> { hasPak = true; sample("Contenedores Pak") }
                                 lower.endsWith(".utoc") || lower.endsWith(".ucas") -> { hasIoStore = true; sample("Contenedores IoStore") }
                                 lower.endsWith(".so") -> { hasAndroidSo = true; sample("Bibliotecas nativas") }
                             }
@@ -79,8 +88,19 @@ object GamePackageInspector {
             }
         }
 
+        val peReports = exeCandidates
+            .sortedByDescending { (name, _) ->
+                when {
+                    name.contains("surroundead", true) -> 3
+                    name.contains("shipping", true) -> 2
+                    else -> 1
+                }
+            }
+            .take(2)
+            .map { (name, uri) -> "$name\n" + PeMetadataInspector.inspect(resolver, uri) }
         val sourceIndicators = hasUproject || hasUplugin || hasBuildCs || hasTargetCs || hasSource
         val packagedWindows = hasWindowsExe && (hasPak || hasIoStore)
+
         return buildString {
             appendLine("INVENTARIO DEL JUEGO — SOLO LECTURA")
             appendLine("Documentos examinados: $visited")
@@ -98,6 +118,7 @@ object GamePackageInspector {
             appendLine("Contenedores .pak: $hasPak")
             appendLine("Contenedores IoStore: $hasIoStore")
             appendLine("Bibliotecas Android .so: $hasAndroidSo")
+            appendLine("DLL de Windows .dll: $hasWindowsDll")
             appendLine()
             appendLine("CLASIFICACIÓN")
             appendLine(when {
@@ -110,6 +131,11 @@ object GamePackageInspector {
             if (counts.isEmpty()) appendLine("No se detectaron archivos.")
             counts.entries.sortedByDescending { it.value }.take(30).forEach { (ext, count) ->
                 appendLine(".$ext: $count")
+            }
+            if (peReports.isNotEmpty()) {
+                appendLine()
+                appendLine("METADATOS PE DE LOS EJECUTABLES PRINCIPALES")
+                peReports.forEach { appendLine(it); appendLine() }
             }
             if (examples.isNotEmpty()) {
                 appendLine()
