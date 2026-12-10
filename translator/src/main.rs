@@ -379,21 +379,27 @@ fn run() -> Result<(), String> {
         let mut translated_instructions = 0usize;
         let mut translation_rejections = BTreeMap::<&'static str, usize>::new();
         let mut rip_relative_references = Vec::new();
+        let mut functions_outside_section = 0usize;
+        let mut oversized_functions = 0usize;
+        let mut budget_skipped_functions = 0usize;
 
         for function in runtime_functions.iter() {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
             let end = image_base.saturating_add(u64::from(function.end_rva));
             if begin < section_base || end > section_end || end <= begin {
+                functions_outside_section += 1;
                 continue;
             }
             let start_offset = (begin - section_base) as usize;
             let end_offset = (end - section_base) as usize;
             let length = end_offset - start_offset;
             if length == 0 || length > MAX_FUNCTION_BYTES {
+                oversized_functions += 1;
                 continue;
             }
             if function_bytes.saturating_add(length) > MAX_TEXT_BYTES {
-                break;
+                budget_skipped_functions += 1;
+                continue;
             }
             let function_bytes_slice = &data[start_offset..end_offset];
             translation_attempts += 1;
@@ -454,6 +460,9 @@ fn run() -> Result<(), String> {
                 runtime_function_table.records_examined,
                 MAX_FUNCTIONS
             );
+            println!("Registros omitidos fuera de esta sección: {functions_outside_section}");
+            println!("Funciones omitidas por tamaño individual: {oversized_functions}");
+            println!("Funciones omitidas por presupuesto de análisis: {budget_skipped_functions}");
             println!("Bloques básicos identificados: {cfg_blocks}");
             println!("Aristas de flujo directas/fallthrough: {cfg_edges}");
             println!(
