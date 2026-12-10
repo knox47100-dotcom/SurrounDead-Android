@@ -20,6 +20,8 @@ object GamePackageInspector {
         var visited = 0
         var directories = 0
         var errors = 0
+        var depthLimitReached = false
+        var documentLimitReached = false
         var hasUproject = false
         var hasUplugin = false
         var hasBuildCs = false
@@ -35,7 +37,10 @@ object GamePackageInspector {
 
         while (queue.isNotEmpty() && visited < MAX_DOCUMENTS) {
             val (parentId, depth) = queue.removeFirst()
-            if (depth > MAX_DEPTH) continue
+            if (depth > MAX_DEPTH) {
+                depthLimitReached = true
+                continue
+            }
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
             val projection = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
@@ -98,6 +103,8 @@ object GamePackageInspector {
             }
         }
 
+        if (visited >= MAX_DOCUMENTS && queue.isNotEmpty()) documentLimitReached = true
+
         val peReports = exeCandidates
             .sortedByDescending { (name, _) ->
                 when {
@@ -120,7 +127,8 @@ object GamePackageInspector {
             appendLine("Documentos examinados: $visited")
             appendLine("Carpetas: $directories")
             appendLine("Errores de lectura: $errors")
-            if (visited >= MAX_DOCUMENTS) appendLine("AVISO: límite de seguridad de $MAX_DOCUMENTS documentos alcanzado.")
+            if (documentLimitReached) appendLine("AVISO: se alcanzó el límite de $MAX_DOCUMENTS documentos; el inventario puede estar incompleto.")
+            if (depthLimitReached) appendLine("AVISO: se alcanzó la profundidad máxima de $MAX_DEPTH carpetas; el inventario puede estar incompleto.")
             appendLine()
             appendLine("INDICADORES UNREAL")
             appendLine("Proyecto .uproject: $hasUproject")
