@@ -1,0 +1,10 @@
+[package]
+name = "surroundead-x64-inspector"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Read-only x64 instruction inventory for the SurrounDead Android port feasibility work"
+
+[dependencies]
+iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder"] }
+object = { version = "0.36.7", features = ["read", "pe"] }
