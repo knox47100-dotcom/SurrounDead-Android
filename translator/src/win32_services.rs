@@ -208,7 +208,7 @@ impl Win32MemoryServices {
                 vm.protect_with_output(
                     memory,
                     destination,
-                    checked_length(second)?,
+                    checked_virtual_size(second)?,
                     new_access,
                     old_protection_address,
                     old_protection,
