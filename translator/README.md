@@ -66,3 +66,10 @@ The `pe_image` module now maps an AMD64 PE32+ file into a flat buffer indexed by
 The same module enumerates PE import descriptors, DLL names, name/hint or ordinal thunks, and IAT slot RVAs. A preliminary classifier groups imported symbols into memory, threads, filesystem, networking, graphics, audio, input, security, C runtime, or unknown families. The command-line inspector prints this mapping/import inventory when it can parse the input executable.
 
 **This is not yet a Windows compatibility layer.** Import slots are not bound to working Android functions; no Win32/NT API shims, calling-convention bridge, TLS callbacks, exception/unwind registration, page protections, dynamic loading, or execution entry path are implemented. A successful static map does not mean the game can run. The mapper also has not yet been validated against the user's complete SurrounDead executable/package.
+
+
+## Delay-load imports and fail-closed IAT binding plans
+
+The PE mapper now also parses data-directory index 13 (delay-load imports). It accepts RVA-based delay descriptors and rejects legacy VA-based descriptors rather than guessing how to relocate them. Normal and delay-load imports share a canonical registry key format (`lowercase-dll!Symbol` or `lowercase-dll!#ordinal`).
+
+The `import_plan` module creates an IAT binding plan only when **every** imported symbol has a supplied bridge address. It validates all IAT destinations before producing writes and validates the complete write set before mutating the image, preventing partial IAT binding. This is plumbing, not a Win32 implementation: the repository currently supplies no verified API bridge addresses, so a real game import table remains unresolved and cannot be executed. The mapper reports normal and delay-load import counts separately.
