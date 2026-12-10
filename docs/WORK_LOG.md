@@ -145,3 +145,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tests cover register load/store, indexed addressing, RIP-relative addressing, read-only pages, unmapped reads, and state non-mutation on faults. Guest addresses remain integer VAs and are never dereferenced as host pointers.
 - CI for this newest memory-interpreter change is not yet observed. Host tests and ARM64 compilation must pass before this is considered validated.
 - Next: expand memory operand widths and arithmetic operations only after this subset passes CI; then implement stack and call/return using checked guest memory plus explicit dispatcher state.
+
+
+### CI checkpoint — interpreter integration and compile correction
+
+- Initial interpreter/memory commit `eec6ae3414417ac6c17c022392f5507a8b8eca02` failed CI because `InterpreterError` derived `Copy` while containing non-Copy `GuestMemoryError`. The same build also reported an existing unused-import warning for `PageAccess` in `runtime_memory.rs`.
+- Corrected the error derive in `1534e2c55db797f3d4ec5b19df4416f4086d8291`. Push x64 instruction-inspector run `48653579396` then passed formatting and decoder tests. This confirms the type-derive correction on that revision; it does not yet prove the full interpreter/memory test suite.
+- The latest full checks were triggered on `a62c8bbf8d009dbf9b595335fd86b71f615163cf`: push native run `48653695805`, push Android/translator run `48653695876`, push x64 run `48653695946`, and PR runs `48653701783`, `48653701796`, `48653701767`. At last inspection, native ARM64 compilation and Rust/decoder tests were still in progress; Android Kotlin unit tests had not started. Treat all these as pending until rechecked.
+- The compile failure is not hidden: its exact cause and correction are recorded here. No APK was packaged.
