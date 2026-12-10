@@ -70,14 +70,29 @@ fn run() -> Result<(), String> {
     }
 
     // x64 PE exception metadata stores 12-byte RUNTIME_FUNCTION records in .pdata.
-    let runtime_functions = if let Some(pdata) = pe.section_by_name(".pdata") {
+    let runtime_table = if let Some(pdata) = pe.section_by_name(".pdata") {
         let pdata_bytes = pdata
             .uncompressed_data()
             .map_err(|e| format!("sección .pdata ilegible: {e}"))?;
-        surroundead_x64_inspector::parse_runtime_function_table(&pdata_bytes, MAX_FUNCTIONS)
+        surroundead_x64_inspector::inspect_runtime_function_table(&pdata_bytes, MAX_FUNCTIONS)
     } else {
-        Vec::new()
+        surroundead_x64_inspector::RuntimeFunctionTableReport::default()
     };
+    println!(
+        "\\n=== Tabla .pdata: {} registros disponibles, {} examinados, {} rangos válidos, {} inválidos ===",
+        runtime_table.records_available,
+        runtime_table.records_examined,
+        runtime_table.entries.len(),
+        runtime_table.invalid_records
+    );
+    if runtime_table.truncated_by_limit {
+        println!("ADVERTENCIA: tabla .pdata truncada por el límite de {MAX_FUNCTIONS}; cobertura incompleta.");
+    } else if !runtime_table.terminated_by_zero_record
+        && runtime_table.records_available == runtime_table.records_examined
+    {
+        println!("Tabla .pdata agotada sin registro terminador cero; se procesaron todos los registros completos disponibles.");
+    }
+    let runtime_functions = runtime_table.entries;
     let image_base = pe.relative_address_base();
 
     // Run the bounded PE loader model against the actual input file. The mapped
