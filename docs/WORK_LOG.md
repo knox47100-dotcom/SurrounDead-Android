@@ -193,3 +193,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The immediate-form test run `48654737485` and corresponding Android/native runs `48654737498` / `48654738059` failed on that MOV dispatch ordering (171 tests passed, one failed). This was a real code-path bug, not suppressed. Re-run CI on the fix before marking immediates validated.
 - Current supported interpreter scope now includes register-register and selected immediate 32/64-bit operations; checked memory MOV and arithmetic/logical operations; direct JMP/Jcc/CALL/RET; and checked register PUSH/POP. All other forms remain rejected.
 - Next: verify the immediate fix and PUSH/POP tests, then add a bounded interpreter dispatcher over registered guest code ranges and explicit external import handoff. No real Windows API bridge or Unreal entry-point execution exists yet.
+
+
+### 2026-12-10 — bounded interpreter dispatcher
+
+- Commits `75e1b731a0d85d7a5b6a565d80a3bed0a5111185` and `702255df3cd7f61bc35a95433953a1a6bdbd995b`: added `dispatcher.rs` and exported `GuestProgram`. It registers non-overlapping guest x64 code regions, executes one interpreter step at a time, follows direct branches across registered regions, hands off unmapped targets without invoking them, and stops at code end or an instruction budget.
+- Tests cover cross-region direct JMP, cross-region CALL/RET with checked guest stack, external target handoff, infinite-loop budget exhaustion, and invalid/overlapping code regions.
+- This dispatcher runs the bounded Rust x64 interpreter, not cached ARM64 machine code. It is a control-flow integration proof; it is not the final native translated-code dispatcher and does not implement Windows imports.
+- CI for the dispatcher commits is running: push native run `48655301565` and Android/translator run `48655301619`. ARM64 compile and host tests have not completed at last check.
+- Immediate-form correction commit `1ee8046f551951ef1a352138db7c5e7ac1f1028f` passed x64 decoder checks and native ARM64 compilation/host tests. Android source tests were still running SDK/Gradle setup; focused MOVABS tests are included.
+- Next: verify dispatcher CI, then define a real external import-service registry and bridge invocation contract. The current dispatcher only returns external targets; it never calls them.
