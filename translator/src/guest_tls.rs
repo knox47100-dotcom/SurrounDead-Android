@@ -77,6 +77,9 @@ impl GuestTlsManager {
 
     pub fn module_count(&self) -> usize { self.modules.len() }
     pub fn attachment_count(&self) -> usize { self.attachments.len() }
+    pub fn attached_modules_for_thread(&self, thread_id: u32) -> Vec<(u64, u32)> {
+        self.attachments.keys().filter(|(_, tid)| *tid == thread_id).filter_map(|(module_id, _)| self.modules.get(module_id).map(|module| (*module_id, module.template.tls_index))).collect()
+    }
     pub fn module_tls_index(&self, module_id: u64) -> Option<u32> { self.modules.get(&module_id).map(|module| module.template.tls_index) }
 
     /// Register a parsed TLS template and commit its module index to the loaded
