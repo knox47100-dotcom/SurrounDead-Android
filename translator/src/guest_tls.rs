@@ -321,4 +321,31 @@ mod tests {
         assert_eq!(tls.attach_thread(2, 1, &mut memory),
             Err(GuestTlsError::UnknownModule(2)));
     }
+    #[test]
+    fn invokes_registered_module_tls_callbacks_through_guest_program() {
+        use crate::dispatcher::{DispatchStop, GuestProgram};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut memory = GuestMemory::new();
+        let image_base = 0x1400_0000;
+        mapped_image(&mut memory, image_base);
+        let mut tls = GuestTlsManager::default();
+        tls.register_module(44, image_base, template(4, &[1, 2], &[0x1400_1000]), &mut memory).unwrap();
+        tls.attach_thread(44, 7, &mut memory).unwrap();
+        let mut program = GuestProgram::new();
+        program.add_region(0x1400_1000, vec![0xC3]).unwrap();
+        let mut thread = GuestThreadContext::new(
+            0x1400_2000, GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(), 1, 7,
+        );
+        let outcomes = tls.invoke_callbacks(
+            44, &mut thread, &mut memory, &program,
+            GuestTlsCallbackReason::ThreadAttach, 0, 8,
+        ).unwrap();
+        assert_eq!(outcomes, vec![DispatchStop::ExternalTarget {
+            target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1,
+        }]);
+        assert_eq!(thread.rip, 0x1400_2000);
+        assert_eq!(thread.gpr[4], 0x8000);
+    }
+
 }
