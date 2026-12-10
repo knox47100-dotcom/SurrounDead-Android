@@ -1,4 +1,5 @@
 pub mod arm64;
+pub mod base_reloc;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
