@@ -12,7 +12,7 @@ The user has explicitly ruled out developer contact/cooperation and does not wan
 
 A packaged Windows EXE and Pak/IoStore data cannot be converted into native ARM64 Android code by wrapping them in an APK. A genuine Unreal Android build normally needs an Android-capable Unreal project/build path, game-specific code, plugins, middleware and Android-cooked content. These inputs are not present in the Windows shipping package.
 
-With source handoff and compatibility runtimes excluded, the only independent route is a substantial clean-room implementation of new code and systems. That is closer to rebuilding a game than porting an executable. It must not copy proprietary code or extract/repackage proprietary assets. It is not a fast path to playing the original game.
+A newly researched independent route is game-specific static recompilation: translating the actual x64 executable to ARM64 and replacing the Windows/graphics/audio/input interfaces with native code. Unofficial Skyrim projects demonstrate this technique for specific game builds, including an x86-64 example, but no evidence yet proves it can handle SurrounDead's UE5.6 executable. See STATIC_RECOMPILATION_RESEARCH.md. This route is not a generic Windows emulator, but it is still a large reverse-engineering and compatibility engineering effort.
 
 ## Device constraints
 
@@ -42,14 +42,14 @@ The inspector does not extract, modify, rename or delete files. Its output can h
 | Unreal package inventory | Implemented with tests | Read-only structural classification |
 | Native UE5.6 Android build of original game | Blocked | Project/source/build inputs absent |
 | Generic Windows compatibility runtime | Explicitly out of scope | Not the requested product |
-| Clean-room Android game systems | Not yet implemented | Large independent engineering effort |
+| Game-specific x64-to-ARM64 static recompilation | Initial PE metadata probe implemented | No SurrounDead-specific translation or API coverage proven |\n| Clean-room Android game systems | Not yet implemented | Large independent engineering effort |
 | POCO C71 sustained gameplay | Unknown | No valid gameplay build to test |
 
 ## Next engineering gates
 
 1. Run the read-only inspector on the user's local copy to determine exactly which files and structures exist.
 2. Validate the Android diagnostics APK on the physical POCO C71 and capture actual Vulkan/GLES driver data.
-3. Build an original-code Vulkan renderer test with non-proprietary assets.
+3. Run the in-app PE metadata inventory and identify the exact main executable, machine type and imported DLLs.\n4. Evaluate a game-specific static recompiler and map the Windows/Unreal runtime dependencies.\n5. Build an original-code Vulkan renderer test with non-proprietary assets.
 4. Prototype streaming, collision, movement and touch controls as independent Android-native modules.
 5. Measure memory, CPU/GPU frame time and thermal behavior before expanding scope.
 6. Keep any clean-room prototype clearly distinguished from the original SurrounDead game.
