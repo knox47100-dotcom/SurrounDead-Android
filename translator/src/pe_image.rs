@@ -151,7 +151,7 @@ fn parse_imports(image: &[u8], rva: u32, size: u32) -> Result<Vec<PeImport>, PeI
 pub fn preferred_image_base(file: &[u8]) -> Result<u64, PeImageError> {
     if file.get(0..2) != Some(b"MZ") { return Err(PeImageError::BadDosSignature); }
     let pe = u32at(file, 0x3c, "e_lfanew")? as usize;
-    if file.get(pe..pe.checked_add(4).ok_or(PeImageError::BadPeSignature)?) != Some(b"PE\\0\\0") {
+    if file.get(pe..pe.checked_add(4).ok_or(PeImageError::BadPeSignature)?) != Some(b"PE\0\0") {
         return Err(PeImageError::BadPeSignature);
     }
     let coff = pe.checked_add(4).ok_or(PeImageError::Truncated("COFF"))?;
@@ -164,6 +164,23 @@ pub fn preferred_image_base(file: &[u8]) -> Result<u64, PeImageError> {
     if magic != PE32_PLUS { return Err(PeImageError::UnsupportedOptionalHeader(magic)); }
     if optional_size < 112 { return Err(PeImageError::Truncated("PE32+ optional header")); }
     u64at(file, opt + 24, "image base")
+}
+
+#[cfg(test)]
+mod preferred_base_tests {
+    use super::*;
+    #[test]
+    fn reads_preferred_base_from_valid_pe_header() {
+        let mut b = vec![0u8; 0x200];
+        b[..2].copy_from_slice(b"MZ");
+        b[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        b[0x80..0x84].copy_from_slice(b"PE\\0\\0");
+        b[0x84..0x86].copy_from_slice(&AMD64.to_le_bytes());
+        b[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+        b[0x98..0x9a].copy_from_slice(&PE32_PLUS.to_le_bytes());
+        b[0xb0..0xb8].copy_from_slice(&0x1400_0000_0u64.to_le_bytes());
+        assert_eq!(preferred_image_base(&b), Ok(0x1400_0000_0));
+    }
 }
 
 /// Maps a Windows AMD64 PE32+ file into an image buffer indexed by RVA.
