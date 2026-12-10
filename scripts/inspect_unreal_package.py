@@ -16,10 +16,9 @@ from pathlib import Path
 from typing import Any
 
 PAK_MAGIC = 0x5A6F12E1
-PROJECT_SUFFIXES = {".uproject"}
-SOURCE_MARKERS = {"Source", "Config", "Plugins", "Intermediate", "Build"}
 GAME_EXTENSIONS = {".pak", ".utoc", ".ucas", ".uasset", ".umap", ".ubulk", ".uexp"}
 EXECUTABLE_SUFFIXES = {".exe", ".dll"}
+SOURCE_CODE_SUFFIXES = {".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".inl", ".cs"}
 
 
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
@@ -61,47 +60,56 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
         raise NotADirectoryError(str(root))
 
     files: list[Path] = []
+    directories: list[Path] = []
     for current, dirs, names in os.walk(root, followlinks=False):
         dirs[:] = [name for name in dirs if name not in {".git", ".gradle", "Saved", "DerivedDataCache"}]
         base = Path(current)
+        directories.extend(base / name for name in dirs)
         files.extend(base / name for name in names)
 
     def rel(path: Path) -> str:
         return path.relative_to(root).as_posix()
 
-    projects = [p for p in files if p.suffix.lower() in PROJECT_SUFFIXES]
+    projects = [p for p in files if p.suffix.lower() == ".uproject"]
+    plugin_descriptors = [p for p in files if p.suffix.lower() == ".uplugin"]
+    build_scripts = [
+        p for p in files
+        if p.name.lower() == "build.cs" or p.name.lower().endswith(".target.cs")
+    ]
+    source_dirs = [p for p in directories if p.name.lower() == "source"]
+    source_code_files = [p for p in files if p.suffix.lower() in SOURCE_CODE_SUFFIXES]
+    source_tree_markers = (
+        [rel(p) for p in projects]
+        + [rel(p) for p in plugin_descriptors]
+        + [rel(p) for p in build_scripts]
+        + [
+            rel(directory)
+            for directory in source_dirs
+            if any(
+                candidate.is_file()
+                and candidate.suffix.lower() in SOURCE_CODE_SUFFIXES
+                for candidate in files
+                if directory in candidate.parents
+            )
+        ]
+    )
+    # A Source directory counts only when it actually contains source files.
+    source_tree_markers = list(dict.fromkeys(source_tree_markers))
+
     build_versions = [
         p for p in files
-        if p.name.lower() == "build.version" and
-        ("engine/build" in rel(p).lower() or rel(p).lower() == "build.version")
+        if p.name.lower() == "build.version"
+        and ("engine/build" in rel(p).lower() or rel(p).lower() == "build.version")
     ]
     version_data = next((read_build_version(p) for p in build_versions if read_build_version(p)), None)
 
-    buckets: dict[str, list[Path]] = {
-        "executables": [], "pak": [], "containers": [], "loose_assets": [],
-        "android_native_libraries": [], "source_indicators": [],
-    }
-    for path in files:
-        suffix = path.suffix.lower()
-        low = rel(path).lower()
-        if suffix == ".exe":
-            buckets["executables"].append(path)
-        elif suffix == ".pak":
-            buckets["pak"].append(path)
-        elif suffix in {".utoc", ".ucas"}:
-            buckets["containers"].append(path)
-        elif suffix in {".uasset", ".umap", ".ubulk", ".uexp"}:
-            buckets["loose_assets"].append(path)
-        elif suffix == ".so":
-            buckets["android_native_libraries"].append(path)
-        if path.name in SOURCE_MARKERS or suffix in {".uproject", ".uplugin", ".target.cs"}:
-            buckets["source_indicators"].append(path)
+    executables = [p for p in files if p.suffix.lower() == ".exe"]
+    pak_files = [p for p in files if p.suffix.lower() == ".pak"]
+    containers = [p for p in files if p.suffix.lower() in {".utoc", ".ucas"}]
+    loose_assets = [p for p in files if p.suffix.lower() in {".uasset", ".umap", ".ubulk", ".uexp"}]
+    android_libraries = [p for p in files if p.suffix.lower() == ".so"]
 
-    source_tree_markers = [
-        rel(p) for p in files
-        if p.name in {"Build.cs", "Target.cs"} or p.suffix.lower() in {".uproject", ".uplugin"}
-    ]
-    win64_exes = [rel(p) for p in buckets["executables"] if "win64" in rel(p).lower()]
+    win64_exes = [rel(p) for p in executables if "win64" in rel(p).lower()]
     pak_details = [
         {
             "path": rel(p),
@@ -109,11 +117,11 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
             "standard_footer_magic_found": has_pak_footer_magic(p),
             **({"sha256": sha256_file(p)} if include_hashes else {}),
         }
-        for p in buckets["pak"]
+        for p in pak_files
     ]
 
-    packaged_windows = bool(buckets["executables"] and (buckets["pak"] or buckets["containers"]))
-    project_available = bool(projects or source_tree_markers)
+    packaged_windows = bool(executables and (pak_files or containers))
+    project_available = bool(source_tree_markers)
     if project_available:
         assessment = "project_or_source_indicators_found"
     elif packaged_windows:
@@ -127,23 +135,27 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
         "assessment": assessment,
         "engine_build_version": version_data,
         "project_descriptors": [rel(p) for p in projects],
+        "plugin_descriptors": [rel(p) for p in plugin_descriptors],
         "source_tree_indicators": source_tree_markers[:200],
-        "windows_executables": [rel(p) for p in buckets["executables"]],
+        "source_code_files": [rel(p) for p in source_code_files[:500]],
+        "windows_executables": [rel(p) for p in executables],
         "win64_executables": win64_exes,
         "pak_files": pak_details,
         "io_store_containers": [
             {"path": rel(p), "size_bytes": p.stat().st_size}
-            for p in buckets["containers"]
+            for p in containers
         ],
         "loose_unreal_assets": [
             {"path": rel(p), "size_bytes": p.stat().st_size}
-            for p in buckets["loose_assets"][:500]
+            for p in loose_assets[:500]
         ],
-        "android_shared_libraries": [rel(p) for p in buckets["android_native_libraries"]],
+        "android_shared_libraries": [rel(p) for p in android_libraries],
         "file_count": len(files),
+        "directory_count": len(directories),
         "notes": [
             "This is a structural inventory, not a game decompiler.",
             "A .pak/.utoc/.ucas file is not an Unreal project or Android build target.",
+            "A Source directory is reported only when source-code files are present.",
             "No game content is extracted, modified, or redistributed.",
             "Absence of source indicators does not prove source code does not exist elsewhere.",
         ],
