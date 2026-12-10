@@ -163,3 +163,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tests cover internal call/return, external return handoff, read-only stack write failure, RSP mismatch, exact push and RSP synchronization. This still does not provide indirect calls, RET imm16, API dispatch, or a complete call ABI/shadow-space manager.
 - CI for `a00af7e` is running: push native run `48653992852` and x64 inspector run `48653992906`; ARM64 compile and host tests have not completed at the last check.
 - Next: verify these checks, then implement a dispatcher that consumes TransferOutsideCode and resolves translated functions/import bridges without treating external targets as executable bytes in the current slice.
+
+
+### CI checkpoint — CALL/RET and stack synchronization corrections
+
+- Initial CALL/RET build `a00af7e701c0f8ebe3f7ee443d6920e81297449a` failed compilation because `sub_gpr` still called the renamed `write_gpr_result`. Corrected in `9e304d9d1a13298816ab5639e786acc40ab45719`.
+- The next host run `48654114298` passed ARM64 compilation and reached host tests: 166 passed, 1 failed. The only failure was a test fixture initializing RSP beyond the stack's declared end (0x2004 while the range ended at 0x2000), not an interpreter execution assertion. Corrected fixture in `546d236811307abb235de9ba2fda94e23e8584fe` to start inside bounds and retain the exact 8-byte push assertion.
+- The Android/translator run `48654114150` also failed at the same single Rust test, so Android unit tests were skipped. Re-run full checks after the fixture correction; do not mark CALL/RET validated yet.
