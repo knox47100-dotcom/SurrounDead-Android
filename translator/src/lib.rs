@@ -123,6 +123,35 @@ pub fn inventory_semantics_x64(bytes: &[u8], ip: u64) -> SemanticReport {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RipRelativeReference {
+    pub instruction_offset: usize,
+    pub instruction_len: usize,
+    pub target_address: u64,
+    pub mnemonic: String,
+}
+
+/// Enumerates RIP-relative memory references in a bounded x64 code range.
+/// The returned target is the original x64 virtual address; it must be mapped
+/// to the corresponding runtime data address by a future PE loader/relocator.
+pub fn collect_rip_relative_references(bytes: &[u8], ip: u64) -> Vec<RipRelativeReference> {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut references = Vec::new();
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        if instruction.is_invalid() || !instruction.is_ip_rel_memory_operand() {
+            continue;
+        }
+        references.push(RipRelativeReference {
+            instruction_offset: (instruction.ip() - ip) as usize,
+            instruction_len: instruction.len(),
+            target_address: instruction.ip_rel_memory_address(),
+            mnemonic: format!("{:?}", instruction.mnemonic()),
+        });
+    }
+    references
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BasicBlock {
     pub start_ip: u64,
     pub end_ip: u64,
@@ -298,6 +327,23 @@ mod tests {
         assert_eq!(report.instruction_count, 2);
         assert_eq!(report.direct_branch_count, 2);
         assert_eq!(report.internal_branch_count, 2);
+    }
+
+    #[test]
+    fn collects_rip_relative_memory_targets_without_rewriting_code() {
+        // mov rax, [rip+0x10] at 0x1000; target = next_ip + 0x10.
+        let refs = collect_rip_relative_references(&[0x48, 0x8B, 0x05, 0x10, 0, 0, 0], 0x1000);
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].instruction_offset, 0);
+        assert_eq!(refs[0].instruction_len, 7);
+        assert_eq!(refs[0].target_address, 0x1017);
+        assert_eq!(refs[0].mnemonic, "Mov");
+
+        // lea rcx, [rip-4] resolves to the next instruction minus four.
+        let lea = collect_rip_relative_references(&[0x48, 0x8D, 0x0D, 0xFC, 0xFF, 0xFF, 0xFF], 0x2000);
+        assert_eq!(lea.len(), 1);
+        assert_eq!(lea[0].target_address, 0x2003);
+        assert_eq!(lea[0].mnemonic, "Lea");
     }
 
     #[test]
