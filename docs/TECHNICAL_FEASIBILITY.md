@@ -167,3 +167,9 @@ Stop claiming native-port progress if:
 - CPU/GPU performance or sustained thermals prevent playable frame pacing.
 
 A hard stop on this device does not invalidate the research; it produces a documented feasibility result.
+
+### SurrounDead-branded PanPlay fork build
+
+CI run #174 successfully applied the SurrounDead identity and first game-profile patch to the pinned PanPlay source and built the alpha APK. The inspected APK is 90,242,233 bytes, SHA-256 `cf47b2049b641a5c9c2edc260902975c217acf329734c4bfec5afe8b92d05497`. Its binary Android manifest identifies package `org.surroundead.android`; it includes AArch64 `libpanvklauncher.so`, `libwinlator.so` and the 34.85 MB AArch64 PanVK driver. The APK archive integrity test passed.
+
+The fork applies the survival-beacon launcher icon, dark/amber Material 3 palette, Spanish navigation labels and a SurrounDead game-import profile that pre-fills `-force -d3d11`, 30 FPS and 1280×720, with DXVK selected for the initial test. The profile is explicitly labelled unverified. This build still uses `-PbundleComponents=false`, so it does not include FEX, DXVK, VKD3D, audio or rootfs runtime bundles; it is an interface/runtime shell, not a playable SurrounDead APK.
