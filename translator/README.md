@@ -78,3 +78,10 @@ The `import_plan` module creates an IAT binding plan only when **every** importe
 ## Page protection planning
 
 The `page_plan` module derives 4 KiB (or caller-selected power-of-two) page access from PE headers and section characteristics. It merges section access at page granularity, bounds-checks every section, and rejects writable+executable pages (W^X). The inspector prints the resulting read/write/execute page counts. This is a planning and validation layer only: it does not call Android `mmap`, `mprotect`, or `munmap`, does not reserve a guest address range, and does not make PE code executable.
+
+
+## Explicitly rebased RIP-relative LEA/MOV proof
+
+The ARM64 encoder now has a single-instruction helper for a narrow but important case: RIP-relative `LEA`, 32/64-bit `MOV` loads, and 32/64-bit `MOV` stores with no index register. The caller must supply the already-rebased Android address for the referenced target. Memory operations materialize that address in reserved temporary register X16 and then issue an ARM64 load/store; LEA materializes it directly in its destination register. Unsupported opcodes, widths, indexed addressing, malformed byte spans, and 32-bit address overflow are rejected.
+
+This helper is intentionally **not automatically wired into whole-function translation**: doing so safely requires the loader's preferred-base/mapped-base map and a code-cache layout, plus a guarantee that X16 is reserved across all translated guest code. It currently handles one instruction at a time and does not translate RIP-relative atomics, SIMD, indirect control flow, or arbitrary memory forms. Its tests validate emitted instruction words and bounds/rejection behavior, not end-to-end execution.
