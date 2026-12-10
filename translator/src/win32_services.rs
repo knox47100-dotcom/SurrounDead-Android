@@ -26,6 +26,7 @@ pub enum Win32MemoryService {
     VirtualFree,
     VirtualProtect,
     VirtualQuery,
+    GetSystemInfo,
     GetLastError,
     SetLastError,
     GetCurrentProcessId,
@@ -265,6 +266,24 @@ impl Win32MemoryServices {
                         Some(0)
                     }
                 }
+            }
+            Win32MemoryService::GetSystemInfo => {
+                // Windows x64 SYSTEM_INFO is 48 bytes. Report the guest architecture,
+                // not the ARM64 host running this compatibility layer.
+                let mut info = [0u8; 48];
+                info[0..2].copy_from_slice(&9u16.to_le_bytes()); // PROCESSOR_ARCHITECTURE_AMD64
+                info[2..4].copy_from_slice(&0u16.to_le_bytes());
+                info[4..8].copy_from_slice(&4096u32.to_le_bytes()); // dwPageSize
+                info[8..16].copy_from_slice(&0x0000_0000_0001_0000u64.to_le_bytes());
+                info[16..24].copy_from_slice(&0x0000_7FFF_FFFE_FFFFu64.to_le_bytes());
+                info[24..32].copy_from_slice(&1u64.to_le_bytes()); // one virtual processor
+                info[32..36].copy_from_slice(&1u32.to_le_bytes());
+                info[36..40].copy_from_slice(&8664u32.to_le_bytes()); // PROCESSOR_INTEL_386-compatible AMD64 id
+                info[40..44].copy_from_slice(&65536u32.to_le_bytes()); // allocation granularity
+                info[44..46].copy_from_slice(&6u16.to_le_bytes());
+                info[46..48].copy_from_slice(&0u16.to_le_bytes());
+                memory.write(destination, &info)?;
+                None
             }
             Win32MemoryService::GetLastError => Some(u64::from(thread.last_error)),
             Win32MemoryService::SetLastError => {
@@ -509,6 +528,23 @@ mod tests {
             assert_eq!(cpu.gpr[0], expected);
         }
     }
+    #[test]
+    fn get_system_info_reports_windows_x64_guest_not_arm64_host() {
+        let mut memory = stack_memory();
+        memory.map(0xA000, 48, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 27, Win32MemoryService::GetSystemInfo).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0xA000; // LP_SYSTEM_INFO in RCX
+        services.dispatch_call(BRIDGE + 27, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read_u16(0xA000), Ok(9)); // AMD64 guest
+        assert_eq!(memory.read_u32(0xA004), Ok(4096));
+        assert_eq!(memory.read_u32(0xA020), Ok(1)); // processor count
+        assert_eq!(memory.read_u32(0xA024), Ok(8664));
+        assert_eq!(memory.read_u32(0xA028), Ok(65536));
+        assert_eq!(cpu.rip, 0x1234);
+    }
+
     #[test]
     fn virtual_alloc_free_and_protect_use_guest_virtual_allocator() {
         let mut memory = stack_memory();
