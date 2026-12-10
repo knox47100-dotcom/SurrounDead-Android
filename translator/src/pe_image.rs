@@ -316,4 +316,37 @@ mod tests {
         let s=ImportedSymbol::Name{hint:0,name:"VirtualAlloc".into()};
         assert_eq!(classify_import("KERNEL32.dll",&s),ImportCategory::Memory);
     }
+    #[test]
+    fn parses_named_imports_and_iat_rvas() {
+        let mut b = fixture();
+        let opt = 0x98;
+        // IMAGE_DIRECTORY_ENTRY_IMPORT: RVA 0x2000, one descriptor + terminator.
+        p32(&mut b, opt + 112 + 8, 0x2000);
+        p32(&mut b, opt + 112 + 12, 40);
+        // .rdata raw offset 0x400 corresponds to RVA 0x2000.
+        p32(&mut b, 0x400, 0x2040); // OriginalFirstThunk
+        p32(&mut b, 0x40c, 0x2020); // DLL name
+        p32(&mut b, 0x410, 0x2050); // FirstThunk
+        b[0x420..0x42c].copy_from_slice(b"KERNEL32.dll\0");
+        p64(&mut b, 0x440, 0x2060);
+        p64(&mut b, 0x450, 0x2060);
+        p16(&mut b, 0x470, 7);
+        b[0x472..0x47e].copy_from_slice(b"VirtualAlloc\0");
+        let mapped = map_pe64_image(&b, 0x140000000).unwrap();
+        assert_eq!(mapped.imports.len(), 1);
+        assert_eq!(mapped.imports[0].dll, "KERNEL32.dll");
+        assert_eq!(mapped.imports[0].iat_rva, 0x2050);
+        assert_eq!(mapped.imports[0].symbol,
+            ImportedSymbol::Name { hint: 7, name: "VirtualAlloc".into() });
+        assert_eq!(classify_import(&mapped.imports[0].dll, &mapped.imports[0].symbol), ImportCategory::Memory);
+    }
+
+    #[test]
+    fn rejects_truncated_import_directory() {
+        let mut b = fixture();
+        p32(&mut b, 0x98 + 112 + 8, 0x2ff0);
+        p32(&mut b, 0x98 + 112 + 12, 40);
+        assert_eq!(map_pe64_image(&b, 0x140000000), Err(PeImageError::DirectoryOutsideImage));
+    }
+
 }
