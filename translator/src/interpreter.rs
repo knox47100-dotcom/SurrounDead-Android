@@ -6,6 +6,7 @@
 //! services are rejected; unsupported instructions never partially update state.
 
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
+use crate::guest_stack::GuestStackError;
 use crate::guest_thread::{GuestThreadContext, ThreadExecutionError};
 use crate::x64_flags::{FlagError, X64Condition, X64Flags};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, MemorySize, Mnemonic, OpKind, Register};
@@ -30,6 +31,8 @@ pub enum InterpreterError {
     UnsupportedRegister,
     ThreadExecution(ThreadExecutionError),
     GuestMemory(GuestMemoryError),
+    GuestStack(GuestStackError),
+    StackPointerMismatch,
     Flags(FlagError),
 }
 
@@ -48,6 +51,12 @@ impl From<FlagError> for InterpreterError {
 impl From<GuestMemoryError> for InterpreterError {
     fn from(value: GuestMemoryError) -> Self {
         Self::GuestMemory(value)
+    }
+}
+
+impl From<GuestStackError> for InterpreterError {
+    fn from(value: GuestStackError) -> Self {
+        Self::GuestStack(value)
     }
 }
 
@@ -116,12 +125,10 @@ fn write_register(
     width: u32,
     value: u64,
 ) -> Result<(), InterpreterError> {
-    let slot = thread.gpr.get_mut(index).ok_or(InterpreterError::UnsupportedRegister)?;
-    *slot = match width {
-        32 => value & 0xffff_ffff,
-        64 => value,
-        _ => return Err(InterpreterError::UnsupportedRegister),
-    };
+    if !matches!(width, 32 | 64) {
+        return Err(InterpreterError::UnsupportedRegister);
+    }
+    thread.write_gpr_value(index, value, width)?;
     Ok(())
 }
 
@@ -269,7 +276,8 @@ fn step_inner(
     {
         let dst = gpr64(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
         let src = gpr32(ins.op1_register()).ok_or(InterpreterError::UnsupportedRegister)?;
-        thread.gpr[dst] = (thread.gpr[src] as u32 as i32 as i64) as u64;
+        let value = (thread.gpr[src] as u32 as i32 as i64) as u64;
+        thread.write_gpr_value(dst, value, 64)?;
         thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2 {
         match (ins.op0_kind(), ins.op1_kind()) {
@@ -360,6 +368,41 @@ fn step_inner(
             write_register(thread, dst, width, result)?;
         }
         thread.rip = next_ip;
+    } else if ins.mnemonic() == Mnemonic::Call
+        && ins.op_count() == 1
+        && matches!(ins.op0_kind(), OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64)
+        && ins.flow_control() == FlowControl::Call
+    {
+        if thread.gpr[4] != thread.stack.rsp {
+            return Err(InterpreterError::StackPointerMismatch);
+        }
+        let target = ins.near_branch_target();
+        let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+        let mut stack = thread.stack;
+        let return_slot = stack.push(8)?;
+        memory.write_u64(return_slot, next_ip)?;
+        thread.stack = stack;
+        thread.gpr[4] = stack.rsp;
+        thread.rip = target;
+        if target < code_base || target >= code_end {
+            return Ok(StepOutcome::TransferOutsideCode(target));
+        }
+    } else if ins.mnemonic() == Mnemonic::Ret && ins.op_count() == 0
+        && ins.flow_control() == FlowControl::Return
+    {
+        if thread.gpr[4] != thread.stack.rsp {
+            return Err(InterpreterError::StackPointerMismatch);
+        }
+        let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+        let return_address = memory.read_u64(thread.stack.rsp)?;
+        let mut stack = thread.stack;
+        stack.release(8)?;
+        thread.stack = stack;
+        thread.gpr[4] = stack.rsp;
+        thread.rip = return_address;
+        if return_address < code_base || return_address >= code_end {
+            return Ok(StepOutcome::TransferOutsideCode(return_address));
+        }
     } else if ins.mnemonic() == Mnemonic::Jmp
         && ins.op_count() == 1
         && matches!(ins.op0_kind(), OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64)
@@ -402,8 +445,10 @@ mod tests {
     use crate::guest_thread::ThreadState;
 
     fn thread(rip: u64) -> GuestThreadContext {
+        let mut gpr = [0; 16];
+        gpr[4] = 0x8000;
         GuestThreadContext {
-            gpr: [0; 16],
+            gpr,
             rip,
             rflags: 2,
             stack: GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(),
@@ -475,6 +520,61 @@ mod tests {
         assert_eq!(cpu, before);
     }
 
+    #[test]
+    fn calls_and_returns_use_checked_guest_stack_memory() {
+        let code = [0xE8, 0x01, 0, 0, 0, 0x90, 0xC3]; // call +1; nop; ret
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut cpu = thread(0x1000);
+        assert_eq!(step_with_memory(&mut cpu, &code, 0x1000, &mut memory), Ok(StepOutcome::Continue));
+        assert_eq!(cpu.rip, 0x1006);
+        assert_eq!(cpu.stack.rsp, 0x7ff8);
+        assert_eq!(cpu.gpr[4], 0x7ff8);
+        assert_eq!(memory.read_u64(0x7ff8), Ok(0x1005));
+
+        assert_eq!(step_with_memory(&mut cpu, &code, 0x1000, &mut memory), Ok(StepOutcome::Continue));
+        assert_eq!(cpu.rip, 0x1005);
+        assert_eq!(cpu.stack.rsp, 0x8000);
+        assert_eq!(cpu.gpr[4], 0x8000);
+        assert_eq!(step_with_memory(&mut cpu, &code, 0x1000, &mut memory), Ok(StepOutcome::Continue));
+        assert_eq!(cpu.rip, 0x1006);
+    }
+
+    #[test]
+    fn call_and_return_fail_closed_on_stack_mismatch_or_memory_fault() {
+        let call = [0xE8, 0, 0, 0, 0];
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &[]).unwrap();
+        let mut cpu = thread(0x2000);
+        let before = cpu.clone();
+        assert_eq!(
+            step_with_memory(&mut cpu, &call, 0x2000, &mut memory),
+            Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied))
+        );
+        assert_eq!(cpu, before);
+
+        cpu.gpr[4] = 0x7ff8;
+        let before_mismatch = cpu.clone();
+        assert_eq!(step_with_memory(&mut cpu, &call, 0x2000, &mut memory), Err(InterpreterError::StackPointerMismatch));
+        assert_eq!(cpu, before_mismatch);
+    }
+
+    #[test]
+    fn return_to_outside_code_is_reported_to_dispatcher() {
+        let mut memory = GuestMemory::new();
+        let mut stack_bytes = vec![0u8; 0x1000];
+        stack_bytes[0xff8..0x1000].copy_from_slice(&0x9000u64.to_le_bytes());
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &stack_bytes).unwrap();
+        let mut cpu = thread(0x3000);
+        cpu.stack.rsp = 0x7ff8;
+        cpu.gpr[4] = 0x7ff8;
+        assert_eq!(
+            step_with_memory(&mut cpu, &[0xC3], 0x3000, &mut memory),
+            Ok(StepOutcome::TransferOutsideCode(0x9000))
+        );
+        assert_eq!(cpu.rip, 0x9000);
+        assert_eq!(cpu.gpr[4], 0x8000);
+    }
     #[test]
     fn loads_and_stores_register_values_through_checked_guest_memory() {
         let mut memory = GuestMemory::new();
