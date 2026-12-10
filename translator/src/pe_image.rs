@@ -31,6 +31,7 @@ pub enum PeImageError {
     InvalidImportThunk,
     InvalidImportString,
     TooManyImports,
+    DelayImports(ImportPlanError),
 }
 impl From<BaseRelocationError> for PeImageError {
     fn from(value: BaseRelocationError) -> Self { Self::Relocations(value) }
@@ -72,6 +73,7 @@ pub struct PeImage {
     pub sections: Vec<PeSection>,
     pub image: Vec<u8>,
     pub imports: Vec<PeImport>,
+    pub delay_imports: Vec<PeImport>,
     pub relocation_report: BaseRelocationReport,
 }
 
@@ -183,7 +185,8 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
             u32at(file, opt + 116 + i * 8, "directory size")?))
     };
     let (import_rva, import_size) = directory(1)?;
-    let (reloc_rva, reloc_size) = directory(5)?;\n    let (delay_rva, delay_size) = directory(13)?;
+    let (reloc_rva, reloc_size) = directory(5)?;
+    let (delay_rva, delay_size) = directory(13)?;
 
     let table = opt.checked_add(optional_size).ok_or(PeImageError::Truncated("section table"))?;
     range(file.len(), table, count.checked_mul(40).ok_or(PeImageError::TooManySections)?,
@@ -237,6 +240,8 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
         BaseRelocationReport::default()
     };
     let imports = parse_imports(&image, import_rva, import_size)?;
+    let delay_imports = parse_delay_imports(&image, delay_rva, delay_size)
+        .map_err(PeImageError::DelayImports)?;
     Ok(PeImage {
         preferred_base: preferred, mapped_base, entry_point_rva: entry,
         size_of_image: image_size, size_of_headers: headers_size,
