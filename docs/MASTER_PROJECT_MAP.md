@@ -675,3 +675,9 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Tests cover load/store, indexed and RIP-relative addressing, read-only and unmapped memory, and context non-mutation on faults. Guest virtual addresses are not used as raw host pointers.
 - Commits: `45c69893efd68a7491b99a1228bc25a4e49a25f7`, `80ed4516de55f2de2eb76737e655c55da1c461db`, `eec6ae3414417ac6c17c022392f5507a8b8eca02`. CI pending for this increment.
 - Next: validate this path, then extend supported widths/operations and add stack/call-return through checked guest memory and explicit dispatcher state.
+
+
+### Interpreter CI correction
+
+- Initial checked-memory interpreter build failed because its error enum derived Copy while wrapping non-Copy GuestMemoryError. Fixed in `1534e2c55db797f3d4ec5b19df4416f4086d8291`; x64 inspector push run `48653579396` passed formatting/decoder tests.
+- Full host, Android ARM64 and Android unit checks were triggered again on `a62c8bbf8d009dbf9b595335fd86b71f615163cf` and were still pending at last inspection. Exact run IDs and remaining warning are recorded in [WORK_LOG.md](WORK_LOG.md).
