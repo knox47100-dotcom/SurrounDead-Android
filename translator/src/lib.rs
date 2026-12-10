@@ -36,6 +36,8 @@ pub mod interpreter;
 pub mod dispatcher;
 /// Checked guest-call registry for bounded memory and virtual-memory APIs; arbitrary host pointers are never invoked.
 pub mod win32_services;
+/// Strict allowlist mapping supported PE imports to intercepted guest Win32 thunk tokens.
+pub mod win32_imports;
 /// Guest VA allocation, release and transactional protection bookkeeping backed by sparse pages.
 pub mod guest_virtual_memory;
 /// Bounded guest heap arenas for Windows Heap* services.
