@@ -552,8 +552,7 @@ mod tests {
     fn translates_sub_registers_and_branches_on_sub_flags() {
         // sub rax, rcx; jb +0; ret
         let result =
-            translate_x64_function_subset(&[0x48, 0x29, 0xC8, 0x72, 0x00, 0xC3], 0x8000)
-                .unwrap();
+            translate_x64_function_subset(&[0x48, 0x29, 0xC8, 0x72, 0x00, 0xC3], 0x8000).unwrap();
         let words: Vec<u32> = result
             .code
             .chunks_exact(4)
