@@ -13,6 +13,7 @@ pub mod guest_stack;
 pub mod guest_thread;
 pub mod unwind_info;
 pub mod tls;
+pub mod api_requirements;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
