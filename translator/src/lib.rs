@@ -29,6 +29,8 @@ pub mod guest_tls;
 pub mod guest_teb;
 /// Minimal process environment block with API-set namespace mapping.
 pub mod guest_peb;
+/// Recursive PE/DLL dependency closure planner with cycle and missing-module reports.
+pub mod guest_dependency_graph;
 /// Validated per-module Windows x64 runtime-function and UNWIND_INFO registry.
 pub mod guest_unwind;
 /// Guest virtual stack bounds and exact architectural RSP updates.
