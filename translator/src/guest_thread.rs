@@ -1,6 +1,7 @@
 //! Minimal guest Windows x64 thread-context bookkeeping.
 //! Does not create host threads, emulate synchronization, or execute guest code.
 use crate::guest_stack::GuestStack;
+use crate::x64_flags::{FlagError, X64Condition, X64Flags};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThreadState {
@@ -28,7 +29,72 @@ pub enum ThreadContextError {
     AlreadyExited,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThreadExecutionError {
+    InvalidRegisterIndex,
+    Flags(FlagError),
+}
+
+impl From<FlagError> for ThreadExecutionError {
+    fn from(value: FlagError) -> Self {
+        Self::Flags(value)
+    }
+}
+
 impl GuestThreadContext {
+    /// Evaluate an x86 conditional branch from architectural RFLAGS.
+    pub fn condition_holds(&self, condition: X64Condition) -> bool {
+        X64Flags::from_bits(self.rflags).condition_holds(condition)
+    }
+
+    /// Execute a bounded integer ADD on one architectural GPR and update RFLAGS.
+    /// 8/16-bit writes preserve upper bits; 32-bit writes zero-extend as x86-64 requires.
+    pub fn add_gpr(
+        &mut self,
+        destination: usize,
+        rhs: u64,
+        width: u32,
+    ) -> Result<u64, ThreadExecutionError> {
+        let lhs = *self.gpr.get(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
+        let mut flags = X64Flags::from_bits(self.rflags);
+        let result = flags.add(lhs, rhs, width)?;
+        self.write_gpr_result(destination, result, width)?;
+        self.rflags = flags.bits();
+        Ok(result)
+    }
+
+    /// Execute a bounded integer SUB/CMP-style operation and update RFLAGS.
+    pub fn sub_gpr(
+        &mut self,
+        destination: usize,
+        rhs: u64,
+        width: u32,
+    ) -> Result<u64, ThreadExecutionError> {
+        let lhs = *self.gpr.get(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
+        let mut flags = X64Flags::from_bits(self.rflags);
+        let result = flags.sub(lhs, rhs, width)?;
+        self.write_gpr_result(destination, result, width)?;
+        self.rflags = flags.bits();
+        Ok(result)
+    }
+
+    fn write_gpr_result(
+        &mut self,
+        destination: usize,
+        result: u64,
+        width: u32,
+    ) -> Result<(), ThreadExecutionError> {
+        let slot = self.gpr.get_mut(destination).ok_or(ThreadExecutionError::InvalidRegisterIndex)?;
+        *slot = match width {
+            8 => (*slot & !0xff) | (result & 0xff),
+            16 => (*slot & !0xffff) | (result & 0xffff),
+            32 => result & 0xffff_ffff,
+            64 => result,
+            _ => return Err(ThreadExecutionError::Flags(FlagError::InvalidOperandWidth)),
+        };
+        Ok(())
+    }
+
     pub fn transition(&mut self, next: ThreadState) -> Result<(), ThreadContextError> {
         use ThreadState::*;
         if self.state == Exited {
@@ -61,6 +127,49 @@ impl GuestThreadContext {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn executes_width_correct_add_sub_and_conditional_checks_in_thread_context() {
+        let mut t = GuestThreadContext {
+            gpr: [0; 16],
+            rip: 0x1000,
+            rflags: 2,
+            stack: GuestStack::new(0x1000, 0x1000, 0x2000).unwrap(),
+            state: ThreadState::Running,
+            exit_code: None,
+        };
+        t.gpr[0] = 0x1234_00ff;
+        assert_eq!(t.add_gpr(0, 1, 8), Ok(0));
+        assert_eq!(t.gpr[0], 0x1234_0000); // AL write preserves upper bits.
+        assert!(t.condition_holds(X64Condition::Equal));
+        assert!(t.condition_holds(X64Condition::Below));
+
+        t.gpr[1] = 0xffff_ffff_ffff_ffff;
+        assert_eq!(t.add_gpr(1, 1, 32), Ok(0));
+        assert_eq!(t.gpr[1], 0); // 32-bit GPR writes zero-extend.
+        assert!(t.condition_holds(X64Condition::Equal));
+
+        t.gpr[2] = 0x80;
+        assert_eq!(t.sub_gpr(2, 1, 8), Ok(0x7f));
+        assert_eq!(t.gpr[2], 0x7f);
+        assert!(t.condition_holds(X64Condition::Overflow));
+    }
+
+    #[test]
+    fn rejects_invalid_register_indices_and_operand_widths_without_mutation() {
+        let mut t = GuestThreadContext {
+            gpr: [0; 16],
+            rip: 0,
+            rflags: 2,
+            stack: GuestStack::new(0x1000, 0x1000, 0x2000).unwrap(),
+            state: ThreadState::Running,
+            exit_code: None,
+        };
+        assert_eq!(t.add_gpr(16, 1, 64), Err(ThreadExecutionError::InvalidRegisterIndex));
+        assert_eq!(t.add_gpr(0, 1, 24), Err(ThreadExecutionError::Flags(FlagError::InvalidOperandWidth)));
+        assert_eq!(t.gpr, [0; 16]);
+        assert_eq!(t.rflags, 2);
+    }
+
     #[test]
     fn follows_valid_guest_thread_lifecycle() {
         let mut t = GuestThreadContext {
