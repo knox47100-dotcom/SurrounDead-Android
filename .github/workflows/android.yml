@@ -193,7 +193,7 @@ jobs:
           if len(manifest["components"]) != 8:
               raise SystemExit("Unexpected PanPlay component manifest; expected 8 bundled runtime archives")
           manifest["comment"] = "Eight component archives extracted from the checksum-verified official PanPlay 1.3.1 APK. Rootfs and Proton remain download-on-demand from their upstream URLs."
-          manifest_path.write_text(json.dumps(manifest, indent=2) + "\\n")
+          manifest_path.write_text(json.dumps(manifest, indent=2) + chr(10))
 
           # Replace launcher name and adaptive-icon background.
           strings = app / "src/main/res/values/strings.xml"
