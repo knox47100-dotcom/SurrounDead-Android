@@ -247,6 +247,8 @@ mod tests {
             8,
             3,
         );
+        thread.stack.rsp = 0x8000;
+        thread.gpr[4] = 0x8000;
         assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_9000));
         assert_eq!(thread.gpr[3], 0xBEEF_BEEF_BEEF_BEEF);
         assert_eq!(thread.gpr[4], 0x8010);
