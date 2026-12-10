@@ -83,3 +83,28 @@ The Steam minimum is 8 GB RAM and DirectX 12 on Windows. The target phone has 3 
 Static recompilation is a technically relevant route that better matches the cited Skyrim-style ports than a general Windows emulator. The new PE probe is the first concrete step toward measuring the executable's actual architecture and imported dependencies.
 
 No available evidence yet shows that SurrounDead's UE5.6 Windows x64 executable can be fully recompiled and run on ARM64 Android. The next decision must be based on the PE report and a game-specific proof of concept, not on assumptions from other games.
+
+
+## External x64 recompiler candidate reviewed (not integrated)
+
+A public Skyrim Special Edition Android project was inspected as a possible technical reference because it documents x86-64 to ARM64 recompilation and publishes its source under MIT. Its source contains:
+- A PE32+ reader that inventories sections, imports, relocations, TLS and exception/unwind ranges.
+- An x86-64 decoder and control-flow-graph discovery.
+- A fail-closed AMD64-to-C translator for a bounded instruction subset.
+- A Cranelift-based ARM64 JIT path.
+- A substantial Android runtime and Skyrim-specific platform/game shims.
+
+This is **not a turnkey general Windows x64-to-Android converter**. The reviewed AOT lifter explicitly rejects unsupported instruction/control-flow forms; the runtime, imported API implementations, graphics bridge, game data assumptions and many patches are tied to Skyrim SE's exact GOG executable build. The repository's own requirements also target a different game and substantially stronger Android hardware. Its code cannot simply be dropped into this project and expected to run Unreal Engine 5.6.
+
+The MIT license permits reuse subject to preserving its notice, but any future reuse must separately audit all third-party components and their licenses. No SE64 source has been copied into this repository.
+
+### Next proof gates after PE inventory
+
+1. Get the actual SurrounDead Shipping EXE's PE report from the phone-side read-only inspector.
+2. Establish whether the executable is AMD64 PE32+, and enumerate normal plus delay-load DLL dependencies.
+3. Identify code-section sizes, .pdata coverage, relocations, TLS callbacks and dynamically loaded modules.
+4. Compare the executable's x64 instruction/CFG requirements against a candidate translator using a fail-closed coverage report.
+5. Only then prototype one bounded function on ARM64 and verify its output against the original x64 function on a separate test host.
+6. Audit UE5.6 graphics, audio, threading, memory, file and IoStore boundaries before attempting a game boot.
+
+The PE inspector was expanded to report section metadata, image base/entry point, normal imports, delay-load imports and the .pdata exception-directory range count. This still does not detect every runtime-loaded DLL or prove that any function can be recompiled.
