@@ -73,3 +73,8 @@ The same module enumerates PE import descriptors, DLL names, name/hint or ordina
 The PE mapper now also parses data-directory index 13 (delay-load imports). It accepts RVA-based delay descriptors and rejects legacy VA-based descriptors rather than guessing how to relocate them. Normal and delay-load imports share a canonical registry key format (`lowercase-dll!Symbol` or `lowercase-dll!#ordinal`).
 
 The `import_plan` module creates an IAT binding plan only when **every** imported symbol has a supplied bridge address. It validates all IAT destinations before producing writes and validates the complete write set before mutating the image, preventing partial IAT binding. This is plumbing, not a Win32 implementation: the repository currently supplies no verified API bridge addresses, so a real game import table remains unresolved and cannot be executed. The mapper reports normal and delay-load import counts separately.
+
+
+## Page protection planning
+
+The `page_plan` module derives 4 KiB (or caller-selected power-of-two) page access from PE headers and section characteristics. It merges section access at page granularity, bounds-checks every section, and rejects writable+executable pages (W^X). The inspector prints the resulting read/write/execute page counts. This is a planning and validation layer only: it does not call Android `mmap`, `mprotect`, or `munmap`, does not reserve a guest address range, and does not make PE code executable.
