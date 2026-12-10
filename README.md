@@ -1,6 +1,6 @@
 ## Project map and fixed roadmap
 
-The single source of truth for repository paths, device/game findings, implemented foundations, missing runtime components, fixed project rules and the ordered engineering gates is [`docs/MASTER_PROJECT_MAP.md`](docs/MASTER_PROJECT_MAP.md). Work must follow that roadmap in order; update it after each meaningful milestone. The immediate task is to stabilize the current builds, then harden external-folder reads and inspect the Unreal Pak metadata. No playable port is claimed.
+The single source of truth for repository paths, device/game findings, implemented foundations, missing runtime components, fixed project rules and the ordered engineering gates is [`docs/MASTER_PROJECT_MAP.md`](docs/MASTER_PROJECT_MAP.md). Work must follow that roadmap in order; update it after each meaningful milestone. The immediate task is to restore a verifiable current-branch build, validate external-folder reads, and inspect both real Pak files. No playable port is claimed.
 
 # SurrounDead Android — dedicated APK port research
 
@@ -8,7 +8,7 @@ The single source of truth for repository paths, device/game findings, implement
 
 ## Current truth
 
-There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory: the user can select the extracted game directory and the app inventories filenames/extensions and Unreal build indicators without opening or changing file contents. The current Android CI workflow successfully builds an ARM64 diagnostics APK (version 0.4.0-probe), not the game. The artifact is available from [Android diagnostics build #294](https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48550782282).
+There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory and bounded Pak footer inspection. The footer parser understands known serialized layouts for Pak versions 1–11, but has only been tested with synthetic fixtures; the user's actual Pak files have not yet been verified. An earlier Android CI run built an ARM64 diagnostics APK, not the game. Current runs on the active research branch are failing before a hosted runner is assigned, so the latest source changes are not yet verified by CI. See [the build checklist](docs/BUILD_AND_VALIDATION_CHECKLIST.md).
 
 The original PC game files must remain untouched. Do not contact the developer/rightsholder, send emails, or make external requests on the user's behalf. Do not put proprietary game binaries/assets or extracted game code in this repository.
 
@@ -75,3 +75,8 @@ The intended packaging layout is a small dedicated APK (the user's requested tar
 `GameFolderAccess.kt` adds a read-only Storage Access Framework access layer: it remembers the selected folder permission, lists entries, resolves safe relative paths, and opens individual files as read-only file descriptors. This is the foundation for a future native asset reader to stream files from the existing folder without copying them into the APK.
 
 **Important boundary:** this does not yet parse Unreal `.pak`/IoStore containers, mount Unreal virtual filesystems, load the Windows executable, or launch the game. The existing folder inventory remains metadata inspection only. The folder-access class is not yet connected to a game runtime.
+
+
+## Version-aware Pak footer inspection
+
+The Rust and Android probes now recognize the known serialized footer layouts for Pak versions 1–11, including historical encryption/GUID placement and the two version-8 sizes. This remains footer metadata only: the index is not parsed, decrypted, decompressed or mounted. See [Pak format notes](docs/PAK_FORMAT_NOTES.md) and the [build/validation checklist](docs/BUILD_AND_VALIDATION_CHECKLIST.md).
