@@ -167,3 +167,31 @@ This is still static analysis only. It does not translate instructions, prove th
 ### Translation gate
 
 No instruction should be emitted as ARM64 merely because it decodes. A future translator must separately validate operand widths, partial-register behavior, flags, memory ordering, atomic operations, exceptions, stack/unwind semantics, and all branch targets. The semantic inventory is intended to quantify those dependencies before any machine-code generation is attempted.
+
+## Comparative port research — corrected examples (2026-12-10)
+
+The user's Dark Souls comparison is valid evidence that game-specific native Android ports can be built, but the implementation details matter:
+
+- **Bonfire (DS1 / DS2 Scholar)** uses the Xbox 360 releases. Its README states that the games' PowerPC executables are statically recompiled to C++23 and built for ARM64 on ReXGlue; its graphics path is Vulkan. It is not a Windows x64 Unreal executable port. The repository also documents Mali support and brings-your-own-disc packaging. Source: https://github.com/dfdx047/Bonfire
+- **dsr-native (Dark Souls Remastered)** uses the Nintendo Switch release and runs its original ARM64 exefs/main code on ARM64 Android. That is a much easier CPU-architecture match than SurrounDead's AMD64 Windows PE. Its README recommends more than 6 GB RAM and describes Mali support as less mature than Snapdragon/Adreno. Source: https://github.com/kvse/dsr-native
+- **Skyrim-style PC ports** are the more relevant analogy for SurrounDead because they start from PC x86/x64 binaries and require game-specific recompilation plus platform/API replacements. The existing research above already identifies public Skyrim x64-to-ARM64 work as a reference, but not as a drop-in engine.
+
+### Engineering consequence
+
+Do not copy a Switch/Xbox port's assumptions into this project. SurrounDead requires a PC-AMD64-specific path:
+
+1. Decode and recover the actual executable's reachable AMD64 functions, including indirect control flow and dynamically generated code risks.
+2. Generate ARM64 code for the game's real instruction mix, preserving Windows x64 ABI, flags, SIMD, atomics, unwind and TLS semantics.
+3. Supply game-specific replacements for imported and dynamically resolved Windows APIs.
+4. Recreate the UE 5.6 graphics/audio/input/platform boundary and load the existing cooked content from external storage.
+5. Prove one real engine function and one graphics/frame path on ARM64 before scaling translation to the whole executable.
+
+The current translator prototype does not meet step 1 or 2: its README lists a deliberately tiny accepted instruction subset and explicitly rejects SIMD, atomics, exceptions, calls and most addressing modes. Therefore, do not claim that a generic static-recompiler pipeline or a working APK exists yet.
+
+### Device and APK-size reality
+
+The reference DS Remastered port recommends over 6 GB RAM; that is not proof of SurrounDead's minimum, but it highlights how risky the 3 GB POCO C71 target is. Keep the user's 200 MB APK ceiling as a packaging target for the loader/runtime only; game data remains external. The ceiling is not yet verified because the complete runtime and native libraries have not been built.
+
+### Immediate next proof, not another diagnostic APK
+
+The next useful deliverable must be a reproducible host-side coverage report for the actual user-supplied Shipping EXE: total executable ranges, pdata-covered functions, accepted/rejected translator functions by reason, and unresolved imports. This can decide whether the current translator can be extended or whether a different lifting/codegen backend is required. It is not a playable build and must not be labelled as one.
