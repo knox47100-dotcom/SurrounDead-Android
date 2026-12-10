@@ -320,3 +320,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `5e591f9addb32b1429ec67f17b9c49dfdeab3b30`: added address-containing allocation lookup to GuestVirtualMemory and retained the original allocation protection separately from the current protection.
 - Commit `e5ffb1b42c0af2f8d67c9fd83e2e5988afdf8f83`: added a checked VirtualQuery bridge service that writes the x64 48-byte MEMORY_BASIC_INFORMATION layout for committed guest allocations, reports original/current protection and MEM_PRIVATE, and returns zero for untracked addresses or undersized output buffers. Added tests for interior addresses, changed protection, region size, and invalid queries.
 - Initial CI run `48662061720` exposed a test-only stack setup bug in the second VirtualQuery call (the guest return address had already been popped); the implementation test for a valid query passed. Fixed the test by restoring the guest return slot before the second call (commit `9040aa010f87c6a450f342b66f0a6a4d38f6da35`). On the corrected commit, native run `48662161709` passed Android ARM64 compilation, all host translator tests and package-inspector tests; x64 run `48662161683` passed. Android/Kotlin unit workflow `48662161869` passed the Rust research tests and was still installing the Android SDK when last checked.
+
+
+### 2026-12-10 — Windows guest system information
+
+- Commit `269050571bda7118a21751bf1ea1b9e804d03db8`: added a bounded `GetSystemInfo` bridge handler that writes the 48-byte x64 `SYSTEM_INFO` layout into guest memory. It reports AMD64 guest architecture, 4 KiB pages, 64 KiB allocation granularity and a conservative single-processor guest view, rather than leaking the ARM64 host architecture.
+- Added a bridge-call test checking guest architecture, page size, processor fields, allocation granularity and return flow.
+- CI for this increment has not yet been checked. This is a compatibility shim, not a complete Windows system-information implementation.
