@@ -271,7 +271,7 @@ class MainActivity : Activity() {
 
     private fun startGameFolderScan(uri: Uri) {
         val generation = ++scanGeneration
-        gameFolderReport = "ANÁLISIS EN CURSO\\n\\nLa carpeta se está examinando en segundo plano. Puedes dejar esta pantalla abierta; la interfaz no debería bloquearse.\\n\\nNo se ejecuta ni modifica ningún archivo."
+        gameFolderReport = "ANÁLISIS EN CURSO\n\nLa carpeta se está examinando en segundo plano. Puedes dejar esta pantalla abierta; la interfaz no debería bloquearse.\n\nNo se ejecuta ni modifica ningún archivo."
         showDiagnostics()
         scanExecutor.execute {
             val result = try {
