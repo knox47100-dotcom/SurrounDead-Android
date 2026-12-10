@@ -352,3 +352,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tests cover page-permission separation, guest reads/writes, code write denial, alignment validation, rollback on a late collision, and unload.
 - This bridges PE image metadata into the sparse guest address space; it does not bind imports unless a complete ABI-compatible registry is supplied, execute the entry point, implement TLS callbacks/unwind, or run Unreal. It is not yet validated against the user's actual EXE because the original game files are not available in the repository/runtime.
 - CI must validate host tests and Android ARM64 compilation for the new module. No APK was built or uploaded.
+
+
+### 2026-12-10 — per-thread guest static TLS lifecycle foundation
+
+- Added `translator/src/guest_tls.rs` and exported `guest_tls` from the Rust library.
+- `GuestTlsManager` registers bounded static-TLS templates, commits the validated module TLS index into the writable guest image slot, allocates a separate initialized/zero-filled guest TLS block for each module/thread pair, and releases blocks on thread detach.
+- Attachments return the image's TLS callback addresses as explicit work items for the execution layer. The manager does not invoke callbacks, fabricate a TEB/TLS vector, or claim full Windows TLS semantics; callback scheduling and thread-local access through the Windows TEB remain required.
+- Includes bounds for TLS block size, module count and attachment count; checked address arithmetic; duplicate-registration/attachment checks; and tests for independent per-thread blocks, index writes, detach isolation and failed-registration rollback.
+- This advances remaining stage 1 only. It does not finish TLS, import/DLL loading, unwind registration or exception dispatch. Actual SurrounDead TLS metadata has not been re-read from the original EXE in this environment.
+- CI validation is pending. No APK was built.
