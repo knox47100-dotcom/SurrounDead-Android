@@ -109,80 +109,79 @@ The function-level x64-to-AArch64 subset now includes `MOVSXD r64, r/m32`: regis
 - No measured game PSS, FPS, thermal results or successful on-device gameplay.
 - Gate A now has successful CI validation on commit d286ae94f22aca25d4f01e465e3270114d856b45: Rust formatting/tests, ARM64 target compilation, Python tests and Android diagnostics APK packaging all passed. The uploaded artifact is a diagnostics app, not the game.
 
-## 6. Single ordered roadmap — work in this order
+## 6. Clean remaining roadmap — completed foundations removed
 
-Do not skip ahead. Each stage must produce code, tests and a written result before the next stage begins.
+This is the active remaining-work list. A prototype, parser, planning module or isolated test does not count as a completed runtime subsystem. Keep the original target: one dedicated Android APK reads the user's existing external game folder; no Winlator, no bundled duplicate game data, no diagnostic APK.
 
-### Gate A — stabilize the foundation
-1. Build the Android app and Rust crate from the current branch.
-2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded Android workflow job (run `48607611583`) and the newer PR workflow jobs (runs `48608078426` and `48608078089`) ended failed with empty step lists; job-step queries also returned no steps. The failures therefore still provide no compiler output and do not establish a source error. CI execution remains unverified; do not label the code as built.
-3. Add a repeatable repository status/test checklist.
-**Pass condition:** current branch builds; Rust tests pass; Android diagnostics APK builds. This still does not mean the game runs.
+### Already implemented foundations — do not repeat as standalone tasks
 
-### Gate B — make external game-folder access dependable
-1. Test SAF permission persistence after app restart.
-2. Add bounded file metadata queries (name, size, timestamps where available).
-3. **Initial implementation added:** `GameFolderAccess.readAt` uses positional reads with a 1 MiB per-call limit, checked offset arithmetic and descriptor cleanup. It expects the SAF provider to supply a seekable descriptor; pipe-backed providers may reject it.
-4. **Added:** ten pure JUnit tests for normalized nested paths, empty root path, `.`/`..` traversal, NUL characters, oversized path segments, zero/max read lengths, negative offsets, oversized reads and arithmetic overflow. Still add/provider-test missing files, short reads, non-seekable descriptors and permission revocation.
-**Pass condition:** APK can safely read bounded byte ranges from the user's existing game folder without copying or modifying it.
+- PE32+ metadata mapping, base-relocation processing for supported relocation types, normal/delay import enumeration and import classification. This is not a complete executable loader or runtime relocation/TLS implementation.
+- TLS directory/callback metadata and TLS layout planning. Actual per-thread TLS allocation, index handling and callback execution remain incomplete.
+- Guest virtual memory, sparse guest pages, bounded VirtualAlloc/VirtualFree/VirtualProtect/VirtualQuery services.
+- Guest heap manager and bounded Heap* services.
+- Basic guest stack/thread context, per-thread LastError and process/thread identity shims.
+- Integer-only ABI argument-location planning and a small checked guest-call bridge.
+- Experimental x64-to-ARM64 instruction subset and dispatcher. It is not a complete CPU or dynamic recompiler.
+- Android SAF folder selection and bounded positional read helpers.
+- Unreal Pak footer-layout probes and synthetic tests. Real game-Pak index parsing, VFS and asset streaming are not complete.
+- Android ARM64 Rust compilation is exercised in CI. This does not mean the full runtime is integrated into the Android app.
 
-### Gate C — identify the actual Pak format
+### Remaining 1 — make the actual executable loadable
 
-**Progress:** the former common-prefix-only footer probe was corrected. Rust and Kotlin now parse known footer layouts for Pak versions 1–11, including pre-magic encryption metadata, the v7+ key GUID, both known v8 footer sizes, the v9 frozen-index flag and v8+ compression-method names. Both implementations use bounded tail reads, checked index ranges and fail-closed handling of unknown versions/invalid flags. Synthetic tests cover versions 3, 6, 7, v8A/v8B, 9, 10 and 11.
+- Complete PE image loading for the game's real EXE and required DLLs.
+- Resolve imported and delay-loaded functions to implemented guest services; report unsupported imports explicitly.
+- Complete relocation edge cases and validate the loader against the user's actual executable and dependent DLLs.
+- Implement real guest TLS: per-thread storage, TLS index, zero-fill, callbacks and thread attach/detach.
+- Register and process x64 unwind metadata; implement the exception path needed by the compiler/runtime.
+- Do not claim this stage complete from static inspection alone.
 
-1. Verify the Android-side SAF footer parser on a successful build and run it against both supplied Pak files.
-2. Compare the Android and Rust parser results on the same bytes.
-3. Record exact version, footer offset/size, index offset/size/hash, encryption flag, key GUID and compression method names.
-4. Determine whether the index is encrypted and whether additional version-specific structures (for example path-hash index data) are present.
-5. Add strict bounds, overflow checks, malformed-file tests and explicit unsupported-version results.
-6. Do not guess AES keys or claim support for encrypted indexes without a verified key and implementation.
+### Remaining 2 — complete CPU execution and Windows runtime foundations
 
-**Pass condition:** a reproducible report for both actual Pak files, with matching Rust/Kotlin metadata. The parser has only been tested on synthetic fixtures so far; no real Pak has been verified.
+- Expand x64 instruction coverage based on the real executable's code and runtime traces, including memory operands, calls/returns, indirect branches, flags, SIMD and atomics as required.
+- Implement executable code cache/linking and safe translation of control-flow targets.
+- Complete Windows x64 ABI behavior, stack alignment, shadow space, nonvolatile registers and return-value handling.
+- Implement actual guest thread creation, scheduling, synchronization primitives, TLS lifecycle and required process/thread APIs.
+- Add file I/O and loader services required by the real import/dynamic-load trace.
+- Keep unsupported instructions/APIs fail-closed; never silently emulate incorrectly.
 
-### Gate D — read-only Unreal asset filesystem
-1. Implement only the exact Pak version and compression/encryption cases established at Gate C.
-2. Parse directory/file entries and verify offsets against container bounds.
-3. Add bounded decompression and integrity checks for supported codecs.
-4. Expose a virtual read-only file API over SAF-backed Pak files; avoid extracting/copying the full game.
-5. Explicitly report unsupported codecs, encrypted indexes and IoStore requirements.
-**Pass condition:** list and read selected non-executable assets correctly, with tests and memory bounds. This is asset access, not game execution.
+### Remaining 3 — read the original game data without copying it
 
-### Gate E — prove a viable execution architecture
-1. Reassess whether a lawful native Android build path exists. Without an Android-capable Unreal project/source and Android-cooked assets, this route is blocked.
-2. Separately assess the game-specific x64-to-ARM64 compatibility/recompilation path: instruction coverage, relocation, imports, TLS, exceptions, threads, system calls and dynamically loaded APIs.
-3. Separately assess graphics: DX12 feature use, shader model, resource binding, barriers, synchronization and a Vulkan implementation.
-4. Record the exact architecture, risks and proof-of-concept result. Do not silently substitute an emulator or generic launcher.
-**Pass condition:** a minimal game-specific proof of concept executes a controlled part of the actual program on ARM64. A disassembler, planner or isolated instruction test does not pass this gate.
+- Validate SAF permissions and positional reads against both real Pak files.
+- Parse the exact real Pak index formats, encryption metadata and compression methods.
+- Implement bounded index/directory parsing, supported decompression and integrity checks.
+- Expose a read-only virtual filesystem backed by the user's external game folder; stream assets rather than extracting the whole game.
+- Determine whether the game needs any additional containers or codecs. No key or codec support is assumed without evidence.
 
-### Gate F — runtime integration
-Only after Gate E passes:
-- complete executable loader and ARM64 code generation/translation;
-- memory mapping, relocations, imports, threads, TLS and exception support;
-- required Windows API replacements;
-- graphics, audio, input and file-system integration;
-- launch into the original title/menu.
-**Pass condition:** original game reaches menu and logs show the real game code running, not a mock screen.
+### Remaining 4 — graphics, audio and input replacement
 
-### Gate G — low-memory and gameplay work
-Only after the real game starts:
-- implement streaming and bounded caches;
-- apply device-supported texture formats (ASTC/ETC2; avoid unsupported BC formats);
-- test a conservative initial internal resolution around 960x540;
-- cap texture residency and transient allocations based on measurements;
-- reduce expensive shadows, post-processing and effects where the actual runtime supports it;
-- profile PSS/RSS/native/GPU memory, frame times, storage stalls and thermals.
-**Pass condition:** world loads; traversal, combat, inventory and save/load work; repeated sessions and a 30-minute run complete without OOM/LMK termination. Report actual measurements, not estimates.
+- Establish the actual graphics API and feature requirements from the game's runtime imports and shader/assets.
+- Build a game-specific graphics backend for Android Vulkan (or another verified supported path), including resource binding, memory, barriers, synchronization, shader translation and presentation.
+- Add audio output/mixing, input mapping and Android lifecycle integration.
+- This is a major subsystem, not a small DirectX wrapper. Do not count device Vulkan availability as proof that the game's DX12 renderer is supported.
 
-### Gate H — release APK
-- Keep the requested game data external in its existing folder.
-- Package the dedicated runtime and app UI into one APK, with a measured size below 300 MB if achievable.
-- Add clear folder-permission and compatibility handling.
-- Verify install, first launch, relaunch, gameplay, audio, controls, save/load and recovery on the POCO C71.
-**Pass condition:** real playable original SurrounDead on the target phone. Only then call it a port.
+### Remaining 5 — integrate the runtime into the Android APK
 
-## 7. Immediate next task (the only active task)
+- Connect the native ARM64 runtime, translator, loader, guest services, Pak VFS and graphics/audio/input backend to the Android app.
+- Make the APK request persistent access to the user's existing game folder and pass safe file handles/reads to the runtime.
+- Keep game files external and read-only; do not bundle or duplicate them.
+- Implement launch/error reporting and app pause/resume handling.
+- CI must compile and test sources without producing diagnostic APKs. A release APK is built only when there is a real integrated game runtime to test.
 
-**Complete Gate A, then Gate B, then Gate C.** The Android inventory now calls a bounded Kotlin Pak-footer probe for discovered `.pak` files, while the Rust probe remains independently unit-tested in source. Neither implementation has a verified successful CI build, and no real Pak result exists yet. The immediate next task is to obtain a working CI runner or another reproducible build path, verify Android/Rust compilation, then capture footer metadata for both real Pak files. Do not start asset extraction, runtime loading or graphics translation before the earlier gates pass.
+### Remaining 6 — prove the original game runs, then optimize
+
+- First proof: the actual SurrounDead executable runs guest code on ARM64 and reaches a real startup path.
+- Next proof: original game reaches its own menu, then loads a world.
+- Then validate controls, audio, inventory, combat, saving/loading and repeated sessions.
+- Profile memory, frame time, GPU use, storage stalls and thermals on the POCO C71. Its roughly 2.8 GB physical RAM versus the game's reported 8 GB PC minimum is a serious feasibility risk; do not promise playability or a frame rate before measurements.
+- Tune streaming, caches, texture formats/residency and rendering quality based on measured results.
+
+### Release condition
+
+Only call this a port when the dedicated APK reads the user's external original game files and the original SurrounDead reaches playable gameplay on the target Android device. The current repository is still an experimental compatibility-runtime foundation; no game startup or playable APK has been demonstrated.
+
+## 7. Immediate next task
+
+Continue with the executable-loader/runtime boundary, not another diagnostic app and not graphics mockups: validate the current PE mapper/relocation implementation against the actual SurrounDead executable, then implement the missing loader stages in dependency order (section mapping/protections, import binding, TLS runtime and unwind registration). In parallel only where dependencies permit, verify the real Pak footer/index metadata through SAF. Record each real-file result and CI run in WORK_LOG.md before advancing.
 
 ## 8. Fixed project rules / update protocol
 
