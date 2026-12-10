@@ -794,3 +794,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - GuestMemory now uses lazily allocated 4 KiB pages; unwritten pages read as zero. Large virtual regions no longer allocate a host Vec equal to the reservation size.
 - VirtualAlloc service requests are now capped at 1 GiB per allocation; copy/fill APIs remain capped at 16 MiB. Added a 64 MiB sparse reservation test.
 - This reduces eager memory use but does not change physical RAM limits or provide aggregate memory pressure management. CI pending. See [WORK_LOG.md](WORK_LOG.md).
+
+
+### Sparse memory and VirtualProtect transaction
+
+- GuestMemory uses lazy 4 KiB pages, allowing zero-filled 1 GiB virtual reservations without eagerly allocating 1 GiB of host backing. VirtualAlloc and VirtualProtect are capped at 1 GiB per allocation; copy/fill remains capped at 16 MiB.
+- VirtualProtect now writes the previous protection value through a preflighted transactional operation, including when the output pointer aliases the target allocation.
+- Latest host/ARM64 CI pending. Exact commits and test scope in [WORK_LOG.md](WORK_LOG.md).
