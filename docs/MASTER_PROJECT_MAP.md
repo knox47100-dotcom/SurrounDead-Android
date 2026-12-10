@@ -1,6 +1,8 @@
 # SurrounDead Android — master project map and single roadmap
 
 > This is the project's source of truth for scope, repository layout, current implementation, blockers and the order of work. Update this document whenever a milestone changes. Do not start a new subsystem just because it is interesting: follow the gates below.
+>
+> **Anti-duplication log:** read [WORK_LOG.md](WORK_LOG.md) before continuing; it records completed changes, CI evidence, explicit non-repeat items and the single next task.
 
 ## 1. Product definition — do not change scope
 
@@ -593,3 +595,11 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Confirmed latest CI on commit `7a12c4fcd8d66011743c7c23e0baf4f5c177a9b9`: `x64 instruction inspector checks`, `Native port research checks`, and `Experimental Android startup APK` all passed. These are code/diagnostic-shell checks only, not a playable game test.
 - Box64/Wine workflows remain frozen as manual historical experiments. No Windows compatibility stack is being selected as the requested engine.
 - Next five engineering gates: (1) raise translator analysis to full per-function/CFG coverage and prove its report against the actual EXE; (2) implement x64 architectural state/flags/SIMD/atomics and a sound ARM64 code-generation backend; (3) implement PE relocation, imports, TLS, unwind and Windows x64 ABI/runtime glue for translated code; (4) map Unreal Engine 5.6 runtime modules, dynamically loaded APIs, Pak/IoStore and graphics/audio/input requirements; (5) produce a native ARM64 proof that executes a real translated game function and then a controlled game subsystem. No APK packaging before these pass.
+
+
+## 45. Durable continuation record (2026-12-10)
+
+- Added `docs/WORK_LOG.md` as the chronological anti-duplication record. It captures fixed user requirements, existing foundations that must not be rebuilt, explicit abandoned/rejected paths, exact MOVSXD and CI commits, observed workflow run IDs/results, and the update protocol for every future continuation.
+- CI evidence for `994ea413a826757d2817d12be85bd675c223aa22` was rechecked: Android/translator push run `48651365294` passed including Rust tests and Android unit tests; x64 inspector run `48651378867` passed; native research run `48651378696` passed including ARM64 compilation and Python inspector tests.
+- The Android workflow ran unit tests and did not package/upload an APK. No diagnostic APK was created.
+- Next task is explicitly constrained in `WORK_LOG.md`: audit current instruction coverage, then implement one additional high-frequency x64 instruction with bounded forms, tests, and host/ARM64 CI. Do not duplicate already implemented modules.
