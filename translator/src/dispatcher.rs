@@ -120,6 +120,11 @@ impl GuestProgram {
                         return Ok(DispatchStop::ExternalTarget { target, steps });
                     }
                 }
+                StepOutcome::CallOutsideCode(target) => {
+                    if self.region_for(target).is_none() {
+                        return Ok(DispatchStop::ExternalTarget { target, steps });
+                    }
+                }
                 StepOutcome::CodeRangeEnd => {
                     if self.region_for(thread.rip).is_none() {
                         return Ok(DispatchStop::CodeEnd { rip: thread.rip, steps });
