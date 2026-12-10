@@ -98,3 +98,8 @@ The shared `ImageAddressMap` now also provides checked RVA-to-runtime-address an
 The new `runtime_memory` module adds an actual Unix/Android host-memory primitive: it reserves anonymous RW memory with `mmap`, exposes the selected runtime base so the PE mapper can apply base relocations against the real address, copies a mapped flat image, then applies a validated `PageProtectionPlan` using coalesced `mprotect` ranges. It rechecks W^X and rejects mismatched page layouts. The region is released by `munmap` on Drop. Its tests cover allocation, image copying, bounds, read-only/RW protection transitions, and invalid plans.
 
 This is still only memory placement. It does not register unwind tables, run TLS callbacks, resolve imported Windows APIs, create a Windows process/thread environment, translate a complete function, or call the PE entry point. The executable remains non-runnable until those systems and the call/return/stack model are implemented and validated. On Android, the caller must use the actual host page size (queried through `sysconf`); the existing static inspector's 4 KiB page report is not a runtime guarantee for every device.
+
+
+### Architectural flags primitive
+
+`x64_flags.rs` models RFLAGS arithmetic status and all 16 x86 conditional predicates, including parity. It is not yet wired into the translator or a dispatcher; do not interpret its existence as full CPU execution support.
