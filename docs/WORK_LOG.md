@@ -449,3 +449,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a bounded PE32+ export directory parser that inventories exported names and ordinals and distinguishes image RVAs from forwarder strings. It validates directory and array bounds, export counts, ordinal indexes, string termination and function RVAs; duplicate names and malformed data fail closed.
 - This supplies metadata required for real DLL import binding, but it does not load DLL files, map dependency modules, resolve forwarders recursively, implement API-set contracts, or execute exports. Those remain stage-1 blockers.
 - CI immediately before this parser change passed the native ARM64 compile, host translator tests and x64 instruction inspector. The new export parser and TLS callback manager additions require their own CI run.
+
+
+## 76. Guest DLL export resolution layer (2026-12-10)
+
+- Added a guest DLL registry for modules that have already been mapped by a caller. It resolves exported names and ordinals to guest virtual addresses and follows bounded PE forwarder chains across registered modules.
+- Forwarder cycles, missing modules/exports, malformed names, out-of-image RVAs, address overflow and excessive recursion fail closed. A complete import map can be generated for normal and delay imports without writing partial IAT state.
+- This does not yet load DLL files from the game/Windows runtime, parse API-set schema contracts, execute DllMain, implement LoadLibrary/GetProcAddress semantics, or provide a complete set of real Win32 DLLs. The supported built-in memory-service allowlist remains separate.
