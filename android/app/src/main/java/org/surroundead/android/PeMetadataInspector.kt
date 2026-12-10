@@ -78,7 +78,12 @@ object PeMetadataInspector {
                     require(optionalSize >= minimumOptional) { "Cabecera opcional PE truncada" }
 
                     val subsystem = u16(optional + 68)
+                    val dllCharacteristics = u16(optional + 70)
+                    val fileCharacteristics = u16(coff + 18)
+                    val timestamp = u32(coff + 4)
                     val entryRva = u32(optional + 16)
+                    val sizeOfImage = u32(optional + 56)
+                    val sizeOfHeaders = u32(optional + 60)
                     val imageBase = if (is64) u64(optional + 24) else u32(optional + 28)
                     val directoryBase = optional + minimumOptional
                     val directoryCount = u32(optional + if (is64) 108 else 92)
@@ -113,7 +118,8 @@ object PeMetadataInspector {
                     }
 
                     fun rvaToOffset(rva: Long): Long {
-                        require(rva > 0) { "RVA nulo" }
+                        require(rva >= 0) { "RVA negativo" }
+                        if (rva < sizeOfHeaders) return rva
                         val section = sections.firstOrNull {
                             rva >= it.virtualAddress &&
                                 rva - it.virtualAddress < maxOf(it.virtualSize, it.rawSize)
@@ -202,6 +208,52 @@ object PeMetadataInspector {
                         (exceptionDirectory.second / 12L).coerceAtMost(1_000_000L)
                     } else 0L
 
+                    // Count base-relocation entries by type; this is inventory only, not relocation.
+                    val relocationCounts = sortedMapOf<Int, Long>()
+                    val relocationDirectory = directory(5)
+                    if (relocationDirectory.first != 0L && relocationDirectory.second >= 8L) {
+                        var cursor = rvaToOffset(relocationDirectory.first)
+                        val end = cursor + relocationDirectory.second.coerceAtMost(64L * 1024 * 1024)
+                        var blocks = 0
+                        while (cursor + 8L <= end && blocks++ < 100_000) {
+                            val pageRva = u32(cursor)
+                            val blockSize = u32(cursor + 4)
+                            if (pageRva == 0L && blockSize == 0L) break
+                            require(blockSize >= 8L && blockSize % 2L == 0L && cursor + blockSize <= end) {
+                                "Bloque de relocación PE no válido"
+                            }
+                            var entry = cursor + 8L
+                            while (entry + 2L <= cursor + blockSize) {
+                                val item = u16(entry)
+                                val type = item ushr 12
+                                relocationCounts[type] = (relocationCounts[type] ?: 0L) + 1L
+                                entry += 2L
+                            }
+                            cursor += blockSize
+                        }
+                    }
+
+                    // TLS directory contains VAs; enumerate only a bounded callback array.
+                    val tlsDirectory = directory(9)
+                    var tlsCallbackCount = 0
+                    if (tlsDirectory.first != 0L) {
+                        val tlsOffset = rvaToOffset(tlsDirectory.first)
+                        val callbacksVa = if (is64) u64(tlsOffset + 24) else u32(tlsOffset + 12)
+                        if (callbacksVa != 0L) {
+                            val callbacksRva = callbacksVa - imageBase
+                            if (callbacksRva > 0L) {
+                                val callbacksOffset = rvaToOffset(callbacksRva)
+                                val pointerSize = if (is64) 8L else 4L
+                                for (index in 0 until 256) {
+                                    val callback = if (is64) u64(callbacksOffset + index * pointerSize)
+                                                   else u32(callbacksOffset + index * pointerSize)
+                                    if (callback == 0L) break
+                                    tlsCallbackCount++
+                                }
+                            }
+                        }
+                    }
+
                     val machineName = when (machine) {
                         0x8664 -> "x86-64 (AMD64)"
                         0x14c -> "x86 (32-bit)"
@@ -220,13 +272,20 @@ object PeMetadataInspector {
                         appendLine("PE: $machineName")
                         appendLine("Formato: ${if (is64) "PE32+" else "PE32"}")
                         appendLine("Subsistema: $subsystemName")
+                        appendLine("COFF characteristics: 0x${fileCharacteristics.toString(16)}")
+                        appendLine("DLL characteristics: 0x${dllCharacteristics.toString(16)}")
+                        appendLine("Timestamp PE: $timestamp")
                         appendLine("ImageBase: 0x${java.lang.Long.toUnsignedString(imageBase, 16)}")
+                        appendLine("SizeOfImage: $sizeOfImage; SizeOfHeaders: $sizeOfHeaders")
                         appendLine("Entry point RVA: 0x${entryRva.toString(16)}")
                         appendLine("Secciones: $sectionCount")
                         sections.forEach {
                             appendLine("  ${it.name}: RVA=0x${it.virtualAddress.toString(16)}, virtual=${it.virtualSize}, raw=${it.rawSize}")
                         }
                         appendLine("Entradas .pdata (rangos de funciones aproximados): $runtimeFunctionCount")
+                        appendLine("Callbacks TLS detectados (máx. 256): $tlsCallbackCount")
+                        appendLine("Relocations por tipo: " + if (relocationCounts.isEmpty()) "no encontradas" else
+                            relocationCounts.entries.joinToString { (type, count) -> "tipo $type=$count" })
                         appendLine("DLL importadas normalmente: ${normal.size}")
                         if (normal.isEmpty()) appendLine("  No encontradas / tabla ausente.")
                         normal.take(100).forEach { library ->
