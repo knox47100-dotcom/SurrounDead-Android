@@ -167,6 +167,7 @@ class MainActivity : Activity() {
         pageHost.addView(label("Estos son los perfiles que estamos diseñando. Todavía son una propuesta: no cambian los gráficos del juego hasta que conectemos un motor compatible.", 14f, MUTED, false), spaced(8, 16))
 
         pageHost.addView(plannedCard("Seguro", "Para iniciar con la menor carga posible. Reduciría resolución y efectos opcionales para priorizar estabilidad.", "Perfil por implementar"), spaced(0, 10))
+        pageHost.addView(plannedCard("3 GB — prioridad estabilidad", "Objetivo inicial de trabajo: mantener el proceso alrededor de 1 GB de PSS, comenzar con un pool de texturas de 64 MB y cargar el mundo por zonas. Son metas por validar, no ajustes activos todavía.", "Perfil de memoria por implementar"), spaced(0, 10))
         pageHost.addView(plannedCard("Fluido", "Buscaría una imagen más sencilla y tiempos de cuadro estables, evitando picos de carga y cierres por memoria.", "Perfil por implementar"), spaced(0, 10))
         pageHost.addView(plannedCard("Equilibrado", "Intentaría conservar detalles visibles sin exigir demasiado a la GPU Mali-G57 y a la memoria del teléfono.", "Perfil por implementar"), spaced(0, 10))
         pageHost.addView(plannedCard("Calidad", "Activaría más detalle solo si las pruebas demuestran que el teléfono puede mantenerlo sin calentarse ni perder estabilidad.", "Perfil por implementar"), spaced(0, 10))
