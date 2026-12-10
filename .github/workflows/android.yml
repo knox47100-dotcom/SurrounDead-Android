@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "research/**"
+      - "diagnostics/**"
     paths:
       - ".github/workflows/android.yml"
       - "android/**"
