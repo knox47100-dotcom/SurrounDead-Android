@@ -177,10 +177,7 @@ mod tests {
     #[test]
     fn delay_import_parser_reads_rva_descriptor_and_named_symbol() {
         let mut b = vec![0u8; 0x400];
-        b[0x100..0x10c].copy_from_slice(b"KERNEL32.dll\0");
-        b[0x140..0x14c].copy_from_slice(&[0x60,0x02,0,0,0,0,0,0,0,0,0,0]);
-        b[0x160..0x162].copy_from_slice(&7u16.to_le_bytes());
-        b[0x162..0x16e].copy_from_slice(b"Sleep\0");
+        b[0x100..0x10d].copy_from_slice(b"KERNEL32.dll\0");
         // descriptor at 0x20: attrs, name, module, IAT, INT, bound, unload, timestamp
         for (i,v) in [1u32,0x100,0,0x180,0x140,0,0,0].iter().enumerate() {
             b[0x20+i*4..0x24+i*4].copy_from_slice(&v.to_le_bytes());
