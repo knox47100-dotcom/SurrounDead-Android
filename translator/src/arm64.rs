@@ -547,29 +547,6 @@ pub fn translate_x64_function_subset(
                 source_offset,
                 Some(condition),
             ));
-        } else if matches!(ins.mnemonic(), Mnemonic::Push | Mnemonic::Pop)
-            && ins.op_count() == 1
-            && ins.op0_kind() == OpKind::Register
-        {
-            // Keep the guest x64 RSP in X4 (the established GPR mapping).
-            // This models the architectural stack in guest memory; it does not
-            // use the host AArch64 SP.
-            let reg = ins.op0_register();
-            let guest_reg = gpr64(reg).ok_or(TranslationError {
-                offset: source_offset,
-                reason: "PUSH/POP supports only 64-bit general-purpose registers",
-            })?;
-            if ins.mnemonic() == Mnemonic::Push {
-                // PUSH RSP stores the decremented value, as required by x86.
-                emit_word(&mut out, 0xD1002084); // SUB X4, X4, #8
-                emit_word(&mut out, 0xF9000080 | if guest_reg == 4 { 4 } else { guest_reg });
-            } else if guest_reg == 4 {
-                // POP RSP: the popped value replaces RSP; do not add 8 afterward.
-                emit_word(&mut out, 0xF9400084); // LDR X4, [X4]
-            } else {
-                emit_word(&mut out, 0xF9400080 | guest_reg); // LDR Xt, [X4]
-                emit_word(&mut out, 0x91002084); // ADD X4, X4, #8
-            }
         } else if ins.mnemonic() == Mnemonic::Cdqe && ins.op_count() == 0 {
             // CDQE sign-extends EAX into RAX. In this bounded register map,
             // RAX/EAX both map to AArch64 register 0.
@@ -900,42 +877,6 @@ pub fn translate_rip_relative_one(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn translates_register_push_pop_using_guest_stack_pointer() {
-        // push rcx; pop rdx; ret
-        let result = translate_x64_function_subset(&[0x51, 0x5A, 0xC3], 0xA400).unwrap();
-        let words: Vec<u32> = result.code.chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
-            .collect();
-        assert_eq!(words, [
-            0xD1002084, // SUB X4, X4, #8
-            0xF9000081, // STR X1, [X4]
-            0xF9400082, // LDR X2, [X4]
-            0x91002084, // ADD X4, X4, #8
-            0xD65F03C0, // RET
-        ]);
-        assert_eq!(result.instruction_count, 3);
-
-        // PUSH RSP stores the decremented guest RSP; POP RSP replaces it
-        // directly with the value read from the old top of stack.
-        let rsp = translate_x64_function_subset(&[0x54, 0x5C, 0xC3], 0xA500).unwrap();
-        let rsp_words: Vec<u32> = rsp.code.chunks_exact(4)
-            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
-            .collect();
-        assert_eq!(rsp_words, [
-            0xD1002084, 0xF9000084, 0xF9400084, 0xD65F03C0,
-        ]);
-    }
-
-    #[test]
-    fn rejects_unsupported_push_pop_operand_widths_and_immediates() {
-        // PUSH immediate and 16-bit PUSH are not part of the supported subset.
-        assert!(translate_x64_function_subset(&[0x6A, 0x01, 0xC3], 0xA600).is_err());
-        assert!(translate_x64_function_subset(&[0x66, 0x50, 0xC3], 0xA700).is_err());
-        // A 32-bit register cannot be treated as a 64-bit stack operand.
-        assert!(translate_x64_function_subset(&[0x50, 0xC3], 0xA800).is_ok());
-    }
 
     #[test]
     fn translates_cdqe_and_rejects_other_implicit_sign_extensions() {
