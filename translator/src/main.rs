@@ -40,6 +40,18 @@ fn merge_report(
     }
 }
 
+fn merge_semantics(
+    total: &mut surroundead_x64_inspector::SemanticReport,
+    next: surroundead_x64_inspector::SemanticReport,
+) {
+    total.instruction_count += next.instruction_count;
+    total.memory_instruction_count += next.memory_instruction_count;
+    total.memory_operand_count += next.memory_operand_count;
+    total.rip_relative_memory_count += next.rip_relative_memory_count;
+    total.flag_read_instruction_count += next.flag_read_instruction_count;
+    total.flag_write_instruction_count += next.flag_write_instruction_count;
+}
+
 fn run() -> Result<(), String> {
     let path = env::args().nth(1).ok_or_else(|| {
         "uso: surroundead-x64-inspector <SurrounDead-Win64-Shipping.exe>".to_string()
@@ -93,7 +105,7 @@ fn run() -> Result<(), String> {
         let mut functions_decoded = 0usize;
         let mut function_bytes = 0usize;
         let mut cfg_blocks = 0usize;
-        let mut cfg_edges = 0usize;
+        let mut cfg_edges = 0usize;\n        let mut semantics = surroundead_x64_inspector::SemanticReport::default();
 
         for function in &runtime_functions {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
@@ -112,7 +124,7 @@ fn run() -> Result<(), String> {
             }
             let function_report =
                 surroundead_x64_inspector::inventory_x64(&data[start_offset..end_offset], begin);
-            merge_report(&mut report, function_report);
+            merge_report(&mut report, function_report);\n            merge_semantics(\n                &mut semantics,\n                surroundead_x64_inspector::inventory_semantics_x64(\n                    &data[start_offset..end_offset],\n                    begin,\n                ),\n            );
             let blocks = surroundead_x64_inspector::build_basic_blocks(
                 &data[start_offset..end_offset],
                 begin,
@@ -155,6 +167,20 @@ fn run() -> Result<(), String> {
         println!(
             "Destinos dentro de la misma sección: {}",
             report.internal_branch_count
+        );
+        println!("Operandos de memoria: {}", semantics.memory_operand_count);
+        println!(
+            "Instrucciones con acceso a memoria: {}",
+            semantics.memory_instruction_count
+        );
+        println!(
+            "Accesos relativos a RIP (base para reubicación x64): {}",
+            semantics.rip_relative_memory_count
+        );
+        println!(
+            "Instrucciones que leen/escriben flags: {}/{}",
+            semantics.flag_read_instruction_count,
+            semantics.flag_write_instruction_count
         );
         println!("Mnemónicos más frecuentes (máx. 40):");
         let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
