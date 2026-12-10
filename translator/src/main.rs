@@ -189,8 +189,7 @@ fn run() -> Result<(), String> {
         );
         println!(
             "Instrucciones que leen/escriben flags: {}/{}",
-            semantics.flag_read_instruction_count,
-            semantics.flag_write_instruction_count
+            semantics.flag_read_instruction_count, semantics.flag_write_instruction_count
         );
         println!("Mnemónicos más frecuentes (máx. 40):");
         let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
