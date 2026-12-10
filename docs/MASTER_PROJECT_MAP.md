@@ -904,3 +904,12 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Connected `GuestProgram::run_tls_callback` inside the dispatcher (rather than leaving only test references). It sets Windows x64 callback arguments, reserves 32-byte shadow space and return slot, detects a guest sentinel return, restores caller context, and preserves LastError. This is a bounded callback invocation facility, not yet automatic loader/thread lifecycle orchestration.
 - The initial CI run caught two integration defects (missing GS argument at several interpreter call sites and callback method insertion at the wrong location). Both were corrected in the latest source commits; the new revision still needs a fresh CI result.
 - Stage 1 remains open and is not represented as 100%: DLL export/forwarder resolution, API-set mapping, loader lifecycle, host GS context switching, full unwind/SEH and real game validation are not implemented.
+
+
+## Stage 1 status update — 2026-12-10
+
+Implemented since the prior map: bounded guest TEB/TLS-vector lifecycle; explicit guest GS-relative memory access through an injected GS base; TLS callback invocation through the dispatcher using Windows x64 argument registers, shadow space and sentinel return; DllMain invocation with BOOL capture; PE export name/ordinal/forwarder parsing; guest DLL export registry with bounded forwarder resolution; mixed import binding (Win32 service thunks plus registered guest DLL exports); partial integer/XMM/machine-frame unwind support; language-handler metadata lookup.
+
+Validation: latest completed native host translator test + Android ARM64 compile run passed at source revision `9f21d2b5d3d06789fadc2ded0c1335a9772dfa76`; x64 instruction inspector passed. A newer run for the latest DllMain registry bridge is queued/in progress. Android Gradle unit tests have separately encountered Maven Central HTTP 429 while resolving JUnit; do not treat that as a code failure or as a pass.
+
+Stage 1 remains OPEN, not 100%: no complete dependency search/load graph, API-set schema resolution, LoadLibrary/GetProcAddress runtime services, complete DllMain/TLS process/thread lifecycle with Windows-correct ordering and rollback, host GS-base context switching, chained unwind execution, full SEH/VEH/language-specific exception dispatch, or real SurrounDead executable/DLL validation. The current import and unwind paths are bounded prototypes. No playable game launch or APK.
