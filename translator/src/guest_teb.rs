@@ -55,6 +55,13 @@ impl GuestTebManager {
 
     pub fn thread(&self, thread_id: u32) -> Option<&GuestTeb> { self.threads.get(&thread_id) }
 
+    /// Guest GS base for this thread. Pass it to the interpreter's explicit
+    /// GS-relative memory entry point; this is not a host CPU GS installation.
+    pub fn gs_base(&self, thread_id: u32) -> Result<u64, GuestTebError> {
+        self.threads.get(&thread_id).map(|teb| teb.teb_base)
+            .ok_or(GuestTebError::UnknownThread(thread_id))
+    }
+
     pub fn create_thread(
         &mut self,
         thread_id: u32,
