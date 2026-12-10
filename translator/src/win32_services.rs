@@ -633,6 +633,9 @@ mod tests {
         cpu.gpr[8] = 48;
         services.dispatch_call_with_virtual_memory(BRIDGE + 26, &mut cpu, &mut memory, &mut vm).unwrap();
         assert_eq!(cpu.gpr[0], 0);
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x1234).unwrap();
         cpu.gpr[8] = 47;
         services.dispatch_call_with_virtual_memory(BRIDGE + 26, &mut cpu, &mut memory, &mut vm).unwrap();
         assert_eq!(cpu.gpr[0], 0);
