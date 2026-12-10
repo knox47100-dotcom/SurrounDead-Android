@@ -7,7 +7,7 @@ pub struct UnwindCode {
     pub operation: u8,
     pub info: u8,
     /// Raw extra slot payload, when the operation consumes extra slots.
-    pub extra: u16,
+    pub extra: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,10 +116,10 @@ pub fn parse_unwind_info(
                     checked_slot(slots, i)?
                 }
                 1 => {
-                    let low = checked_slot(slots, i + 1)?;
-                    let _high = checked_slot(slots, i + 2)?;
+                    let low = checked_slot(slots, i + 1)? as u32;
+                    let high = checked_slot(slots, i + 2)? as u32;
                     i += 2;
-                    low
+                    low | (high << 16)
                 }
                 _ => return Err(UnwindError::InvalidOperation),
             },
@@ -134,14 +134,10 @@ pub fn parse_unwind_info(
                 checked_slot(slots, i)?
             }
             5 | 9 => {
-                let low = checked_slot(slots, i + 1)?;
-                let high = checked_slot(slots, i + 2)?;
+                let low = checked_slot(slots, i + 1)? as u32;
+                let high = checked_slot(slots, i + 2)? as u32;
                 i += 2;
-                // Preserve the low word in this compact field; the full pair
-                // is validated/read, while callers needing the 32-bit offset
-                // can decode the original slots from the image.
-                let _ = high;
-                low
+                low | (high << 16)
             }
             6 if version == 2 => 0, // UWOP_EPILOG
             _ => return Err(UnwindError::InvalidOperation),
@@ -209,7 +205,7 @@ mod tests {
 
         let two = [1, 4, 3, 0, 4, 0x11, 0x34, 0x12, 0x78, 0x56, 0, 0];
         let parsed = parse_unwind_info(&two, 0, 8).unwrap();
-        assert_eq!(parsed.codes[0].extra, 0x1234);
+        assert_eq!(parsed.codes[0].extra, 0x5678_1234);
     }
 
     #[test]
