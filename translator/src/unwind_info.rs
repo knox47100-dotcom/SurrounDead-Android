@@ -226,15 +226,15 @@ mod tests {
         );
 
         let chain = [
-            0x21, 0, 0, 0, 0x00, 0x10, 0, 0, 0x20, 0x10, 0, 0, 0x30, 0x10, 0, 0,
+            0x21, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0,
         ];
         let parsed = parse_unwind_info(&chain, 0, 8).unwrap();
         assert_eq!(
             parsed.chained_function,
             Some(ChainedRuntimeFunction {
-                begin_rva: 0x1000,
-                end_rva: 0x1020,
-                unwind_info_rva: 0x1030,
+                begin_rva: 1,
+                end_rva: 4,
+                unwind_info_rva: 8,
             })
         );
     }
