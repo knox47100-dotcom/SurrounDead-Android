@@ -282,3 +282,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Corrected GuestThreadContext test initialization in `abi_marshalling.rs` (commit `69d5593b34682be854b4c5c116c32799f10b8350`) and reran the native research workflow on `fbdae2af5d2961993af723e44f98e7a1f702ee9e`.
 - Native run `48657371681` passed both Android ARM64 Rust compilation and host translator tests; Python package-inspector tests also passed. This validates the added LastError/process/thread identity fields and service tests at the Rust level.
 - Android/Kotlin unit tests and x64 inspector were not part of this specific run; do not claim those were re-run here.
+
+
+### 2026-12-10 — sparse guest memory backing
+
+- Commit `920aded7e7117d01f72835d26b4dffde34c724c3`: replaced eager per-region Vec backing with 4 KiB sparse pages. Unwritten pages read as zero; pages are allocated only on writes or non-empty initial data. Added resident-page accounting and cross-page read/write tests.
+- Commit `a963b445149ee446c8360adf0b9f874a180e6230`: increased the bounded VirtualAlloc request limit to 1 GiB per region and added a 64 MiB sparse allocation test. The 16 MiB cap remains for copy/fill operations.
+- This makes large reserved guest regions cheap until touched; it does not increase the POCO C71's physical RAM or make an 8 GB-minimum game fit in 3 GB. Aggregate resident-memory budgeting and page eviction are not implemented.
+- CI for sparse backing and large VirtualAlloc has not yet been checked. Run host tests and ARM64 compilation before treating this as validated.
