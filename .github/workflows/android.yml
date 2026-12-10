@@ -1,4 +1,4 @@
-name: Experimental Android startup APK
+name: Android and translator tests
 
 on:
   push:
@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   test:
-    name: Test and package experimental Android startup APK
+    name: Test Android sources without packaging an APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -62,13 +62,4 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon :android:app:testDebugUnitTest
 
-      - name: Build experimental APK
-        run: gradle --no-daemon :android:app:assembleDebug
-
-      - name: Upload experimental APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: SurrounDead-Android-Experimental-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+      # Intentionally do not assemble or upload a diagnostic/startup APK.
