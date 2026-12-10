@@ -107,6 +107,13 @@ class PakFooterProbeTest {
     }
 
     @Test
+    fun rejectsFooterCandidateBeforePhysicalEndOfFile() {
+        val valid = footerFile(version = 6)
+        val withTrailingBytes = valid + ByteArray(32) { 0xEE.toByte() }
+        assertNull(PakFooterProbe.parse(withTrailingBytes.size.toLong(), 0L, withTrailingBytes))
+    }
+
+    @Test
     fun rejectsTruncatedAndInvalidTailWindows() {
         assertNull(PakFooterProbe.parse(20L, 0L, ByteArray(20)))
         val bytes = footerFile(version = 11, methodCount = 5)
