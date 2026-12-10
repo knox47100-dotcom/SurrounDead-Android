@@ -298,6 +298,11 @@ fn step_inner(
         thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2 {
         match (ins.op0_kind(), ins.op1_kind()) {
+            (OpKind::Register, OpKind::Immediate32 | OpKind::Immediate32to64 | OpKind::Immediate64) => {
+                let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+                let value = immediate_value(&ins, width).ok_or(InterpreterError::UnsupportedInstruction)?;
+                write_register(thread, dst, width, value)?;
+            }
             (OpKind::Register, OpKind::Register) => {
                 let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
                 let (_, src_width, value) = read_register(thread, ins.op1_register())?;
@@ -329,18 +334,6 @@ fn step_inner(
             }
             _ => return Err(InterpreterError::UnsupportedInstruction),
         }
-        thread.rip = next_ip;
-    } else if ins.mnemonic() == Mnemonic::Mov
-        && ins.op_count() == 2
-        && ins.op0_kind() == OpKind::Register
-        && matches!(
-            ins.op1_kind(),
-            OpKind::Immediate32 | OpKind::Immediate32to64 | OpKind::Immediate64
-        )
-    {
-        let (dst, width) = register_view(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
-        let value = immediate_value(&ins, width).ok_or(InterpreterError::UnsupportedInstruction)?;
-        write_register(thread, dst, width, value)?;
         thread.rip = next_ip;
     } else if matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub)
         && ins.op_count() == 2
