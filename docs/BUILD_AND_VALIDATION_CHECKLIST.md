@@ -69,3 +69,19 @@ After Gate A passes:
 - [ ] Only then design the version-specific index parser.
 
 No user game data should be copied into this repository. Use metadata and bounded test fixtures only.
+
+
+## Additional static dynamic-loader probe
+
+The Rust PE inspector now scans up to 32 MiB of the `.rdata` section for known dynamic-loader API names in ASCII and UTF-16LE. This check is heuristic only. It must be correlated with disassembly; a string match is not proof of a call or runtime use.
+
+Synthetic tests cover both encodings, case-insensitive matching, empty input and hit caps. Required validation once CI is restored:
+- [ ] `cargo fmt --manifest-path translator/Cargo.toml -- --check`
+- [ ] `cargo test --manifest-path translator/Cargo.toml --all-targets`
+- [ ] Run the inspector against the actual Shipping executable and preserve its exact report.
+- [ ] Compare loader-name hints with the executable's import table and disassembly.
+- [ ] Record that missing strings do not prove absence of dynamic loading.
+
+## Latest CI observation (2026-12-10, after API audit work)
+
+Runs 48613948860 (Android push), 48613942233 (native PR), 48613942220 (decoder PR), 48613942219 (Android PR), and the newest PR runs 48613964482 / 48613964429 / 48613964348 all failed before any job step. Raw job metadata still reports `runner_id: 0`, an empty runner name and `steps: []`. No compiler or test command ran, so these runs do not indicate whether the new source compiles. Do not retry blindly or infer a source failure from this startup state.
