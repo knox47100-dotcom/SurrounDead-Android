@@ -55,3 +55,21 @@ For versions before 8, the parser reports historical default compression method 
 - Epic FPakInfo API documentation: https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/PakFile/FPakInfo?application_version=5.8
 
 These references document format structure; they do not establish compatibility with the user's game files.
+
+
+## Confirmed on the user's POCO C71 — SurrounDead package (2026-12-10)
+
+The user's on-device read-only report confirms that both supplied archives have structurally valid version-11 footers. The Android SAF scanner examined 272 documents across 66 folders with zero read errors. The two real files are:
+
+| File | Size | Version | Index offset | Index size | Encrypted index | Footer offset | Declared methods |
+|---|---:|---:|---:|---:|---|---:|---|
+| `SurrounDead-Windows.pak` | 1,614,785,687 | 11 | 1,612,702,484 | 679,834 | no | 1,614,785,466 | Oodle |
+| `CrashReportClient.pak` | 6,610,107 | 11 | 6,493,832 | 24,793 | no | 6,609,886 | Zlib |
+
+Both GUID fields are all zero. Version 11 is the FNV64 bug-fix format and uses the UE4.25+ primary index with path-hash and full-directory index descriptors. The primary index SHA-1 and secondary index hashes have **not yet been checked** against the actual bytes. Oodle is only a declared codec name; this report does not show that an Oodle decoder is present.
+
+## Next bounded parser stage
+
+A Kotlin-only diagnostic stage has been added for the primary v11 index header. It reads at most 1 MiB from the declared index range, verifies the footer SHA-1, parses the FString mount point, entry count, path-hash seed, optional secondary-index descriptors, encoded-entry byte count and non-encoded-file count, and requires exact byte consumption. It does not decode encoded entry records, read secondary index regions, list file paths, decompress assets, or mount a VFS. Non-zero non-encoded-file counts are rejected until that table is implemented.
+
+The first actual-device run of this new probe is still required. Automated Android unit tests are now included in the Android workflow so malformed/truncated index fixtures and SHA-1 mismatches are exercised before a new diagnostics APK is accepted.
