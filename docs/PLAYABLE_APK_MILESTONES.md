@@ -26,7 +26,7 @@ This tracker counts only major gates. A gate is removed from the remaining count
 - Added focused tests for internal loops, external branches, indirect branches, invalid bytes, branch-into-instruction, fall-through, and RET termination.
 - Exposed the analyzer as a translator module.
 - Hardened PE TLS directory parsing: validates raw-data ranges, four-byte TLS index storage, aligned callback arrays, callback target VAs, and bounded null-terminated callback lists.
-- Added regression coverage for unterminated TLS callback arrays, callback-count limits, and callback-array bounds.
+- Added regression coverage for callback-count overflow and callback-array bounds.
 - Reworked the bounded Windows x64 UNWIND_INFO parser: validates versions/flags, operation-slot lengths, prologue offsets, frame-register consistency, handler trailers, and chained RUNTIME_FUNCTION records; preserves full 32-bit extra-slot offsets.
 - Fixed the control-flow analyzer's block structure so the bounded-range report is syntactically complete; retained conservative reporting of indirect edges and out-of-range flow.
 
