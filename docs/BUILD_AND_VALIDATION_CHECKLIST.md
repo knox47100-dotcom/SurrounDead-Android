@@ -92,3 +92,10 @@ Additional CI recheck after delay-load import work: runs 48614175252 (Android pu
 ## Resource planner regression added (2026-12-10)
 
 The Rust memory planner now accepts an explicit `large_heap_enabled` flag and selects Android's normal or large heap guidance accordingly. A regression test checks both values. These Android heap classes are not native-process or GPU-memory limits; the computed cap is only an internal policy ceiling. Cargo execution remains pending a real runner.
+
+
+## Additional resource and graphics edge-case tests (2026-12-10)
+
+- The graphics profile now rounds extents downward and clamps to the physical device maximum; a 7-pixel maximum regression case prevents an 8-pixel alignment step from exceeding the reported limit.
+- The memory planner validates the selected heap-guidance class, rather than always requiring a nonzero normal class even when largeHeap is explicitly enabled. A regression test covers the selected large class. The app still does not opt into largeHeap; this test validates policy consistency only.
+- Required validation remains `cargo fmt --manifest-path translator/Cargo.toml -- --check` and `cargo test --manifest-path translator/Cargo.toml --all-targets` on a working runner. Neither test is marked passed.
