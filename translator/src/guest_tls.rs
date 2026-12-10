@@ -115,14 +115,16 @@ impl GuestTlsManager {
         memory: &mut GuestMemory,
     ) -> Result<GuestTlsAttachment, GuestTlsError> {
         let key = (module_id, thread_id);
+        // Resolve module identity before checking global capacity so callers
+        // receive a stable UnknownModule result for invalid module IDs.
+        let module = self.modules.get(&module_id)
+            .ok_or(GuestTlsError::UnknownModule(module_id))?;
         if self.attachments.contains_key(&key) {
             return Err(GuestTlsError::AlreadyAttached { module_id, thread_id });
         }
         if self.attachments.len() >= self.max_attachments {
             return Err(GuestTlsError::BlockTooLarge);
         }
-        let module = self.modules.get(&module_id)
-            .ok_or(GuestTlsError::UnknownModule(module_id))?;
         let _validated_image_base = module.image_base;
         let data = &module.template.initial_data;
         if data.len() > MAX_GUEST_TLS_BLOCK_BYTES {
