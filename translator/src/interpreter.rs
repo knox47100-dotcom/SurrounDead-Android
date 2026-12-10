@@ -262,6 +262,9 @@ fn step_inner(
     if ins.is_invalid() {
         return Err(InterpreterError::InvalidInstruction);
     }
+    if ins.has_lock_prefix() {
+        return Err(InterpreterError::UnsupportedInstruction);
+    }
     let next_ip = ins.next_ip();
 
     if ins.mnemonic() == Mnemonic::Nop && ins.op_count() == 0 {
@@ -602,6 +605,67 @@ mod tests {
         assert_eq!(cpu, before);
     }
 
+    #[test]
+    fn executes_checked_memory_arithmetic_compare_and_logic() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xB000, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &5u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0xA000);
+        cpu.gpr[3] = 0xB000; // RBX
+        cpu.gpr[0] = 3; // RAX
+
+        let add_memory = [0x48, 0x01, 0x03]; // add [rbx], rax
+        assert_eq!(step_with_memory(&mut cpu, &add_memory, 0xA000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB000), Ok(8));
+
+        cpu.rip = 0xA100;
+        let add_register = [0x48, 0x03, 0x03]; // add rax, [rbx]
+        assert_eq!(step_with_memory(&mut cpu, &add_register, 0xA100, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 11);
+
+        cpu.rip = 0xA200;
+        let compare_memory = [0x48, 0x39, 0x03]; // cmp [rbx], rax
+        assert_eq!(step_with_memory(&mut cpu, &compare_memory, 0xA200, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_ne!(cpu.rflags & 1, 0); // 8 - 11 borrows.
+        assert_eq!(memory.read_u64(0xB000), Ok(8));
+
+        cpu.rip = 0xA300;
+        let xor_memory = [0x48, 0x31, 0x03]; // xor [rbx], rax
+        assert_eq!(step_with_memory(&mut cpu, &xor_memory, 0xA300, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB000), Ok(3));
+
+        cpu.rip = 0xA400;
+        let test_memory = [0x48, 0x85, 0x03]; // test rax, [rbx]
+        assert_eq!(step_with_memory(&mut cpu, &test_memory, 0xA400, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 11); // TEST never writes its register operand.
+    }
+
+    #[test]
+    fn locked_memory_arithmetic_is_rejected_without_state_or_memory_changes() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xC000, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &5u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0xB000);
+        cpu.gpr[3] = 0xC000;
+        cpu.gpr[0] = 2;
+        let before = cpu.clone();
+        let code = [0xF0, 0x48, 0x01, 0x03]; // lock add [rbx], rax
+        assert_eq!(step_with_memory(&mut cpu, &code, 0xB000, &mut memory), Err(InterpreterError::UnsupportedInstruction));
+        assert_eq!(cpu, before);
+        assert_eq!(memory.read_u64(0xC000), Ok(5));
+    }
+
+    #[test]
+    fn memory_write_fault_does_not_update_flags_or_rip() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xD000, 8, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &5u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0xC000);
+        cpu.gpr[3] = 0xD000;
+        cpu.gpr[0] = 2;
+        let before = cpu.clone();
+        let code = [0x48, 0x01, 0x03]; // add [rbx], rax
+        assert_eq!(step_with_memory(&mut cpu, &code, 0xC000, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
+        assert_eq!(cpu, before);
+        assert_eq!(memory.read_u64(0xD000), Ok(5));
+    }
     #[test]
     fn calls_and_returns_use_checked_guest_stack_memory() {
         let code = [0xE8, 0x01, 0, 0, 0, 0x90, 0xC3]; // call +1; nop; ret
