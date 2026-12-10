@@ -85,8 +85,7 @@ object PakFooterProbe {
             // FPakInfo must occupy the physical end of the archive. Scanning
             // earlier offsets can mistake stale payload bytes for a real footer.
             val position = tail.size - layout.totalBytes
-            run {
-                val magicPosition = position + layout.prefixBytes
+            val magicPosition = position + layout.prefixBytes
                 if (magicPosition + 4 > tail.size || readInt(tail, magicPosition) != PAK_MAGIC) continue
                 val version = readInt(tail, magicPosition + 4).toLong() and 0xFFFF_FFFFL
                 val expected = when (version) {
@@ -153,8 +152,7 @@ object PakFooterProbe {
                     parsed
                 }
 
-                return Result(footerOffset, version, indexOffset, indexSize, encrypted, guid, frozen, methods)
-            }
+            return Result(footerOffset, version, indexOffset, indexSize, encrypted, guid, frozen, methods)
         }
         return null
     }
