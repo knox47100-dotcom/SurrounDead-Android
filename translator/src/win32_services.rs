@@ -3,7 +3,7 @@
 //! The registry maps explicit guest-visible bridge addresses to known service
 //! implementations. It never casts an address to a host function pointer.
 
-use crate::guest_memory::{GuestMemory, GuestMemoryError};
+use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
 use crate::guest_stack::GuestStackError;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
