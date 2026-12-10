@@ -276,3 +276,6 @@ Only after the real game starts:
 - Changes are source-only. Android/Rust compilation and on-device behavior remain unverified.
 - Latest sampled Actions jobs (runs 48612484397 and 48612503001) each failed within about two seconds with runner_id 0, empty runner name and zero steps. No Kotlin/Gradle task started.
 - Next: restore a real CI runner; compile/test the current branch; install the diagnostics APK; test persisted permission, rescan, revoke, provider short reads and traversal-limit warnings. Only after Gate A/B/C pass can the real Pak index format be selected.
+
+
+- CI recheck after the inventory-limit change: Android run 48612650945, native-port run 48612650703 and decoder run 48612650853 all completed as failures before runner assignment. Every sampled job reports runner_id 0, empty runner name and zero steps. No current-branch compile or test result exists.
