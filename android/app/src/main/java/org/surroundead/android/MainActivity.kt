@@ -155,8 +155,8 @@ class MainActivity : Activity() {
 
         val next = panel()
         next.addView(label("SIGUIENTE TRABAJO", 11f, GREEN, true))
-        next.addView(label("Mejorar la interfaz y validar las rutas gráficas Vulkan y DirectX 11.", 16f, TEXT, true), spaced(8, 5))
-        next.addView(label("Primero hay que conseguir que el motor gráfico arranque de forma estable. Después podremos ajustar la calidad y medir el rendimiento real.", 13f, MUTED, false))
+        next.addView(label("Identificar y demostrar la ruta gráfica real de SurrounDead antes de implementar el renderizador Android.", 16f, TEXT, true), spaced(8, 5))
+        next.addView(label("SurrounDead está empaquetado para Windows y exige DirectX 12 según sus requisitos publicados. Aún no hemos demostrado qué ruta gráfica exacta usa dentro de Unreal ni una traducción funcional a Vulkan en Android.", 13f, MUTED, false))
         pageHost.addView(next, spaced(0, 8))
     }
 
