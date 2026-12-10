@@ -83,6 +83,15 @@ pub fn classify_import(import: &PeImport) -> ApiFamily {
     if dll.contains("shell32") {
         return ApiFamily::Process;
     }
+    if dll.contains("advapi32") {
+        if n.starts_with("reg") {
+            return ApiFamily::Registry;
+        }
+        if n.contains("crypt") || n.contains("security") || n.contains("token") {
+            return ApiFamily::Security;
+        }
+        return ApiFamily::Unknown;
+    }
 
     if dll.contains("kernel32") || dll.contains("kernelbase") || dll.contains("ntdll")
         || dll.contains("api-ms-win-core")
