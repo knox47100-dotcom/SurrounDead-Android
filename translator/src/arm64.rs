@@ -216,7 +216,8 @@ mod tests {
 
     #[test]
     fn rejects_memory_arithmetic_and_conditional_control_flow() {
-        assert!(translate_x64_subset(&[0x48, 0x8B, 0x01], 0x1000).is_err());
+        // A simple memory load is supported; arithmetic and conditional flow are not.
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x01], 0x1000).is_ok());
         assert!(translate_x64_subset(&[0x48, 0x01, 0xD0], 0x1000).is_err());
         assert!(translate_x64_subset(&[0x74, 0x00], 0x1000).is_err());
     }
