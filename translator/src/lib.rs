@@ -4,6 +4,7 @@ pub mod base_reloc;
 pub mod import_plan;
 #[rustfmt::skip]
 pub mod pe_image;
+pub mod page_plan;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
