@@ -207,3 +207,12 @@ Only after the real game starts:
 - Commit `18c24d004f964f6151fc3612e062f4175b0de2bf`: expanded `GameFolderPathTest.kt` to ten JUnit cases, including zero-length and max-bound reads, negative offsets, oversized reads and overflow.
 - CI on the earlier test commit `24023d62dbc8fb815e0f403fc066a9c08f11c0c3` started and failed immediately with zero reported steps; log retrieval returned no stored log blob. This still gives no source-level compiler diagnosis. The new read-range tests have not run.
 - Next: restore a usable CI runner or local reproducible Android/Rust build, then test SAF descriptor reads against real game PAK files before implementing any Pak index parser.
+
+
+## 12. Latest continuation — Pak footer test hardening
+
+- Commit `b90480fa9e8f5cd7e30de0736a1a4c7c7ea69727`: corrected KDoc placement in `GameFolderAccess.kt`; the class documentation now describes the class rather than accidentally attaching to the read-range helper.
+- Commit `aa45b01fb99da859ea10875d7d89821c35151a06`: expanded Kotlin Pak footer tests to cover negative declared size, tail windows outside the declared file, false magic with an impossible index range, and index arithmetic overflow.
+- Re-ran the latest failed Android workflow once. GitHub reports failed jobs with `steps: null` and no downloadable log, so no compiler/test command was reached. This is an execution/runner visibility blocker, not evidence that source compilation passed or failed.
+- The app is still explicitly the diagnostics/probe shell. No playable APK or actual Unreal Pak mounting exists.
+- Immediate next gate: get a functioning CI/local build, run Rust and Android unit tests, then validate the common footer against the user's actual PAK metadata before attempting index parsing.
