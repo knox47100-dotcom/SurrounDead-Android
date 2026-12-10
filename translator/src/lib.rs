@@ -298,7 +298,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn builds_blocks_and_successors_for_conditional_branch() {
         // test eax,eax; jz +2; inc eax; ret
         let bytes = [0x85, 0xc0, 0x74, 0x02, 0xff, 0xc0, 0xc3];
