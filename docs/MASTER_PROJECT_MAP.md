@@ -634,3 +634,12 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Commit `427316d785aa4d9d8b797d8d578db0948bf2f26d` adds checked guest-VA ↔ host-address calculations on `RuntimeRegion`, including range/overflow tests. It is a mapping primitive, not a complete guest-memory bridge or executable stack implementation.
 - CI was not yet visible for this commit when recorded. Detailed rationale and test scope are in [WORK_LOG.md](WORK_LOG.md).
 - Next: separate guest architectural RSP from the host backing address in runtime state and define safe load/store dispatch. Directly treating RSP as a host pointer is prohibited.
+
+
+## 49. x64 architectural flags model (2026-12-10)
+
+- Added `translator/src/x64_flags.rs`, exposed by `lib.rs`. It models RFLAGS status bits and implements width-checked ADD, SUB/CMP, logical-result updates, and all 16 x86 condition predicates (including parity). Tests cover carry/borrow, signed overflow, auxiliary carry, parity, IF/DF preservation, and reserved bit 1.
+- Commits: `d4ad5e4a717db039a47d22b4fe2006f5bc8b2e48`, `c5da54e3f38cfd1873097f49f276f6c895e5092d`, `4c51980df5a3ae20ce002ab318eac2dd90066c14` (test correction).
+- This is not yet integrated with a CPU interpreter, the translated branch emitter, or a dispatcher. Treat it as a reusable semantic primitive, not executable engine support. CI for these latest flags changes was not yet visible.
+- Guest address bridge CI for `427316d785aa4d9d8b797d8d578db0948bf2f26d`: x64 inspector push run `48652614160` passed; native ARM64 compile + host tests passed in push run `48652614297` and PR run `48652626705`. Android Kotlin unit-test runs `48652614047` and `48652626515` remained pending SDK installation at last inspection.
+- Next: connect existing thread context to a small dispatcher/interpreter boundary without confusing guest virtual addresses and host pointers. Detailed test evidence and the withdrawn PUSH/POP attempt are in [WORK_LOG.md](WORK_LOG.md).
