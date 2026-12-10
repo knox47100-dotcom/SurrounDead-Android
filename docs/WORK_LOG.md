@@ -87,3 +87,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - PR run `48651930993` (native port research): both jobs **PASS**.
 - Android source/unit-test push run `48651921653` and PR run `48651930876`: still **in progress** at last inspection; both had completed Rust tests and Java/SDK setup, but SDK platform/build-tools installation was still running and Android unit tests had not started. Do not mark Android unit tests passed until the jobs finish.
 - Therefore the new CDQE code has passed the native ARM64 compile and host translator tests. Full Android/Kotlin test status remains pending. No APK was packaged.
+
+
+### 2026-12-10 — register PUSH/POP guest-stack lowering
+
+- Commit `08af53523d1cc05c5b66af707d1f0ebfd42d755b`: added register-only 64-bit `PUSH` and `POP` to the bounded function translator. The guest RSP is represented by AArch64 X4; PUSH decrements X4 and stores the selected GPR, POP loads from X4 and increments it, and POP RSP correctly replaces X4 with the loaded value. PUSH RSP stores the decremented pointer.
+- Tests assert exact emitted AArch64 words for PUSH RCX/POP RDX and the special RSP cases. Immediate PUSH and 16-bit PUSH are explicitly rejected. The existing register-only 64-bit scope is intentional.
+- Important runtime precondition: X4 must hold a host-addressable pointer to the mapped guest stack for the emitted LDR/STR operations. This patch does not yet connect the translator to the guest-memory allocator or prove guest-VA-to-host mapping.
+- CI for this commit has not yet appeared in the workflow-run query; treat this change as unverified until checks complete.
+- Next: integrate guest stack mapping and translated-code execution through a small executable ARM64 harness, or prove the existing runtime plan already provides the required pointer mapping. Do not add more stack opcodes until this boundary is resolved.
