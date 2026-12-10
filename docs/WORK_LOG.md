@@ -535,3 +535,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added integer-only and SIMD-aware bounded stack-walk APIs that repeatedly apply registered Windows x64 unwind metadata up to a caller-supplied frame budget, stopping when the guest IP leaves known function ranges.
 - Added a two-frame synthetic test proving return-address and RSP progression across registered functions. This is stack walking over supported unwind operations, not full exception dispatch; chained records, language handlers and unsupported prolog operations still fail closed.
+
+
+## 89. Guest-memory GetProcAddress argument decoding (2026-12-10)
+
+- Added a bounded GetProcAddress-style helper that accepts a guest pointer to an ANSI export name or a low-word ordinal and reads the name directly from checked guest memory with a 4096-byte cap and checked address arithmetic.
+- This remains a registry helper, not a wired kernel32 service thunk. It does not implement LoadLibrary, API-set mapping, or dynamic dependency loading.
