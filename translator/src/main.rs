@@ -100,8 +100,13 @@ fn run() -> Result<(), String> {
                     let readable = plan.pages.iter().filter(|p| p.read).count();
                     let writable = plan.pages.iter().filter(|p| p.write).count();
                     let executable = plan.pages.iter().filter(|p| p.execute).count();
-                    println!("Plan de páginas (4 KiB): {} páginas; R={} W={} X={}",
-                        plan.pages.len(), readable, writable, executable);
+                    println!(
+                        "Plan de páginas (4 KiB): {} páginas; R={} W={} X={}",
+                        plan.pages.len(),
+                        readable,
+                        writable,
+                        executable
+                    );
                     println!("Protecciones calculadas con política W^X; aún no aplicadas por mmap/mprotect.");
                 }
                 Err(error) => println!("Plan de protección rechazado: {error:?}"),
