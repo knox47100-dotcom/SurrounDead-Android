@@ -18,6 +18,8 @@ fn empty_report() -> surroundead_x64_inspector::DecodeReport {
         instruction_count: 0,
         invalid_count: 0,
         control_flow_count: 0,
+        direct_branch_count: 0,
+        internal_branch_count: 0,
         byte_count: 0,
         mnemonic_counts: BTreeMap::new(),
     }
@@ -30,6 +32,8 @@ fn merge_report(
     total.instruction_count += next.instruction_count;
     total.invalid_count += next.invalid_count;
     total.control_flow_count += next.control_flow_count;
+    total.direct_branch_count += next.direct_branch_count;
+    total.internal_branch_count += next.internal_branch_count;
     total.byte_count += next.byte_count;
     for (mnemonic, count) in next.mnemonic_counts {
         *total.mnemonic_counts.entry(mnemonic).or_insert(0) += count;
@@ -134,6 +138,8 @@ fn run() -> Result<(), String> {
             "Instrucciones de control de flujo: {}",
             report.control_flow_count
         );
+        println!("Saltos/llamadas directos: {}", report.direct_branch_count);
+        println!("Destinos dentro de la misma sección: {}", report.internal_branch_count);
         println!("Mnemónicos más frecuentes (máx. 40):");
         let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
         counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
