@@ -27,6 +27,8 @@ pub mod guest_dll_registry;
 pub mod guest_tls;
 /// Per-thread guest Windows x64 TEB and TLS-vector memory model.
 pub mod guest_teb;
+/// Minimal process environment block with API-set namespace mapping.
+pub mod guest_peb;
 /// Validated per-module Windows x64 runtime-function and UNWIND_INFO registry.
 pub mod guest_unwind;
 /// Guest virtual stack bounds and exact architectural RSP updates.
