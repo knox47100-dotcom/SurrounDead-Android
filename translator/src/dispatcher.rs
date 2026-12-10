@@ -164,7 +164,13 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = callback;
-        let result = self.run_internal(thread, memory, instruction_budget, None, None, None)?;
+        let result = match self.run_internal(thread, memory, instruction_budget, None, None, None) {
+            Ok(result) => result,
+            Err(error) => {
+                *thread = original;
+                return Err(error);
+            }
+        };
         if !matches!(result, DispatchStop::ExternalTarget { target: RETURN_SENTINEL, .. }) {
             *thread = original;
             return Err(DispatchError::TlsCallbackDidNotReturn { target: callback });
