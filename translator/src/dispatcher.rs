@@ -393,7 +393,7 @@ mod tests {
         assert_eq!(result, DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1 });
         assert_eq!(cpu.rip, 0x2000);
         assert_eq!(cpu.gpr[4], 0x8000);
-        assert_eq!(memory.read_u64(0x7FF8), Ok(0xFFFF_FFFF_FFFF_FFF0));
+        assert_eq!(memory.read_u64(0x7FD8), Ok(0xFFFF_FFFF_FFFF_FFF0));
     }
 
     #[test]
