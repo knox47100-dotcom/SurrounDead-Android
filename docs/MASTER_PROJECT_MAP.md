@@ -99,7 +99,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - No Unreal Pak index parser, decryption, decompression, virtual filesystem or asset streaming. The new footer probes only inspect the common footer prefix.
 - No game startup, world loading, gameplay, save/load or UI integration.
 - No measured game PSS, FPS, thermal results or successful on-device gameplay.
-- No verified current CI success for the latest research-branch tip. An earlier diagnostics APK artifact existed; that artifact is a diagnostics app, not the game.
+- Gate A now has successful CI validation on commit d286ae94f22aca25d4f01e465e3270114d856b45: Rust formatting/tests, ARM64 target compilation, Python tests and Android diagnostics APK packaging all passed. The uploaded artifact is a diagnostics app, not the game.
 
 ## 6. Single ordered roadmap — work in this order
 
@@ -454,3 +454,17 @@ Only after the real game starts:
 - Therefore no Kotlin, Rust, Python, Gradle, formatting, test or APK build command executed. This is not a compiler error and cannot be repaired by guessing at source changes.
 - Task 2 is investigated but remains blocked pending owner-side GitHub Actions runner/account/policy troubleshooting. The owner must inspect the failed-run details, repository Settings → Actions → General, hosted-runner availability and account billing/Actions spending limits. If the failure is GitHub service-side, wait for recovery. Then rerun workflows only after the underlying runner issue is addressed.
 - No workflow YAML was changed, no build is marked passed, no diagnostics APK was produced, and task 3 must not begin until Gate A has real test/build output.
+
+
+## 35. Build recovery task 2 — CI restored and Gate A passed (2026-12-10)
+
+- Repository visibility was changed to public by the owner. Hosted GitHub Actions runners then started normally; the earlier zero-runner / zero-step failures stopped.
+- Actual compiler/test failures were fixed using the runner logs: UNWIND_INFO extra-slot width, ADVAPI32 Registry/Security classification, AArch64 terminal-branch/test fixtures, Rust formatting and Android Vulkan feature-query linking.
+- Validated commit: d286ae94f22aca25d4f01e465e3270114d856b45.
+- x64 formatting + Cargo tests: run 48631763119 — success, 126 tests passed.
+- Native/Python checks: run 48631762918 — ARM64 Rust target check passed, host Cargo tests passed (126 tests), Python compile passed and 5 Python tests passed.
+- Android diagnostics build: run 48631762904 — Gradle assembleDebug succeeded, APK existence check passed, artifact uploaded.
+- Artifact: surroundead-android-diagnostics-only-not-the-game, ID 16447433023, ZIP 1,160,943 bytes. SHA-256: 542a4a9d248691175cde0c5152f7b9e708b1b0c3fad03aeae6bfa994b6e102c6. Download: https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48631762904/artifacts/16447433023.
+- **Task 2 and Gate A are complete** for the validated commit. The APK is only the diagnostics shell; it is not a game build and cannot launch SurrounDead.
+- Next in the agreed order is task 3: run the diagnostics app on the POCO C71, verify persisted SAF access and bounded reads against the existing game folder, then capture real metadata for both Pak files. Gate B/C remain unverified until the actual Android device and game files are exercised.
+- PR #2 remains draft and unmerged. Keep all work on work/pe-api-bridge-audit; do not merge without explicit approval.
