@@ -759,3 +759,9 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Implemented VirtualAlloc for combined MEM_RESERVE|MEM_COMMIT, VirtualFree for MEM_RELEASE/size=0, and VirtualProtect for complete allocations only. Page protections map to GuestMemory permissions; W+X and unsupported flags are rejected. Dispatcher now has a run mode that supplies the guest VM manager to imported calls.
 - Tests cover allocation, protection and old-protection output, free/unmap, unsupported W+X/flags, and an IAT-style indirect call into VirtualAlloc. Latest CI pending; detailed commits and limits in [WORK_LOG.md](WORK_LOG.md).
 - Still missing: MEM_RESERVE-only/partial commit, partial-page protection, heap APIs, last-error semantics, file/process/thread/synchronization APIs, and Unreal-specific services.
+
+
+### Virtual memory service CI correction
+
+- The first VirtualAlloc/Free/Protect integration failed ARM64 compile due to a missing `GuestMemoryAccess` import. Fixed in `35156873a177d8910cda91942aa0b83032239bd9`; full latest checks are running on `85265ee9438c359698b5a3c1b1156c3d64f49f50`.
+- Exact failure and run IDs are in [WORK_LOG.md](WORK_LOG.md).
