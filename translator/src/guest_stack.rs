@@ -165,9 +165,9 @@ mod tests {
 
     #[test]
     fn exact_push_does_not_round_rsp_and_set_rsp_checks_stack_bounds() {
-        let mut stack = GuestStack::new(0x1000, 0x1000, 0x2004).unwrap();
-        assert_eq!(stack.push(8), Ok(0x1ffc));
-        assert_eq!(stack.rsp, 0x1ffc);
+        let mut stack = GuestStack::new(0x1000, 0x1000, 0x1ffc).unwrap();
+        assert_eq!(stack.push(8), Ok(0x1ff4));
+        assert_eq!(stack.rsp, 0x1ff4);
         assert_eq!(stack.set_rsp(0x2000), Ok(()));
         assert_eq!(stack.rsp, 0x2000);
         assert_eq!(
