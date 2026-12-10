@@ -482,3 +482,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added an integration test that registers a module TLS template, attaches a guest thread, registers the callback's guest code region, invokes the THREAD_ATTACH callback through `GuestTlsManager::invoke_callbacks`, and verifies sentinel return plus restoration of caller RIP/RSP.
 - This proves the callback path connects the TLS manager and dispatcher for a synthetic RET-only callback. It does not establish that actual SurrounDead DLL callbacks can execute, that their imports are available, or that all Windows loader notification ordering is correct.
+
+
+## 81. TLS callback failure rollback hardening (2026-12-10)
+
+- Callback dispatch now restores the caller's complete architectural thread context if the guest callback encounters an interpreter/dispatcher error, not only when it returns to the wrong address or exhausts its budget. Guest-memory side effects are intentionally not rolled back.
+- Added a test for an unsupported guest instruction inside a callback and verifies caller context restoration. This is execution-state rollback only; full SEH handling of the callback exception remains unimplemented.
+- Corrected the XMM unwind fixture's operation/info nibble ordering after CI caught that it encoded UWOP_EPILOG rather than UWOP_SAVE_XMM128.
