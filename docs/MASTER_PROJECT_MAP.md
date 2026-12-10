@@ -216,3 +216,16 @@ Only after the real game starts:
 - Re-ran the latest failed Android workflow once. GitHub reports failed jobs with `steps: null` and no downloadable log, so no compiler/test command was reached. This is an execution/runner visibility blocker, not evidence that source compilation passed or failed.
 - The app is still explicitly the diagnostics/probe shell. No playable APK or actual Unreal Pak mounting exists.
 - Immediate next gate: get a functioning CI/local build, run Rust and Android unit tests, then validate the common footer against the user's actual PAK metadata before attempting index parsing.
+
+
+
+## 13. Latest continuation — GitHub Actions failure triage
+
+- Inspected the actual workflow files on `work/pe-api-bridge-audit`: `.github/workflows/android.yml`, `native-port-checks.yml` and `x64-decoder.yml`. All three exist, are syntactically structured as ordinary GitHub Actions workflows, use `ubuntu-latest`, and define explicit build/test steps.
+- Queried the latest failed jobs: Android run `48609627884` (job `149378079022`), decoder run `48609606497` (job `149378003613`), plus native/Android jobs `149378007067`, `149378002439` and `149378003134`. Each returned `steps: null`; no step began.
+- The run metadata shows the Android run started at `17:53:31Z` and was marked failed at `17:53:34Z`. The decoder run likewise completed in roughly three seconds. This is not consistent with a normal Rust/Gradle compile failure, which would have executed steps and produced step-level results.
+- Requested job logs for the Android and decoder jobs; GitHub returned `404 BlobNotFound`, confirming there is no downloadable job log stored for those attempts.
+- Confirmed the Android and decoder workflows themselves are in state `active`. The repository Actions permissions endpoint was not available through the current GitHub read interface, so repository billing/quota, policy restrictions, and runner-service state cannot be distinguished from this evidence.
+- **Conclusion:** do not edit Kotlin/Rust source or rewrite workflow commands to guess at a fix. No code-level error has been exposed. The blocker is GitHub Actions job startup/log availability. A repository owner must inspect the Actions page for account billing/minutes, repository Actions policy, runner availability, and any banner/error shown before job steps. Then dispatch one workflow manually. If it still fails before its first step, preserve the exact GitHub UI error; if it starts, use the actual failing step log to fix source/configuration.
+- No APK artifact was produced by these failed runs. The app remains a diagnostics shell, not a playable SurrounDead port.
+- Next development gate remains Gate A: obtain one real runner execution, pass Rust tests and Android build, and only then advance the real-Pak verification work. Do not merge PR #2.
