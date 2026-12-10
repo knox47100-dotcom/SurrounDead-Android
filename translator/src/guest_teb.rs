@@ -1,0 +1,218 @@
+//! Bounded Windows x64 TEB and static-TLS vector memory layout.
+//!
+//! This creates guest-memory structures only. It does not install a host GS
+//! base, implement arbitrary GS-relative addressing, or emulate the full TEB.
+use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
+
+pub const WINDOWS_X64_TEB_MIN_SIZE: usize = 0x1000;
+pub const WINDOWS_X64_TEB_SELF_OFFSET: u64 = 0x30;
+pub const WINDOWS_X64_TEB_CLIENT_ID_PROCESS_OFFSET: u64 = 0x40;
+pub const WINDOWS_X64_TEB_CLIENT_ID_THREAD_OFFSET: u64 = 0x48;
+pub const WINDOWS_X64_TEB_TLS_VECTOR_OFFSET: u64 = 0x58;
+pub const WINDOWS_X64_TEB_LAST_ERROR_OFFSET: u64 = 0x68;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestTebError {
+    Memory(GuestMemoryError),
+    InvalidBase,
+    TooManyTlsSlots,
+    UnknownThread(u32),
+    TlsIndexOutOfRange(u32),
+    AddressOverflow,
+}
+
+impl From<GuestMemoryError> for GuestTebError {
+    fn from(value: GuestMemoryError) -> Self { Self::Memory(value) }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestTeb {
+    pub thread_id: u32,
+    pub teb_base: u64,
+    pub tls_vector_base: u64,
+    pub tls_slot_count: usize,
+}
+
+#[derive(Debug)]
+pub struct GuestTebManager {
+    next_base: u64,
+    max_tls_slots: usize,
+    threads: std::collections::BTreeMap<u32, GuestTeb>,
+}
+
+impl Default for GuestTebManager {
+    fn default() -> Self { Self::new(0x0000_7000_0000_0000, 1088) }
+}
+
+impl GuestTebManager {
+    pub fn new(base: u64, max_tls_slots: usize) -> Self {
+        Self { next_base: base, max_tls_slots, threads: std::collections::BTreeMap::new() }
+    }
+
+    pub fn thread(&self, thread_id: u32) -> Option<&GuestTeb> { self.threads.get(&thread_id) }
+
+    pub fn create_thread(
+        &mut self,
+        thread_id: u32,
+        process_id: u32,
+        stack_base: u64,
+        stack_limit: u64,
+        memory: &mut GuestMemory,
+    ) -> Result<GuestTeb, GuestTebError> {
+        if self.threads.contains_key(&thread_id) {
+            return Err(GuestTebError::UnknownThread(thread_id));
+        }
+        if self.max_tls_slots == 0 || self.max_tls_slots > 65_536 {
+            return Err(GuestTebError::TooManyTlsSlots);
+        }
+        if self.next_base % 0x1000 != 0 { return Err(GuestTebError::InvalidBase); }
+        let teb_base = self.next_base;
+        let vector_bytes = self.max_tls_slots.checked_mul(8).ok_or(GuestTebError::AddressOverflow)?;
+        let vector_size = vector_bytes.checked_add(0xfff).ok_or(GuestTebError::AddressOverflow)? & !0xfff;
+        let vector_base = teb_base.checked_add(WINDOWS_X64_TEB_MIN_SIZE as u64)
+            .ok_or(GuestTebError::AddressOverflow)?;
+        let total_size = (WINDOWS_X64_TEB_MIN_SIZE as u64)
+            .checked_add(vector_size as u64).ok_or(GuestTebError::AddressOverflow)?;
+        let next = teb_base.checked_add(total_size).ok_or(GuestTebError::AddressOverflow)?;
+
+        // Map both regions transactionally. Roll back the TEB if vector mapping fails.
+        memory.map(teb_base, WINDOWS_X64_TEB_MIN_SIZE, GuestMemoryAccess::READ_WRITE, &[])?;
+        if let Err(error) = memory.map(vector_base, vector_size, GuestMemoryAccess::READ_WRITE, &[]) {
+            let _ = memory.unmap(teb_base);
+            return Err(GuestTebError::Memory(error));
+        }
+
+        let mut teb = vec![0u8; WINDOWS_X64_TEB_MIN_SIZE];
+        write_u64(&mut teb, WINDOWS_X64_TEB_SELF_OFFSET as usize, teb_base)?;
+        write_u64(&mut teb, 0x08, stack_base)?;
+        write_u64(&mut teb, 0x10, stack_limit)?;
+        write_u64(&mut teb, WINDOWS_X64_TEB_CLIENT_ID_PROCESS_OFFSET as usize, u64::from(process_id))?;
+        write_u64(&mut teb, WINDOWS_X64_TEB_CLIENT_ID_THREAD_OFFSET as usize, u64::from(thread_id))?;
+        write_u64(&mut teb, WINDOWS_X64_TEB_TLS_VECTOR_OFFSET as usize, vector_base)?;
+        memory.write(teb_base, &teb)?;
+        let record = GuestTeb { thread_id, teb_base, tls_vector_base: vector_base, tls_slot_count: self.max_tls_slots };
+        self.threads.insert(thread_id, record);
+        self.next_base = next;
+        Ok(record)
+    }
+
+    pub fn set_tls_slot(
+        &self,
+        thread_id: u32,
+        index: u32,
+        block_base: u64,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestTebError> {
+        let teb = self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        if index as usize >= teb.tls_slot_count { return Err(GuestTebError::TlsIndexOutOfRange(index)); }
+        let slot = teb.tls_vector_base.checked_add(u64::from(index) * 8)
+            .ok_or(GuestTebError::AddressOverflow)?;
+        memory.write_u64(slot, block_base)?;
+        Ok(())
+    }
+
+    pub fn tls_slot(
+        &self,
+        thread_id: u32,
+        index: u32,
+        memory: &GuestMemory,
+    ) -> Result<u64, GuestTebError> {
+        let teb = self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        if index as usize >= teb.tls_slot_count { return Err(GuestTebError::TlsIndexOutOfRange(index)); }
+        let slot = teb.tls_vector_base.checked_add(u64::from(index) * 8)
+            .ok_or(GuestTebError::AddressOverflow)?;
+        Ok(memory.read_u64(slot)?)
+    }
+
+    pub fn set_last_error(
+        &self,
+        thread_id: u32,
+        value: u32,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestTebError> {
+        let teb = self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        memory.write_u32(teb.teb_base + WINDOWS_X64_TEB_LAST_ERROR_OFFSET, value)?;
+        Ok(())
+    }
+
+    pub fn last_error(&self, thread_id: u32, memory: &GuestMemory) -> Result<u32, GuestTebError> {
+        let teb = self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        Ok(memory.read_u32(teb.teb_base + WINDOWS_X64_TEB_LAST_ERROR_OFFSET)?)
+    }
+
+    pub fn destroy_thread(&mut self, thread_id: u32, memory: &mut GuestMemory) -> Result<GuestTeb, GuestTebError> {
+        let teb = self.threads.remove(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        memory.unmap(teb.tls_vector_base)?;
+        memory.unmap(teb.teb_base)?;
+        Ok(teb)
+    }
+}
+
+fn write_u64(bytes: &mut [u8], offset: usize, value: u64) -> Result<(), GuestTebError> {
+    let end = offset.checked_add(8).ok_or(GuestTebError::AddressOverflow)?;
+    let target = bytes.get_mut(offset..end).ok_or(GuestTebError::AddressOverflow)?;
+    target.copy_from_slice(&value.to_le_bytes());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_guest_teb_with_self_client_ids_and_tls_vector_pointer() {
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7000_0000, 16);
+        let teb = manager.create_thread(22, 11, 0x8000, 0x7000, &mut memory).unwrap();
+        assert_eq!(memory.read_u64(teb.teb_base + WINDOWS_X64_TEB_SELF_OFFSET), Ok(teb.teb_base));
+        assert_eq!(memory.read_u64(teb.teb_base + WINDOWS_X64_TEB_CLIENT_ID_PROCESS_OFFSET), Ok(11));
+        assert_eq!(memory.read_u64(teb.teb_base + WINDOWS_X64_TEB_CLIENT_ID_THREAD_OFFSET), Ok(22));
+        assert_eq!(memory.read_u64(teb.teb_base + WINDOWS_X64_TEB_TLS_VECTOR_OFFSET), Ok(teb.tls_vector_base));
+    }
+
+    #[test]
+    fn stores_tls_slots_and_last_error_per_guest_thread() {
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7100_0000, 8);
+        let a = manager.create_thread(1, 9, 0x9000, 0x8000, &mut memory).unwrap();
+        let b = manager.create_thread(2, 9, 0xa000, 0x9000, &mut memory).unwrap();
+        manager.set_tls_slot(1, 3, 0x1234_0000, &mut memory).unwrap();
+        manager.set_tls_slot(2, 3, 0x5678_0000, &mut memory).unwrap();
+        assert_eq!(manager.tls_slot(1, 3, &memory), Ok(0x1234_0000));
+        assert_eq!(manager.tls_slot(2, 3, &memory), Ok(0x5678_0000));
+        manager.set_last_error(1, 5, &mut memory).unwrap();
+        manager.set_last_error(2, 87, &mut memory).unwrap();
+        assert_eq!(manager.last_error(1, &memory), Ok(5));
+        assert_eq!(manager.last_error(2, &memory), Ok(87));
+        assert_ne!(a.teb_base, b.teb_base);
+    }
+
+    #[test]
+    fn rolls_back_teb_if_tls_vector_mapping_collides() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x7200_1000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut manager = GuestTebManager::new(0x7200_0000, 8);
+        assert!(matches!(manager.create_thread(3, 9, 0x9000, 0x8000, &mut memory), Err(GuestTebError::Memory(GuestMemoryError::OverlappingRegion))));
+        assert_eq!(memory.read(0x7200_0000, 1), Err(GuestMemoryError::UnmappedAddress));
+        assert_eq!(manager.thread(3), None);
+    }
+
+    #[test]
+    fn rejects_tls_indices_outside_configured_vector() {
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7300_0000, 2);
+        manager.create_thread(4, 9, 0x9000, 0x8000, &mut memory).unwrap();
+        assert_eq!(manager.set_tls_slot(4, 2, 0x1000, &mut memory), Err(GuestTebError::TlsIndexOutOfRange(2)));
+    }
+
+    #[test]
+    fn destroys_only_the_selected_thread_teb_and_vector() {
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7400_0000, 4);
+        let a = manager.create_thread(1, 9, 0x9000, 0x8000, &mut memory).unwrap();
+        let b = manager.create_thread(2, 9, 0xa000, 0x9000, &mut memory).unwrap();
+        manager.destroy_thread(1, &mut memory).unwrap();
+        assert_eq!(memory.read(a.teb_base, 1), Err(GuestMemoryError::UnmappedAddress));
+        assert_eq!(memory.read(b.teb_base, 1), Ok(vec![0]));
+    }
+}
