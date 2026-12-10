@@ -23,6 +23,12 @@ pub enum Win32MemoryService {
     VirtualAlloc,
     VirtualFree,
     VirtualProtect,
+    GetLastError,
+    SetLastError,
+    GetCurrentProcessId,
+    GetCurrentThreadId,
+    GetCurrentProcess,
+    GetCurrentThread,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,6 +204,15 @@ impl Win32MemoryServices {
                 memory.write_u32(old_protection_address, windows_page_protection(old_access)?)?;
                 Some(1)
             }
+            Win32MemoryService::GetLastError => Some(u64::from(thread.last_error)),
+            Win32MemoryService::SetLastError => {
+                thread.last_error = destination as u32;
+                None
+            }
+            Win32MemoryService::GetCurrentProcessId => Some(u64::from(thread.process_id)),
+            Win32MemoryService::GetCurrentThreadId => Some(u64::from(thread.thread_id)),
+            Win32MemoryService::GetCurrentProcess => Some(u64::MAX),
+            Win32MemoryService::GetCurrentThread => Some(u64::MAX - 1),
         };
 
         thread.stack = next_stack;
@@ -338,6 +353,43 @@ mod tests {
         assert_eq!(cpu, before);
     }
 
+    #[test]
+    fn last_error_and_current_identity_services_use_guest_thread_state() {
+        let mut memory = stack_memory();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 10, Win32MemoryService::SetLastError).unwrap();
+        services.register(BRIDGE + 11, Win32MemoryService::GetLastError).unwrap();
+        services.register(BRIDGE + 12, Win32MemoryService::GetCurrentProcessId).unwrap();
+        services.register(BRIDGE + 13, Win32MemoryService::GetCurrentThreadId).unwrap();
+        services.register(BRIDGE + 14, Win32MemoryService::GetCurrentProcess).unwrap();
+        services.register(BRIDGE + 15, Win32MemoryService::GetCurrentThread).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0x1234;
+        services.dispatch_call(BRIDGE + 10, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.last_error, 0x1234);
+        assert_eq!(cpu.gpr[0], 0); // SetLastError has no defined return value.
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
+        services.dispatch_call(BRIDGE + 11, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x1234);
+        assert_eq!(cpu.rip, 0x2345);
+
+        let cases = [
+            (BRIDGE + 12, 1u64),
+            (BRIDGE + 13, 1u64),
+            (BRIDGE + 14, u64::MAX),
+            (BRIDGE + 15, u64::MAX - 1),
+        ];
+        for (bridge, expected) in cases {
+            cpu.stack.set_rsp(0x7ff8).unwrap();
+            cpu.gpr[4] = 0x7ff8;
+            memory.write_u64(0x7ff8, 0x3000 + (bridge - (BRIDGE + 12))).unwrap();
+            services.dispatch_call(bridge, &mut cpu, &mut memory).unwrap();
+            assert_eq!(cpu.gpr[0], expected);
+        }
+    }
     #[test]
     fn virtual_alloc_free_and_protect_use_guest_virtual_allocator() {
         let mut memory = stack_memory();
