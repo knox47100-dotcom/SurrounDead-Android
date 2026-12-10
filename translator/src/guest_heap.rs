@@ -123,7 +123,6 @@ impl HeapArena {
 
 #[derive(Debug)]
 struct GuestHeap {
-    handle: u64,
     maximum_size: usize,
     reserved_size: usize,
     arenas: Vec<HeapArena>,
@@ -164,7 +163,6 @@ impl GuestHeapManager {
             .ok_or(GuestHeapError::OutOfMemory)?
             .mapped_size;
         let heap = GuestHeap {
-            handle: base,
             maximum_size: maximum,
             reserved_size: mapped_size,
             arenas: vec![HeapArena::new(base, mapped_size)],
@@ -249,13 +247,23 @@ impl GuestHeapManager {
     ) -> Result<u64, GuestHeapError> {
         validate_flags(flags, HEAP_ZERO_MEMORY | HEAP_NO_SERIALIZE)?;
         let old_size = self.size(handle, address, flags & HEAP_NO_SERIALIZE)?;
-        {
+        if flags & HEAP_ZERO_MEMORY != 0 && new_size > old_size {
+            let extension = new_size - old_size;
+            let output = address.checked_add(old_size as u64).ok_or(GuestHeapError::SizeOverflow)?;
+            memory.check_write(output, extension)?;
+        }
+        let in_place = {
             let heap = self.heaps.get_mut(&handle).ok_or(GuestHeapError::InvalidHeap)?;
             let arena = heap.arenas.iter_mut().find(|arena| arena.contains(address))
                 .ok_or(GuestHeapError::InvalidPointer)?;
-            if arena.resize_in_place(address, new_size).is_some() {
-                return Ok(address);
+            arena.resize_in_place(address, new_size).is_some()
+        };
+        if in_place {
+            if flags & HEAP_ZERO_MEMORY != 0 && new_size > old_size {
+                let output = address.checked_add(old_size as u64).ok_or(GuestHeapError::SizeOverflow)?;
+                memory.write(output, &vec![0; new_size - old_size])?;
             }
+            return Ok(address);
         }
         let new_address = self.allocate(memory, virtual_memory, handle, new_size, flags)?;
         let copy_size = old_size.min(new_size);
