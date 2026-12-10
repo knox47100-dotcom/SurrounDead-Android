@@ -49,6 +49,7 @@ pub struct ControlFlowReport {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ControlFlowError {
+    EmptyRange,
     AddressRangeOverflow,
 }
 
@@ -70,6 +71,9 @@ pub fn analyze_bounded_control_flow(
     bytes: &[u8],
     ip: u64,
 ) -> Result<ControlFlowReport, ControlFlowError> {
+    if bytes.is_empty() {
+        return Err(ControlFlowError::EmptyRange);
+    }
     let range_end = ip
         .checked_add(bytes.len() as u64)
         .ok_or(ControlFlowError::AddressRangeOverflow)?;
@@ -172,14 +176,6 @@ pub fn analyze_bounded_control_flow(
                 kind: ControlFlowIssueKind::FallsThroughRange,
             });
         }
-    } else if !bytes.is_empty() {
-        issues.push(ControlFlowIssue {
-            source_ip: ip,
-            target_ip: None,
-            kind: ControlFlowIssueKind::InvalidInstruction,
-        });
-    }
-
     let is_closed = issues.is_empty();
     Ok(ControlFlowReport {
         range_start: ip,
@@ -254,6 +250,14 @@ mod tests {
         assert_eq!(
             analyze_bounded_control_flow(&[0x90], u64::MAX),
             Err(ControlFlowError::AddressRangeOverflow)
+        );
+    }
+
+    #[test]
+    fn rejects_empty_ranges_instead_of_marking_them_closed() {
+        assert_eq!(
+            analyze_bounded_control_flow(&[], 0x1000),
+            Err(ControlFlowError::EmptyRange)
         );
     }
 
