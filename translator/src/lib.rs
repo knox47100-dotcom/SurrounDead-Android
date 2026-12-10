@@ -25,6 +25,7 @@ pub mod tls;
 pub mod tls_runtime;
 pub mod unwind_info;
 pub mod x64_flags;
+pub mod interpreter;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
