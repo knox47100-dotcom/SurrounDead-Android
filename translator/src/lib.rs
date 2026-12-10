@@ -29,6 +29,7 @@ pub mod x64_flags;
 /// Bounded interpreter; checked guest memory, stack, register and immediate operations.
 pub mod interpreter;
 pub mod dispatcher;
+pub mod win32_services;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
