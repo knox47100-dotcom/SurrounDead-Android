@@ -96,7 +96,7 @@ impl GuestStack {
     ) -> Result<u64, GuestStackError> {
         if self.rsp != frame.callee_rsp
             || frame.return_address_slot != frame.callee_rsp
-            || frame.shadow_space_start != frame.callee_rsp + 8
+            || frame.callee_rsp.checked_add(8) != Some(frame.shadow_space_start)
             || frame.shadow_space_size != 32
         {
             return Err(GuestStackError::OutOfBounds);
@@ -134,6 +134,20 @@ mod tests {
         assert_eq!(frame.shadow_space_size, 32);
         assert_eq!(frame.callee_rsp % 16, 8);
         assert_eq!(stack.finish_windows_x64_call(frame).unwrap(), 0x2000);
+    }
+
+    #[test]
+    fn rejects_forged_or_stale_windows_call_frames() {
+        let mut stack = GuestStack::new(0x1000, 0x1000, 0x2000).unwrap();
+        let frame = stack.prepare_windows_x64_call(0x55).unwrap();
+        let forged = WindowsX64CallFrame {
+            shadow_space_size: 16,
+            ..frame
+        };
+        assert_eq!(stack.finish_windows_x64_call(forged), Err(GuestStackError::OutOfBounds));
+        assert_eq!(stack.rsp, frame.callee_rsp);
+        assert_eq!(stack.finish_windows_x64_call(frame), Ok(0x2000));
+        assert_eq!(stack.finish_windows_x64_call(frame), Err(GuestStackError::OutOfBounds));
     }
 
     #[test]
