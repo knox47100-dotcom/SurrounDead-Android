@@ -261,6 +261,40 @@ pub fn build_import_requirements(
     out.into_values().collect()
 }
 
+
+/// Render the symbol inventory as deterministic TSV. Control characters are
+/// escaped so a malformed or unusual PE symbol cannot create fake rows/columns.
+pub fn format_import_requirements_tsv(requirements: &[ImportRequirement]) -> String {
+    fn field(value: &str) -> String {
+        value.chars().flat_map(|ch| match ch {
+            '\\\\' => "\\\\\\\\".chars().collect::<Vec<_>>(),
+            '\\t' => "\\\\t".chars().collect(),
+            '\\r' => "\\\\r".chars().collect(),
+            '\\n' => "\\\\n".chars().collect(),
+            ch => vec![ch],
+        }).collect()
+    }
+
+    let mut output = String::from("kind\\tdll_symbol\\tfamily\\treadiness\\tiat_rva\\n");
+    for item in requirements {
+        let kind = match item.kind {
+            ImportKind::Normal => "Normal",
+            ImportKind::DelayLoad => "DelayLoad",
+        };
+        output.push_str(kind);
+        output.push('\\t');
+        output.push_str(&field(&item.key));
+        output.push('\\t');
+        output.push_str(&format!("{:?}", item.family));
+        output.push('\\t');
+        output.push_str(&format!("{:?}", item.readiness));
+        output.push('\\t');
+        output.push_str(&format!("0x{:08X}", item.iat_rva));
+        output.push('\\n');
+    }
+    output
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -407,4 +441,19 @@ mod tests {
             BridgeReadiness::AndroidPrimitivePossible
         );
     }
+    #[test]
+    fn tsv_export_escapes_control_characters_and_keeps_columns_stable() {
+        let import = PeImport {
+            dll: "vendor\\t.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "Entry\\nPoint".into() },
+            iat_rva: 0x1234,
+        };
+        let report = build_import_requirements(&[import], &[]);
+        let tsv = format_import_requirements_tsv(&report);
+        assert!(tsv.starts_with("kind\\tdll_symbol\\tfamily\\treadiness\\tiat_rva\\n"));
+        assert!(tsv.contains("vendor\\\\t.dll!Entry\\\\nPoint"));
+        assert_eq!(tsv.lines().count(), 2);
+        assert!(tsv.lines().last().unwrap().split('\\t').count() == 5);
+    }
+
 }
