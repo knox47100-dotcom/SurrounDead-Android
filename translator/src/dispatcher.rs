@@ -577,4 +577,32 @@ mod tests {
         assert_eq!(cpu.gpr[4], 0x8000);
     }
 
+    #[test]
+    fn dispatcher_passes_guest_teb_base_to_gs_relative_instructions() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x8000, vec![0x65, 0x48, 0x8B, 0x04, 0x25, 0x68, 0, 0, 0, 0x90]).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9068, 8, GuestMemoryAccess::READ_WRITE, &0xAABB_CCDD_EEFF_0011u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x8000);
+        assert_eq!(
+            program.run_with_gs_base(&mut cpu, &mut memory, 4, 0x9000),
+            Ok(DispatchStop::CodeEnd { rip: 0x800A, steps: 2 })
+        );
+        assert_eq!(cpu.gpr[0], 0xAABB_CCDD_EEFF_0011);
+    }
+
+    #[test]
+    fn tls_callback_can_read_teb_fields_through_gs_base() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x9000, vec![0x65, 0x48, 0x8B, 0x04, 0x25, 0x68, 0, 0, 0, 0xC3]).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9068, 8, GuestMemoryAccess::READ_WRITE, &0x1234u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x2000);
+        let result = program.run_tls_callback_with_gs_base(
+            &mut cpu, &mut memory, 0x9000, 0x1400_0000, 2, 0, 8, 0x9000,
+        ).unwrap();
+        assert_eq!(result, DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 2 });
+        assert_eq!(cpu.rip, 0x2000);
+    }
+
 }
