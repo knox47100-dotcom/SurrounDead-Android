@@ -25,6 +25,7 @@ This tracker counts only major gates. A gate is removed from the remaining count
 - Rejects empty ranges and address overflow.
 - Added focused tests for internal loops, external branches, indirect branches, invalid bytes, branch-into-instruction, fall-through, and RET termination.
 - Exposed the analyzer as a translator module.
+- Hardened PE TLS directory parsing: validates raw-data ranges, four-byte TLS index storage, aligned callback arrays, callback target VAs, and bounded null-terminated callback lists.
 
 ## Important limits
 
