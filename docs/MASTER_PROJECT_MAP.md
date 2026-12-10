@@ -849,3 +849,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added an explicit import allowlist for the implemented Kernel32/KernelBase services and a small UCRT/MSVCRT memory-routine subset. Supported names map to deterministic guest thunk tokens intercepted by the dispatcher.
 - Unknown DLLs/symbols, API-set names, forwarded exports and ordinal imports fail closed; no guessed addresses or host function-pointer casts are used.
 - This is a bounded import-resolution foundation, not a complete Windows DLL loader. It has not been compared against the user's actual executable import table and is not yet a complete PE-load-to-entry-point pipeline. CI pending; see [WORK_LOG.md](WORK_LOG.md).
+
+
+## 67. PE mapping with strict Win32 imports (2026-12-10)
+
+- Added an integrated loader entry point that resolves normal and delay imports through the explicit supported-API allowlist, patches guest IAT slots with intercepted thunk tokens, and only then maps the PE image into guest memory.
+- The service registry is returned with the loaded image and must remain alive while guest code can call those thunks. Unsupported imports fail before any guest page is mapped.
+- Tests cover successful IAT binding and fail-closed behavior for an unsupported import. This still does not load arbitrary Windows DLLs, execute TLS callbacks, establish a TEB, register runtime unwind data, or start the EXE. CI pending; actual SurrounDead import coverage is unknown. See [WORK_LOG.md](WORK_LOG.md).
