@@ -98,3 +98,12 @@ The known input is a packaged Unreal Engine 5.6 Windows x64 Shipping build. It i
 - The planner documentation now states that Android memory classes are Java-heap guidance, not hard limits for native process PSS or GPU memory. The calculated cap is an internal conservative budget, not an OS-enforced limit.
 - Added a regression test for both configurations. The diagnostics app manifest does not opt into `android:largeHeap`; the normal class remains applicable there.
 - Not yet compiled or executed. No game runtime, Pak index reader, renderer, or ARM64 translated executable is produced by this change.
+
+
+## Latest engineering correction — Android heap guidance (2026-12-10)
+
+- Rust `MemorySnapshot` now includes an explicit `large_heap_enabled` input. The planner uses `large_app_memory_class_bytes` only when that flag is true; otherwise it uses the normal app memory class.
+- This corrects the prior expression that always selected the normal class, regardless of large-heap configuration.
+- The planner documentation now states that Android memory classes are Java-heap guidance, not hard limits for native process PSS or GPU memory. The calculated cap is an internal conservative budget, not an OS-enforced limit.
+- Added a regression test for both configurations. The diagnostics app manifest does not opt into `android:largeHeap`; the normal class remains applicable there.
+- Not yet compiled or executed. No game runtime, Pak index reader, renderer, or ARM64 translated executable is produced by this change.
