@@ -607,3 +607,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a test covering process PEB creation, thread TEB creation, and the TEB-to-PEB pointer relationship.
 - This completes the minimal synthetic PEB → TEB → API_SET_MAP pointer chain for the implemented schema-v6 path. It does not implement native Windows process startup, PEB loader lists, module reference counts, or automatic DLL load/unload.
 - CI for source revision `31082810d071649deea24f7ccb563d91aee961f6` is queued/running; validation remains pending. Stage 1 stays OPEN.
+
+
+## 99. API-set v6 / PEB / TEB integration CI validation (2026-12-10)
+
+- Latest source revision under validation: `31082810d071649deea24f7ccb563d91aee961f6` (PEB mapping, API-set namespace lookup from PEB, and process PEB → thread TEB attachment).
+- GitHub Actions run `48673865614`: native translator host tests passed; Android ARM64 target compilation passed; package-inspector tests passed.
+- GitHub Actions run `48673865564`: x64 instruction inspector tests passed.
+- GitHub Actions run `48673865497`: Rust research component tests passed and Android Gradle unit tests passed.
+- This confirms compilation and synthetic/unit tests only. It does not validate the loader against the original SurrounDead executable or its 38 Windows DLL dependencies, and does not demonstrate execution of any original game code.
+- Stage 1 remains OPEN. Outstanding implementation includes automatic dependency discovery/loading and rollback, callable LoadLibrary/GetProcAddress services, full process/thread TLS and DllMain notification ordering, host GS context switching, chained unwind execution, and complete SEH/VEH/language-handler dispatch. Actual executable/DLL validation is blocked because those original binary files are not present in the repository or this execution environment. No APK or game launch was produced.
+- Do not advance to Stage 2 or mark Stage 1 complete until these loader requirements are implemented and validated against the real files; if the original files remain inaccessible, record that as an external validation blocker rather than claiming completion.
