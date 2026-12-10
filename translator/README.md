@@ -132,3 +132,6 @@ Indirect CALL/JMP are supported through GPR or checked guest memory. `GuestProgr
 
 
 The checked service registry now includes a bounded VirtualAlloc/VirtualFree/VirtualProtect subset backed by GuestVirtualMemory. It supports combined reserve+commit, release, and whole-allocation protection changes; W+X, partial protection, reserve-only and partial decommit are rejected.
+
+
+Additional guest-call services include GetLastError/SetLastError, GetCurrentProcessId/GetCurrentThreadId, and current-process/current-thread pseudo-handles. These use per-thread guest context fields and do not create host OS objects.
