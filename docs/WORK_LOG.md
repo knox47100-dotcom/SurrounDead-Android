@@ -469,3 +469,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a separate guest XMM6-XMM15 context and an unwind entry point that restores nonvolatile XMM registers for `UWOP_SAVE_XMM128` and `UWOP_SAVE_XMM128_FAR`. The existing integer-only API fails closed when these operations require SIMD state.
 - Added `UWOP_PUSH_MACHFRAME` support for both documented layouts, restoring guest RIP and saved RSP from checked guest memory. Added synthetic tests for XMM restoration and machine-frame restoration.
 - Still unsupported: chained unwind execution, language-specific exception personalities, SEH dispatch/registration, vectored handlers, and full exception propagation. These tests do not prove the game's exception behavior.
+
+
+## 79. Mixed Win32-service and guest-DLL import binding (2026-12-10)
+
+- Added `load_pe_into_guest_with_dlls`: normal and delay imports are resolved first against the bounded Win32 service allowlist, then against exports of caller-registered guest DLL modules. The combined binding plan is validated and applied before guest pages are mapped; unresolved imports fail before page mapping.
+- Added a synthetic loader test proving a guest DLL export resolves to its guest base + RVA and is written into the main image's IAT.
+- The dependency DLLs still must be mapped and registered by the caller. API-set contracts, full DLL search order, LoadLibrary/GetProcAddress dynamic loading, DllMain notifications and unload reference counts remain missing.
