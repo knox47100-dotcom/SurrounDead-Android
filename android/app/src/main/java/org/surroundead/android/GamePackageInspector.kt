@@ -16,6 +16,7 @@ object GamePackageInspector {
         val counts = linkedMapOf<String, Int>()
         val examples = linkedMapOf<String, MutableList<String>>()
         val exeCandidates = mutableListOf<Pair<String, Uri>>()
+        val pakCandidates = mutableListOf<Triple<String, Uri, Long?>>()
         var visited = 0
         var directories = 0
         var errors = 0
@@ -39,13 +40,15 @@ object GamePackageInspector {
             val projection = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE
             )
             try {
                 resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                     val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                     val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                     while (cursor.moveToNext() && visited < MAX_DOCUMENTS) {
                         visited++
                         val id = cursor.getString(idCol) ?: continue
@@ -76,7 +79,14 @@ object GamePackageInspector {
                                     }
                                 }
                                 lower.endsWith(".dll") -> { hasWindowsDll = true; sample("DLL de Windows") }
-                                lower.endsWith(".pak") -> { hasPak = true; sample("Contenedores Pak") }
+                                lower.endsWith(".pak") -> {
+                                    hasPak = true
+                                    sample("Contenedores Pak")
+                                    if (pakCandidates.size < 8) {
+                                        val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) cursor.getLong(sizeCol) else null
+                                        pakCandidates.add(Triple(name, DocumentsContract.buildDocumentUriUsingTree(treeUri, id), size))
+                                    }
+                                }
                                 lower.endsWith(".utoc") || lower.endsWith(".ucas") -> { hasIoStore = true; sample("Contenedores IoStore") }
                                 lower.endsWith(".so") -> { hasAndroidSo = true; sample("Bibliotecas nativas") }
                             }
@@ -98,6 +108,10 @@ object GamePackageInspector {
             }
             .take(2)
             .map { (name, uri) -> "$name\n" + PeMetadataInspector.inspect(resolver, uri) }
+        val pakReports = pakCandidates.map { (name, uri, size) ->
+            val sizeText = if (size != null) size.toString() + " bytes" else "tamaño no informado"
+            name + " (" + sizeText + ")\n" + PakFooterProbe.inspect(resolver, uri, size)
+        }
         val sourceIndicators = hasUproject || hasUplugin || hasBuildCs || hasTargetCs || hasSource
         val packagedWindows = hasWindowsExe && (hasPak || hasIoStore)
 
@@ -131,6 +145,11 @@ object GamePackageInspector {
             if (counts.isEmpty()) appendLine("No se detectaron archivos.")
             counts.entries.sortedByDescending { it.value }.take(30).forEach { (ext, count) ->
                 appendLine(".$ext: $count")
+            }
+            if (pakReports.isNotEmpty()) {
+                appendLine()
+                appendLine("ANÁLISIS DE FOOTER PAK (SOLO LECTURA)")
+                pakReports.forEach { appendLine(it); appendLine() }
             }
             if (peReports.isNotEmpty()) {
                 appendLine()
