@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var pageHost: LinearLayout
     private lateinit var report: String
     private var gameFolderReport: String? = null
+    private var launchReport: String? = null
+    private var launchRequested = false
     private val scanExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var scanGeneration = 0
 
@@ -132,6 +134,35 @@ class MainActivity : Activity() {
         pageHost.removeAllViews()
         pageHost.addView(label("Tu juego. Tu teléfono. Nuestro objetivo.", 23f, TEXT, true))
         pageHost.addView(label("Estamos preparando una forma de ejecutar el SurrounDead original localmente en Android.", 14f, MUTED, false), spaced(8, 18))
+        pageHost.addView(actionButton("INTENTAR INICIAR SURROUNDEAD") {
+            val folder = GameFolderAccess.remembered(this)
+            if (folder != null) {
+                startExperimentalLaunch(folder)
+            } else {
+                launchRequested = true
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+                startActivityForResult(intent, REQUEST_GAME_FOLDER)
+            }
+        }, spaced(0, 16))
+        launchReport?.let { result ->
+            val launchDetails = TextView(this).apply {
+                text = result
+                textSize = 12f
+                setTextColor(TEXT)
+                typeface = Typeface.MONOSPACE
+                setTextIsSelectable(true)
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(SURFACE, 16)
+            }
+            pageHost.addView(launchDetails, spaced(0, 12))
+            pageHost.addView(actionButton("Copiar registro de arranque") {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead experimental launch", result))
+                Toast.makeText(this, "Registro copiado", Toast.LENGTH_SHORT).show()
+            }, spaced(0, 8))
+        }
 
         val status = panel()
         status.addView(label("ESTADO DEL PROYECTO", 11f, ACCENT, true))
@@ -261,10 +292,33 @@ class MainActivity : Activity() {
             val uri: Uri = data?.data ?: return
             try {
                 GameFolderAccess.remember(this, uri)
-                startGameFolderScan(uri)
+                if (launchRequested) {\n                    launchRequested = false\n                    startExperimentalLaunch(GameFolderAccess.remembered(this)!!)\n                } else {\n                    startGameFolderScan(uri)\n                }
             } catch (error: Exception) {
                 gameFolderReport = "No se pudo acceder a la carpeta: ${error.message}"
                 showDiagnostics()
+            }
+        }
+    }
+
+    private fun startExperimentalLaunch(folder: GameFolderAccess) {
+        launchReport = "INTENTO DE ARRANQUE EN CURSO\\n\\nAbriendo el ejecutable original en modo de solo lectura..."
+        showHome()
+        scanExecutor.execute {
+            val result = try {
+                folder.openReadOnly("SurrounDead-Windows.exe").use { descriptor ->
+                    val size = descriptor.statSize
+                    nativeAttemptLoadPe(descriptor.fd, size)
+                }
+            } catch (error: Exception) {
+                "ERROR DE ARRANQUE: ${error.javaClass.simpleName}: ${error.message}\\n\\nComprueba que SurrounDead-Windows.exe esté en la carpeta seleccionada."
+            } catch (error: UnsatisfiedLinkError) {
+                "ERROR DE ARRANQUE: no se encontró el módulo nativo experimental: ${error.message}"
+            }
+            runOnUiThread {
+                if (!isFinishing) {
+                    launchReport = result
+                    showHome()
+                }
             }
         }
     }
@@ -357,7 +411,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private external fun nativeVulkanReport(): String
+    private external fun nativeVulkanReport(): String\n    private external fun nativeAttemptLoadPe(fd: Int, fileSize: Long): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
