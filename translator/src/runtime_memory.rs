@@ -19,6 +19,8 @@ pub enum RuntimeMemoryError {
     ProtectionPlanMismatch,
     ProtectionFailed { offset: usize, error: i32 },
     AddressOutsideImage,
+    GuestAddressOutsideRegion,
+    HostAddressOverflow,
 }
 
 pub fn host_page_size() -> Result<usize, RuntimeMemoryError> {
@@ -176,6 +178,62 @@ impl RuntimeRegion {
         Ok(self.base_address() + rva as u64)
     }
 
+    /// Translate a guest virtual address into this region's host address.
+    ///
+    /// The guest range is a logical x64 address range; it is never assumed to
+    /// equal the Android process pointer. The returned value is an address
+    /// calculation only: callers must still enforce permissions and must not
+    /// dereference it unless the region is mapped and access is authorized.
+    pub fn guest_address_to_host(
+        &self,
+        guest_base: u64,
+        guest_address: u64,
+        length: usize,
+    ) -> Result<u64, RuntimeMemoryError> {
+        let guest_size =
+            u64::try_from(self.logical_size).map_err(|_| RuntimeMemoryError::GuestAddressOutsideRegion)?;
+        let guest_end = guest_base
+            .checked_add(guest_size)
+            .ok_or(RuntimeMemoryError::GuestAddressOutsideRegion)?;
+        let length =
+            u64::try_from(length).map_err(|_| RuntimeMemoryError::GuestAddressOutsideRegion)?;
+        let access_end = guest_address
+            .checked_add(length)
+            .ok_or(RuntimeMemoryError::GuestAddressOutsideRegion)?;
+        if guest_address < guest_base || access_end > guest_end {
+            return Err(RuntimeMemoryError::GuestAddressOutsideRegion);
+        }
+        self.base_address()
+            .checked_add(guest_address - guest_base)
+            .ok_or(RuntimeMemoryError::HostAddressOverflow)
+    }
+
+    /// Reverse-map a host address into the guest range, with full bounds checks.
+    pub fn host_address_to_guest(
+        &self,
+        guest_base: u64,
+        host_address: u64,
+        length: usize,
+    ) -> Result<u64, RuntimeMemoryError> {
+        let host_base = self.base_address();
+        let host_size =
+            u64::try_from(self.logical_size).map_err(|_| RuntimeMemoryError::AddressOutsideImage)?;
+        let host_end = host_base
+            .checked_add(host_size)
+            .ok_or(RuntimeMemoryError::HostAddressOverflow)?;
+        let length =
+            u64::try_from(length).map_err(|_| RuntimeMemoryError::AddressOutsideImage)?;
+        let access_end = host_address
+            .checked_add(length)
+            .ok_or(RuntimeMemoryError::AddressOutsideImage)?;
+        if host_address < host_base || access_end > host_end {
+            return Err(RuntimeMemoryError::AddressOutsideImage);
+        }
+        guest_base
+            .checked_add(host_address - host_base)
+            .ok_or(RuntimeMemoryError::GuestAddressOutsideRegion)
+    }
+
     /// Restore RW access before teardown/reuse; normally not needed because
     /// munmap releases the complete mapping on Drop.
     pub fn make_writable(&mut self) -> Result<(), RuntimeMemoryError> {
@@ -227,6 +285,39 @@ mod tests {
             region.populate(&vec![0; page + 18]),
             Err(RuntimeMemoryError::ImageTooLarge { .. })
         ));
+    }
+
+    #[test]
+    fn translates_guest_virtual_addresses_to_host_mapping_with_bounds() {
+        let page = host_page_size().unwrap();
+        let region = RuntimeRegion::reserve(page, page).unwrap();
+        let guest_base = 0x0000_0001_4000_0000u64;
+
+        let host = region
+            .guest_address_to_host(guest_base, guest_base + 0x120, 8)
+            .unwrap();
+        assert_eq!(host, region.base_address() + 0x120);
+        assert_eq!(
+            region.host_address_to_guest(guest_base, host, 8),
+            Ok(guest_base + 0x120)
+        );
+
+        assert_eq!(
+            region.guest_address_to_host(guest_base, guest_base - 1, 1),
+            Err(RuntimeMemoryError::GuestAddressOutsideRegion)
+        );
+        assert_eq!(
+            region.guest_address_to_host(guest_base, guest_base + page as u64 - 4, 8),
+            Err(RuntimeMemoryError::GuestAddressOutsideRegion)
+        );
+        assert_eq!(
+            region.guest_address_to_host(guest_base, u64::MAX - 2, 8),
+            Err(RuntimeMemoryError::GuestAddressOutsideRegion)
+        );
+        assert_eq!(
+            region.host_address_to_guest(guest_base, host + page as u64, 1),
+            Err(RuntimeMemoryError::AddressOutsideImage)
+        );
     }
 
     #[test]
