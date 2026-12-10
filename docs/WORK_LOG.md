@@ -554,3 +554,8 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added `GuestTlsManager::register_pe_file_module`: it maps/parses a PE32+ image, reads data-directory index 9, builds the bounded static-TLS template, writes the assigned TLS index into the already-mapped guest image, and registers the module's initial data/zero-fill/callback addresses.
 - Added a synthetic PE fixture test that parses the TLS directory, verifies the image TLS index write, allocates a per-thread block with raw data plus zero-fill, and checks the relocated callback address.
 - This is an end-to-end synthetic PE/TLS path. It still does not validate the original game's actual executable/DLL TLS data or automatically sequence callbacks with DllMain notifications.
+
+
+## 92. GetProcAddress ordinal/pointer test correction (2026-12-10)
+
+- CI showed the guest string fixture address was below 0x10000, which Windows GetProcAddress interprets as an ordinal resource pointer. The helper's behavior was correct; the test now places the ANSI symbol string above that range so it exercises the pointer-name path.
