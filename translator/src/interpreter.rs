@@ -864,6 +864,16 @@ mod tests {
         assert_eq!(cpu.gpr[4], 0x8000);
     }
     #[test]
+    fn decodes_movabs_immediate_as_full_64_bit_value() {
+        let bytes = [0x48, 0xB8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11];
+        let mut decoder = Decoder::with_ip(64, &bytes, 0xD300, DecoderOptions::NONE);
+        let ins = decoder.decode();
+        assert_eq!(ins.mnemonic(), Mnemonic::Mov);
+        assert_eq!(ins.op0_kind(), OpKind::Register);
+        assert_eq!(ins.op1_kind(), OpKind::Immediate64);
+        assert_eq!(immediate_value(&ins, 64), Some(0x1122_3344_5566_7788));
+    }
+    #[test]
     fn executes_register_immediates_with_x64_sign_extension_and_width_rules() {
         let mut cpu = thread(0xD000);
         let add_negative = [0x48, 0x83, 0xC0, 0xFF]; // add rax, -1
