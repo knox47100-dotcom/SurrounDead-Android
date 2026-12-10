@@ -21,6 +21,7 @@ pub mod tls_runtime;
 pub mod resource_budget;
 pub mod graphics_profile;
 pub mod api_requirements;
+pub mod dynamic_load_probe;
 
 use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
