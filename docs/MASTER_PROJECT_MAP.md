@@ -106,7 +106,7 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 
 ### Gate A — stabilize the foundation
 1. Build the Android app and Rust crate from the current branch.
-2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded Android workflow job (run `48607611583`) was marked failed before any steps ran: GitHub reported `runner_id: 0`, empty `steps`, and no runner name. Logs were unavailable. This points to an Actions runner/dispatch infrastructure failure, not evidence of a source compilation error; source compilation remains unverified.
+2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded Android workflow job (run `48607611583`) and the newer PR workflow jobs (runs `48608078426` and `48608078089`) ended failed with empty step lists; job-step queries also returned no steps. The failures therefore still provide no compiler output and do not establish a source error. CI execution remains unverified; do not label the code as built.
 3. Add a repeatable repository status/test checklist.
 **Pass condition:** current branch builds; Rust tests pass; Android diagnostics APK builds. This still does not mean the game runs.
 
@@ -189,4 +189,4 @@ Only after the real game starts:
 - Commit `3ae212f13919da451ee4ba9280512400cc6f18fa`: Kotlin Pak footer parsing now rejects negative file sizes, negative tail offsets, offsets beyond EOF, and byte windows extending beyond the declared file size before scanning for footer magic.
 - Commit `a9257ba9f87c3219f8e7fc9151d8a9c5da1acc45`: added JUnit cases for invalid tail windows and negative file size.
 - This closes a bounds-validation gap in the pure parser. It does **not** establish that the actual game Pak files use this footer layout, and it does not parse or mount their indexes.
-- CI/build status remains unverified. The next engineering step remains to restore a functioning Android CI runner, compile and execute the tests, then run the probe against the real Pak files.
+- CI/build status remains unverified. Newer PR checks (runs `48608078426` and `48608078089`) also failed before reporting any steps; their job-step lists are empty, so there is still no compiler/test diagnostic. The next engineering step remains to obtain an actual runner execution, compile and execute the tests, then run the probe against the real Pak files.
