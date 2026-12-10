@@ -337,6 +337,7 @@ mod tests {
         let mut thread = GuestThreadContext::new(
             0x1400_2000, GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(), 1, 7,
         );
+        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         let outcomes = tls.invoke_callbacks(
             44, &mut thread, &mut memory, &program,
             GuestTlsCallbackReason::ThreadAttach, 0, 8,
