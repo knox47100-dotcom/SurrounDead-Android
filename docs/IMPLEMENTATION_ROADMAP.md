@@ -21,7 +21,7 @@ The product target is a single installable APK for the original PC game. The use
 **Gate:** establish exactly what the user owns locally. A cooked Windows build is not an Android build target.
 
 ## Phase 3 — choose a technically honest execution model
-Two routes must not be conflated:
+Three routes must not be conflated:
 
 ### Route A: native Android port
 Requires an Android-capable Unreal project/build path, game source, plugin/middleware support and Android-cooked content. None has been identified in the supplied Windows Shipping package. Do not claim this route is available unless evidence changes.
@@ -30,6 +30,22 @@ Requires an Android-capable Unreal project/build path, game source, plugin/middl
 Would keep the Windows x64 game binary and bundle a game-specific CPU/API translation stack inside one APK, with no external launcher or first-run downloads. This still contains a compatibility runtime internally; it is not a native ARM64 build. The user has rejected a generic Windows emulator, so do not proceed with this route or disguise it as native without explicit approval.
 
 **Gate:** no game-specific launcher or packaging implementation until a valid execution model is established.
+
+### Route C: game-specific static recompilation (new research path)
+
+Research static recompilation as used by specific unofficial PC-to-Android ports: translate the game's x64 machine code into ARM64 and replace the Windows-facing APIs and graphics/audio/input boundaries with native implementations. This is not a generic emulator and is not a drop-in tool.
+
+The Android inventory now reads PE metadata from up to two likely game executables, prioritizing names containing SurrounDead or Shipping. It reports machine type, PE32/PE32+, subsystem, sections and ordinary imported DLL names. This is a read-only first pass; it does not translate or execute code.
+
+- [ ] Run the PE inventory against the user's local SurrounDead folder.
+- [ ] Map the main EXE and required DLL imports / dynamically loaded modules.
+- [ ] Identify x64 code patterns and determine whether a static recompiler can handle the executable.
+- [ ] Identify Windows API and Unreal runtime replacements required.
+- [ ] Verify the actual UE5.6 graphics RHI and prove a D3D12/Vulkan path.
+- [ ] Verify IoStore/Pak loading without bypassing DRM or modifying originals.
+- [ ] Build a tiny ARM64 proof of concept before attempting the full game.
+
+See [STATIC_RECOMPILATION_RESEARCH.md](STATIC_RECOMPILATION_RESEARCH.md).
 
 ## Phase 4 — proof of concept
 Only after Phase 3 establishes a lawful and technically plausible path:
@@ -69,4 +85,4 @@ The target device has 3 GB physical RAM, Unisoc T7250 and Mali-G57. This is a se
 - No merge to main without explicit approval.
 
 ## Current blocker
-The known input is a packaged Unreal Engine 5.6 Windows x64 Shipping build. It is not an Android project and cannot be converted to ARM64 by wrapping the EXE/Pak files in an APK. A native port path is not established. A one-APK compatibility path would still require a bundled runtime and extensive compatibility work, and is not approved as a substitute for the requested port.
+The known input is a packaged Unreal Engine 5.6 Windows x64 Shipping build. It is not an Android project and cannot be converted to ARM64 by wrapping the EXE/Pak files in an APK. A native Unreal project path is not established. Static recompilation is now a separate candidate path, but no SurrounDead-compatible recompiler or graphics/API proof has been demonstrated. A generic Windows compatibility launcher remains out of scope.
