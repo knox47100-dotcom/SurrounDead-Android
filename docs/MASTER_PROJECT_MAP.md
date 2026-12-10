@@ -279,3 +279,12 @@ Only after the real game starts:
 
 
 - CI recheck after the inventory-limit change: Android run 48612650945, native-port run 48612650703 and decoder run 48612650853 all completed as failures before runner assignment. Every sampled job reports runner_id 0, empty runner name and zero steps. No current-branch compile or test result exists.
+
+
+## 17. Latest continuation — scan-status UI correction (2026-12-10)
+
+- Commit 29ab0dd9985aa3e93dbaf50a25dec83035402b25 fixes the folder-scan progress message in `MainActivity`: the status text now contains real line breaks instead of displaying literal `\\n` characters.
+- This is a UI correctness fix only. It does not change file access, Pak parsing, execution, graphics, or gameplay.
+- No build/test result is claimed for this commit. A push-run lookup did not return a workflow run for this SHA, so CI remains unverified rather than passed.
+- The existing SAF path tests intentionally allow leading/trailing/repeated slash normalization; traversal segments, NUL and overlong segments remain rejected. This behavior is retained.
+- Next: continue Gate A/B/C in order. Do not claim the scan UI or current branch is build-verified until an actual runner/build succeeds. No playable APK exists.
