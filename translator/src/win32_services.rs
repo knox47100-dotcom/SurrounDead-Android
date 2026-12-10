@@ -167,13 +167,13 @@ mod tests {
 
     fn thread() -> GuestThreadContext {
         let mut gpr = [0; 16];
-        gpr[4] = 0x8000;
+        gpr[4] = 0x7ff8;
         gpr[1] = 0x9000;
         GuestThreadContext {
             gpr,
             rip: 0x2000,
             rflags: 2,
-            stack: GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(),
+            stack: GuestStack::new(0x7000, 0x1000, 0x7ff8).unwrap(),
             state: ThreadState::Running,
             exit_code: None,
         }
