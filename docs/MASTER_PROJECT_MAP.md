@@ -814,3 +814,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 ### Heap service sequence coverage
 
 - Added a direct bridge-call test for HeapAlloc, HeapSize, HeapReAlloc, HeapFree and HeapDestroy, including byte preservation across reallocation. The dispatcher integration test covers GetProcessHeap then HeapAlloc. Latest test run pending.
+
+
+## 62. VirtualQuery guest memory information (2026-12-10)
+
+- Added allocation lookup by any interior guest address and preserved both initial allocation protection and current protection.
+- Added a VirtualQuery bridge handler for the x64 48-byte MEMORY_BASIC_INFORMATION structure. It reports committed/private guest allocations and returns zero for unknown addresses or a buffer shorter than 48 bytes.
+- Tests cover an interior address, original versus current protection, region size and invalid query cases. CI pending; see [WORK_LOG.md](WORK_LOG.md).
