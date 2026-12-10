@@ -129,3 +129,6 @@ The interpreter now supports checked register PUSH/POP, including RSP special ca
 
 
 Indirect CALL/JMP are supported through GPR or checked guest memory. `GuestProgram::run_with_services` can resolve registered external CALL targets to a small checked Win32 memory-service registry (memcpy/memmove/memset and Rtl* memory helpers), then resume guest execution. This is only the first API subset; it is not a complete Win32 layer.
+
+
+The checked service registry now includes a bounded VirtualAlloc/VirtualFree/VirtualProtect subset backed by GuestVirtualMemory. It supports combined reserve+commit, release, and whole-allocation protection changes; W+X, partial protection, reserve-only and partial decommit are rejected.
