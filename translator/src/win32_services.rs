@@ -4,6 +4,7 @@
 //! implementations. It never casts an address to a host function pointer.
 
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
+use crate::guest_heap::{GuestHeapError, GuestHeapManager, HEAP_NO_SERIALIZE};
 use crate::guest_stack::GuestStackError;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
@@ -30,6 +31,13 @@ pub enum Win32MemoryService {
     GetCurrentThreadId,
     GetCurrentProcess,
     GetCurrentThread,
+    GetProcessHeap,
+    HeapCreate,
+    HeapDestroy,
+    HeapAlloc,
+    HeapFree,
+    HeapReAlloc,
+    HeapSize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +54,8 @@ pub enum ServiceError {
     UnsupportedAllocationType,
     UnsupportedFreeType,
     UnsupportedProtection,
+    GuestHeap(GuestHeapError),
+    HeapManagerRequired,
 }
 
 impl From<GuestMemoryError> for ServiceError {
@@ -63,6 +73,12 @@ impl From<GuestStackError> for ServiceError {
 impl From<GuestVirtualMemoryError> for ServiceError {
     fn from(value: GuestVirtualMemoryError) -> Self {
         Self::GuestVirtualMemory(value)
+    }
+}
+
+impl From<GuestHeapError> for ServiceError {
+    fn from(value: GuestHeapError) -> Self {
+        Self::GuestHeap(value)
     }
 }
 
@@ -101,7 +117,7 @@ impl Win32MemoryServices {
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, None)
+        self.dispatch_call_inner(bridge_address, thread, memory, None, None)
     }
 
     pub fn dispatch_call_with_virtual_memory(
@@ -111,7 +127,18 @@ impl Win32MemoryServices {
         memory: &mut GuestMemory,
         virtual_memory: &mut GuestVirtualMemory,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory))
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), None)
+    }
+
+    pub fn dispatch_call_with_runtime(
+        &self,
+        bridge_address: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        virtual_memory: &mut GuestVirtualMemory,
+        heaps: &mut GuestHeapManager,
+    ) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps))
     }
 
     fn dispatch_call_inner(
@@ -120,6 +147,7 @@ impl Win32MemoryServices {
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
         mut virtual_memory: Option<&mut GuestVirtualMemory>,
+        mut heaps: Option<&mut GuestHeapManager>,
     ) -> Result<(), ServiceError> {
         let service = *self
             .bridges
@@ -224,6 +252,55 @@ impl Win32MemoryServices {
             Win32MemoryService::GetCurrentThreadId => Some(u64::from(thread.thread_id)),
             Win32MemoryService::GetCurrentProcess => Some(u64::MAX),
             Win32MemoryService::GetCurrentThread => Some(u64::MAX - 1),
+            Win32MemoryService::GetProcessHeap => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                Some(heaps.process_heap(memory, vm)?)
+            }
+            Win32MemoryService::HeapCreate => {
+                if destination as u32 & !HEAP_NO_SERIALIZE != 0 {
+                    return Err(ServiceError::GuestHeap(GuestHeapError::InvalidFlags));
+                }
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                Some(heaps.create(memory, vm, checked_virtual_size(second)?, checked_virtual_size(third)?)?)
+            }
+            Win32MemoryService::HeapDestroy => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                heaps.destroy(memory, vm, destination)?;
+                Some(1)
+            }
+            Win32MemoryService::HeapAlloc => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                Some(heaps.allocate(memory, vm, destination, checked_virtual_size(third)?, second as u32)?)
+            }
+            Win32MemoryService::HeapFree => {
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                match heaps.free(destination, third, second as u32) {
+                    Ok(value) => Some(u64::from(value)),
+                    Err(GuestHeapError::InvalidPointer) => Some(0),
+                    Err(error) => return Err(ServiceError::GuestHeap(error)),
+                }
+            }
+            Win32MemoryService::HeapReAlloc => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                match heaps.reallocate(memory, vm, destination, third, checked_virtual_size(thread.gpr[9])?, second as u32) {
+                    Ok(pointer) => Some(pointer),
+                    Err(GuestHeapError::InvalidPointer | GuestHeapError::OutOfMemory) => Some(0),
+                    Err(error) => return Err(ServiceError::GuestHeap(error)),
+                }
+            }
+            Win32MemoryService::HeapSize => {
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                match heaps.size(destination, third, second as u32) {
+                    Ok(size) => Some(size as u64),
+                    Err(GuestHeapError::InvalidPointer | GuestHeapError::InvalidHeap) => Some(u64::MAX),
+                    Err(error) => return Err(ServiceError::GuestHeap(error)),
+                }
+            }
         };
 
         thread.stack = next_stack;
