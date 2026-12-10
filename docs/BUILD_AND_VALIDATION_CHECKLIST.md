@@ -104,3 +104,12 @@ The Rust memory planner now accepts an explicit `large_heap_enabled` flag and se
 ## Inventory boundary correctness (2026-12-10)
 
 The SAF inventory now detects a further row in the current directory after reaching the 40,000-document cap. This prevents the final directory from being silently truncated when no queued subdirectories remain. Device/provider testing remains pending.
+
+
+## SAF path-resolution hardening (2026-12-10)
+
+- Path segments are still normalized across leading, trailing and repeated '/' separators for compatibility with the existing path contract; empty path continues to mean the selected root. Parent/current-directory traversal, NUL and overlong segments remain rejected.
+- Child lookup now gathers all exact display-name matches. Zero matches is reported as missing; more than one match is rejected as ambiguous instead of silently selecting the first SAF provider row.
+- `contains()` now returns false only for `FileNotFoundException`. Security, provider and I/O failures propagate to the caller rather than being misreported as a missing file.
+- Added pure unit coverage for unique matches, duplicate-name rejection and missing-name handling.
+- Validation status: source updated, but JUnit/Gradle build and real-provider tests are still pending. The GitHub Actions runner startup issue remains a separate blocker; do not mark Gate A or Gate B passed.
