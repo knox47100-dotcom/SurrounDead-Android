@@ -127,3 +127,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Guest mapping commit `427316d785aa4d9d8b797d8d578db0948bf2f26d`: push x64 run `48652614160` passed; push native run `48652614297` and PR native run `48652626705` passed, including Android ARM64 compilation and host translator tests. Android unit tests in push run `48652808255` and PR run `48652825842` were still running at last check.
 - Thread-context state commit `e96e5e44fc6fd02c1491ff1fbd0caa8ed4fddfca`: push x64 run `48652941214` passed; PR x64 run `48652959643` passed. Push native run `48652941232` had completed ARM64 compilation and host translator tests successfully. PR native run `48652959634` had ARM64 compilation passed and host translator tests still in progress. Android source tests `48652941323` (push) and `48652959756` (PR) were still running setup; Kotlin tests had not started at last check.
 - No APK was packaged by these workflows. Treat any still-running Android job as pending, not passed.
+
+
+### 2026-12-10 — first bounded x64 interpreter step
+
+- `05086231cc5d5056f42bd25f8264ca5dc32a20e0` and `df98085a9156cab1117af2f2de26684bdd404439`: added and exported `interpreter::step`, a one-instruction execution path operating directly on `GuestThreadContext`.
+- Supported subset: NOP; register-register MOV (32/64-bit); register-register ADD/SUB; register-register CMP; AND/OR/XOR/TEST; CDQE; register MOVSXD; direct JMP; and all 16 direct Jcc conditions through architectural RFLAGS including PF.
+- Explicitly unsupported and rejected: memory operands, immediate arithmetic/moves, PUSH/POP, CALL/RET, SIMD, atomics, indirect control flow, exceptions, and OS/runtime calls. External direct branches are surfaced as `TransferOutsideCode` for a future dispatcher. No instruction is claimed supported outside this exact subset.
+- Tests cover sequential stepping, arithmetic/flags, parity branch, sign extension, 32-bit zero-extension, external branch handoff, out-of-range RIP, and fail-closed memory/CALL behavior with no partial state mutation.
+- CI for these interpreter commits has not yet been observed. Do not call this validated until host tests and Android ARM64 compilation pass.
+- Next: integrate checked guest-memory reads/writes into the interpreter for a minimal bounded memory operand subset, without direct dereference of guest virtual addresses; then add CALL/RET only after stack translation and dispatcher return-edge semantics are defined.
