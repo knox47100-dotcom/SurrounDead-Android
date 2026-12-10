@@ -312,7 +312,8 @@ mod tests {
         assert!(blocks[2].successors.is_empty());
     }
 
-    #[test]\n    fn parses_bounded_runtime_function_records() {
+    #[test]
+    fn parses_bounded_runtime_function_records() {
         let mut bytes = Vec::new();
         for (begin, end, unwind) in [
             (0x1000u32, 0x1020u32, 0x2000u32),
