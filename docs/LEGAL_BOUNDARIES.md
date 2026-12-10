@@ -65,3 +65,5 @@ The runtime-fork CI pipeline is designed to:
 - Exclude all SurrounDead game files and assets.
 
 This narrows the redistribution scope but does not eliminate license obligations. Before a public release we still need an SBOM, complete license texts/source offers for the exact bundled versions, a review of the PanPlay/LGPL X-server modifications, and a security/update policy. The Bionic rootfs remains an unresolved third-party licensing dependency even when downloaded separately; the app must clearly disclose its source and the user must choose to install it.
+
+CI run #184 completed this packaging policy successfully: the official PanPlay 1.3.1 APK digest passed, all eight selected component archive digests passed, and the resulting 111.3 MB APK contains `components-NOTICE.txt`. The Bionic rootfs and Proton archives were verified absent from our APK. This is a packaging verification, not a legal opinion; the release gate still requires the SBOM and source/license review described above.
