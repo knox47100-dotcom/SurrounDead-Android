@@ -5,6 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::import_plan::{import_key, ImportPlanError};
+use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
+use crate::guest_memory::GuestMemory;
+use crate::guest_thread::GuestThreadContext;
 use crate::pe_exports::{parse_pe_exports, ExportTarget, PeExportError, PeExportTable};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError, PeImport};
 
@@ -31,6 +34,7 @@ pub enum GuestDllError {
     Import(ImportPlanError),
     PeImage(PeImageError),
     PeExport(PeExportError),
+    Dispatch(DispatchError),
 }
 
 impl From<ImportPlanError> for GuestDllError { fn from(value: ImportPlanError) -> Self { Self::Import(value) } }
@@ -49,6 +53,25 @@ impl GuestDllRegistry {
     }
 
     pub fn module_count(&self) -> usize { self.modules.len() }
+
+    /// Invoke the registered module entry point (DllMain) if the PE has one.
+    /// The caller explicitly selects the loader reason and is responsible for lifecycle order.
+    pub fn invoke_entry_point(
+        &self,
+        name: &str,
+        program: &GuestProgram,
+        thread: &mut GuestThreadContext,
+        memory: &mut crate::guest_memory::GuestMemory,
+        reason: u32,
+        reserved: u64,
+        instruction_budget: u64,
+    ) -> Result<Option<(DispatchStop, bool)>, GuestDllError> {
+        let key = normalize_module(name)?;
+        let module = self.modules.get(&key).ok_or(GuestDllError::UnknownModule(key))?;
+        let Some(entry_point) = module.entry_point else { return Ok(None); };
+        program.run_dll_main(thread, memory, entry_point, module.guest_base, reason, reserved, instruction_budget)
+            .map(Some).map_err(GuestDllError::Dispatch)
+    }
 
     pub fn entry_point(&self, name: &str) -> Result<Option<u64>, GuestDllError> {
         let key = normalize_module(name)?;
