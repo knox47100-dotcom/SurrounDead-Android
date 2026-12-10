@@ -65,10 +65,10 @@ Task 3 is not complete until all of the following are true:
 
 - [x] Subsystem classification model exists in `translator/src/api_requirements.rs`.
 - [x] PE mapper inventories normal and delay-load imports and preserves IAT RVAs.
-- [ ] Complete symbol-level census from the proprietary Shipping EXE.
-- [ ] Dynamic import/GetProcAddress target inventory.
+- [x] Inspector can print a deterministic per-symbol TSV census (normal/delay kind, DLL!symbol-or-ordinal, family, readiness, IAT RVA); synthetic tests cover unknown imports and repeated symbols at distinct IAT slots. The actual proprietary Shipping EXE has not yet been run through this output.
+- [ ] Dynamic import/GetProcAddress target inventory confirmed from the actual Shipping EXE (bounded .rdata strings are only candidates, not call-site proof).
 - [ ] Guest ABI and call-thunk implementation.
 - [ ] Real Windows API replacements.
 - [ ] Startup vertical-slice execution on Android.
 
-**Current decision:** task 3 is scoped but implementation is blocked by the missing exact symbol census and, more fundamentally, by the absence of a working x64 guest execution ABI/runtime. Do not mark task 3 complete or build a large collection of speculative wrappers.
+**Current decision:** task 3A has a repeatable source-level report path, but the actual game-specific census remains pending until the inspector is run against the proprietary EXE. Task 3B onward is not complete. The ABI helper currently models integer argument locations and guest stack bookkeeping only; it is not a callable cross-architecture thunk. The absence of a working x64 guest execution runtime blocks real Win32 replacements and a startup slice. Do not mark task 3 complete or build speculative wrappers.
