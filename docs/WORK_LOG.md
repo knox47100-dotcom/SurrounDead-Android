@@ -203,3 +203,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - CI for the dispatcher commits is running: push native run `48655301565` and Android/translator run `48655301619`. ARM64 compile and host tests have not completed at last check.
 - Immediate-form correction commit `1ee8046f551951ef1a352138db7c5e7ac1f1028f` passed x64 decoder checks and native ARM64 compilation/host tests. Android source tests were still running SDK/Gradle setup; focused MOVABS tests are included.
 - Next: verify dispatcher CI, then define a real external import-service registry and bridge invocation contract. The current dispatcher only returns external targets; it never calls them.
+
+
+### 2026-12-10 — indirect control flow and Win32 memory-service bridge
+
+- Commit `4c9256b357ceb610ee39b06e21409b3423f9bbf7`: added indirect CALL through GPR or checked memory and indirect JMP through GPR or checked memory. This enables IAT-like indirect call targets to be surfaced by the dispatcher. The push native run `48655471513` passed ARM64 compilation and host tests; x64 inspector was not run for this commit.
+- Commits `d2350e1f5b63a60e9358a09b4ba34916a67a3493` and `30fde7fb37cc31f8261243adf6f1c8292aafe81c`: separated external CALL targets from ordinary external branches in StepOutcome, so only calls are eligible for import-service invocation.
+- Commits `9cf45b07ddbce05c3659886494bb7ef2fadb6c6c` and `f89a68a192a0df872dc62fa7fa519db0ec071e8c`: added a checked Win32 memory-service registry for memcpy, memmove, memset, RtlCopyMemory, RtlMoveMemory, RtlZeroMemory and RtlFillMemory. It validates the guest return edge, stack bounds, memory permissions and a 16 MiB per-call size cap; it never casts the bridge address to a host function pointer.
+- Commit `bd89d1302ef27b225a26e0df1ddc0e3507332384`: connected the service registry to GuestProgram.run_with_services. An indirect CALL through a guest IAT-like slot can now resolve to a registered memory service, perform checked guest-memory work, return to guest code and continue. Tests cover the full path and service edge cases.
+- CI for these latest service/dispatcher commits is pending. Do not count this as a complete Win32 API layer: file I/O, process/thread APIs, synchronization, virtual memory APIs, loader APIs, graphics/audio/input, and Unreal services remain absent.
+- Next: validate service-dispatch CI, then build the Windows virtual-memory/heap service layer needed for PE allocations and Unreal runtime startup.
