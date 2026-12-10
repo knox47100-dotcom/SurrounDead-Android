@@ -121,6 +121,33 @@ impl GuestTlsManager {
     }
 
 
+    /// Invoke callbacks with the attached thread's TEB base supplied as guest GS.
+    pub fn invoke_callbacks_with_gs_base(
+        &self,
+        module_id: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        program: &GuestProgram,
+        reason: GuestTlsCallbackReason,
+        reserved: u64,
+        instruction_budget_per_callback: u64,
+        gs_base: u64,
+    ) -> Result<Vec<DispatchStop>, GuestTlsCallbackError> {
+        let attachment = self.attachments.get(&(module_id, thread.thread_id))
+            .ok_or(GuestTlsCallbackError::NotAttached { module_id, thread_id: thread.thread_id })?;
+        let module_base = self.modules.get(&module_id)
+            .ok_or(GuestTlsCallbackError::UnknownModule(module_id))?.image_base;
+        let callbacks = attachment.callback_addresses.clone();
+        let mut outcomes = Vec::with_capacity(callbacks.len());
+        for callback in callbacks {
+            outcomes.push(program.run_tls_callback_with_gs_base(
+                thread, memory, callback, module_base, reason as u32, reserved,
+                instruction_budget_per_callback, gs_base,
+            ).map_err(GuestTlsCallbackError::Dispatch)?);
+        }
+        Ok(outcomes)
+    }
+
     /// Register a parsed TLS template and commit its module index to the loaded
     /// image. The image slot must already be mapped writable in GuestMemory.
     pub fn register_module(
