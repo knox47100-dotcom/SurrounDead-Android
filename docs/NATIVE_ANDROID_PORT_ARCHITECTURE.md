@@ -43,9 +43,9 @@ Preferred route, if the required source inputs become available:
 At least one must be available:
 - the legitimate SurrounDead Unreal project and source code, including the exact engine branch and required plugin sources; or
 - an official/authorized Android or ARM64 build target; or
-- a separately proven native recompilation/reimplementation project that recreates the required game logic without relying on the Windows executable.
+- a game-specific static recompilation path that can translate the actual AMD64 machine code into ARM64 and replace all required Windows/Unreal platform boundaries with native implementations, proven on real SurrounDead functions.
 
-A Windows EXE + PAK alone does not satisfy N0. If none of these inputs exist, a faithful native port cannot be completed merely by writing an Android launcher or embedding the Unreal engine.
+The third option is the only no-source candidate that resembles the native ARM64 outcome of ValDroid, but it is much harder for this UE5.6 native-code executable than loading managed Unity C# code. A Windows EXE + PAK alone does not satisfy N0 until that recompiler/runtime proof exists.
 
 ### N1 — Engine compatibility
 Build a minimal ARM64 Android Unreal app with the exact engine branch and verify Vulkan surface, input, audio, filesystem, lifecycle and clean shutdown on Android 15.
@@ -71,11 +71,11 @@ The supplied device report shows approximately 2.8 GB total RAM and Android low-
 
 ## 7. Immediate engineering work
 
-1. Freeze the Box64/Wine workflows as non-target experiments; do not spend further project effort compiling that stack for the requested deliverable.
-2. Audit the existing repository for any already available game source, native modules, Android build outputs or authorized source references. Current inventory says none were found.
-3. Establish the exact SurrounDead UE version/branch and the actual Windows build's RHI/shader requirements from local metadata and public official information.
-4. Investigate whether any legitimate source/build inputs exist. Do not invent a native Android target from the Windows EXE.
-5. If N0 cannot be satisfied, report the blocker clearly rather than generating another diagnostic APK or falsely claiming a port.
+1. Keep Box64/Wine frozen as non-target compatibility experiments.
+2. Audit the repository and local package inventory for a legitimate UE source/build target; none is present in the supplied 272-document inventory.
+3. Treat game-specific static recompilation as the active no-source research candidate, not as a completed runtime.
+4. Extend the fail-closed translator through full function/control-flow and ABI coverage, then validate translated output against a reference execution environment before touching the game entry point.
+5. Map and implement the required UE5.6 Windows-facing services and graphics path only after the executable-level proof is credible.
 
 ## 8. Definition of done
 
