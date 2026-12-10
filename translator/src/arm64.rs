@@ -1006,9 +1006,9 @@ mod tests {
             0xB1001400, // ADDS X0, X0, #5
             0x71000C00, // SUBS W0, W0, #3
             0xD29FFFD0, // MOVZ X16, #0xFFFE
-            0xF2BFFFD0, // MOVK X16, #0xFFFF, LSL #48
-            0xF2DFFFD0, // MOVK X16, #0xFFFF, LSL #32
-            0xF2FFFFD0, // MOVK X16, #0xFFFF, LSL #16
+            0xF2BFFFF0, // MOVK X16, #0xFFFF, LSL #48
+            0xF2DFFFF0, // MOVK X16, #0xFFFF, LSL #32
+            0xF2FFFFF0, // MOVK X16, #0xFFFF, LSL #16
             0xAB100108, // ADDS X8, X8, X16
             0xD65F03C0, // RET
         ]);
