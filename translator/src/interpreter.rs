@@ -1,8 +1,9 @@
 //! Single-step interpreter for a deliberately small, register-only x86-64 subset.
 //!
 //! This is the first execution path that consumes GuestThreadContext directly.
-//! Memory operands, calls/returns, SIMD, atomics, exceptions, and OS services
-//! are rejected; unsupported instructions never partially update thread state.
+//! Only a narrow MOV memory subset is enabled through checked GuestMemory.
+//! Other memory operations, calls/returns, SIMD, atomics, exceptions, and OS
+//! services are rejected; unsupported instructions never partially update state.
 
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_thread::{GuestThreadContext, ThreadExecutionError};
