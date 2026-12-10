@@ -6,6 +6,7 @@
 use crate::guest_memory::GuestMemory;
 use crate::guest_thread::GuestThreadContext;
 use crate::interpreter::{step_with_memory, InterpreterError, StepOutcome};
+use crate::win32_services::{ServiceError, Win32MemoryServices};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,11 +44,18 @@ pub enum DispatchStop {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DispatchError {
     Step(InterpreterError),
+    Service(ServiceError),
 }
 
 impl From<InterpreterError> for DispatchError {
     fn from(value: InterpreterError) -> Self {
         Self::Step(value)
+    }
+}
+
+impl From<ServiceError> for DispatchError {
+    fn from(value: ServiceError) -> Self {
+        Self::Service(value)
     }
 }
 
@@ -106,6 +114,27 @@ impl GuestProgram {
         memory: &mut GuestMemory,
         instruction_budget: u64,
     ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal(thread, memory, instruction_budget, None)
+    }
+
+    /// Run with a registry for selected checked Win32 memory-service bridge calls.
+    pub fn run_with_services(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        instruction_budget: u64,
+        services: &Win32MemoryServices,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal(thread, memory, instruction_budget, Some(services))
+    }
+
+    fn run_internal(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        instruction_budget: u64,
+        services: Option<&Win32MemoryServices>,
+    ) -> Result<DispatchStop, DispatchError> {
         let mut steps = 0u64;
         while steps < instruction_budget {
             let Some(region) = self.region_for(thread.rip) else {
@@ -122,7 +151,11 @@ impl GuestProgram {
                 }
                 StepOutcome::CallOutsideCode(target) => {
                     if self.region_for(target).is_none() {
-                        return Ok(DispatchStop::ExternalTarget { target, steps });
+                        if let Some(services) = services.filter(|registry| registry.contains(target)) {
+                            services.dispatch_call(target, thread, memory)?;
+                        } else {
+                            return Ok(DispatchStop::ExternalTarget { target, steps });
+                        }
                     }
                 }
                 StepOutcome::CodeRangeEnd => {
@@ -192,6 +225,29 @@ mod tests {
         assert_eq!(cpu.gpr[4], 0x8000);
     }
 
+    #[test]
+    fn dispatches_indirect_import_call_to_registered_checked_memory_service() {
+        let mut program = GuestProgram::new();
+        // call qword ptr [rip+0xA]; nop. IAT slot is at 0x1010.
+        program.add_region(0x1000, vec![0xFF, 0x15, 0x0A, 0, 0, 0, 0x90]).unwrap();
+        let mut memory = stack_memory();
+        const BRIDGE: u64 = 0xFFFF_0000_0000_0100;
+        memory.map(0x1010, 8, GuestMemoryAccess::READ_ONLY, &BRIDGE.to_le_bytes()).unwrap();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, &[0; 8]).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, crate::win32_services::Win32MemoryService::Memset).unwrap();
+        let mut cpu = thread(0x1000);
+        cpu.gpr[1] = 0x9000; // RCX destination
+        cpu.gpr[2] = 0xA5; // RDX fill byte
+        cpu.gpr[8] = 4; // R8 length
+        assert_eq!(
+            program.run_with_services(&mut cpu, &mut memory, 8, &services),
+            Ok(DispatchStop::CodeEnd { rip: 0x1007, steps: 2 })
+        );
+        assert_eq!(memory.read(0x9000, 4), Ok(vec![0xA5; 4]));
+        assert_eq!(cpu.gpr[0], 0x9000);
+        assert_eq!(cpu.gpr[4], 0x8000);
+    }
     #[test]
     fn reports_external_targets_without_calling_them() {
         let mut program = GuestProgram::new();
