@@ -214,6 +214,18 @@ class MainActivity : Activity() {
             }
             startActivityForResult(intent, REQUEST_GAME_FOLDER)
         }, spaced(0, 8))
+        val rememberedFolder = GameFolderAccess.remembered(this)
+        if (rememberedFolder != null) {
+            pageHost.addView(actionButton("Volver a analizar la carpeta guardada") {
+                startGameFolderScan(rememberedFolder.selectedTreeUri())
+            }, spaced(0, 8))
+            pageHost.addView(actionButton("Desvincular carpeta guardada") {
+                GameFolderAccess.forget(this)
+                gameFolderReport = null
+                Toast.makeText(this, "Permiso de carpeta revocado", Toast.LENGTH_SHORT).show()
+                showDiagnostics()
+            }, spaced(0, 8))
+        }
         gameFolderReport?.let { result ->
             val gameDetails = TextView(this).apply {
                 text = result
