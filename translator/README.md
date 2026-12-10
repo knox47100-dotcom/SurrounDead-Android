@@ -2,7 +2,7 @@
 
 This crate is the first executable-code analysis stage for the SurrounDead x64-to-ARM64 feasibility work.
 
-It uses the Rust `iced-x86` decoder to linearly decode x64 bytes and count instruction mnemonics and control-flow instructions. Its CLI opens a PE image, selects code sections, and prints bounded instruction statistics. Unit tests cover a short known instruction sequence, an invalid encoding and control-flow mnemonic classification. The formatting check and all four tests have passed in GitHub Actions.
+It uses the Rust `iced-x86` decoder to linearly decode x64 bytes and count instruction mnemonics and control-flow instructions. Its CLI opens a PE image, selects code sections, and prints bounded instruction statistics. Unit tests cover a short known instruction sequence, an invalid encoding and control-flow mnemonic classification. The formatting check and unit tests are run in GitHub Actions; inspect the latest workflow result before treating a commit as validated.
 
 ## Run
 
@@ -32,4 +32,4 @@ The `arm64` module is a deliberately fail-closed encoder prototype, not yet a us
 
 It rejects arithmetic, conditional branches, indexed/displaced memory, SIMD, atomics, exceptions, calls, and all other forms. This is intentional: x86 flags, Windows x64 ABI, stack/unwind semantics, RIP-relative addressing and ARM64 register/state mapping need explicit implementations and tests. The emitted bytes are not executable as a game function: no code cache, relocation/linker, calling-convention bridge, exception handling, import shims or Android process integration exists.
 
-The CI suite checks emitted AArch64 instruction words for the supported subset and verifies that unsupported addressing forms fail rather than being mistranslated.
+The CI suite checks emitted AArch64 instruction words for the supported 32-bit and 64-bit MOV cases and verifies that unsupported addressing forms fail rather than being mistranslated. These tests validate instruction encoding only; they do not yet validate execution against x86 reference semantics.
