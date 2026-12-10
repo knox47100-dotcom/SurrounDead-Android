@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, env, fs, process};
 const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_FUNCTION_BYTES: usize = 16 * 1024 * 1024;
-const MAX_FUNCTIONS: usize = 500_000;
+const MAX_FUNCTIONS: usize = 600_000;
 
 fn main() {
     if let Err(message) = run() {
@@ -149,6 +149,7 @@ fn run() -> Result<(), String> {
         let used_function_table = functions_decoded > 0;
         if !used_function_table {
             report = surroundead_x64_inspector::inventory_x64(&data, section_base);
+            semantics = surroundead_x64_inspector::inventory_semantics_x64(&data, section_base);
         }
         total_functions += functions_decoded;
 
@@ -156,9 +157,10 @@ fn run() -> Result<(), String> {
         println!("Bytes analizados: {}", report.byte_count);
         if used_function_table {
             println!(
-                "Funciones x64 decodificadas desde .pdata: {} de {} registros válidos",
+                "Funciones x64 decodificadas desde .pdata: {} de {} registros válidos (límite {})",
                 functions_decoded,
-                runtime_functions.len()
+                runtime_functions.len(),
+                MAX_FUNCTIONS
             );
             println!("Bloques básicos identificados: {cfg_blocks}");
             println!("Aristas de flujo directas/fallthrough: {cfg_edges}");
