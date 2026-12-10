@@ -22,6 +22,8 @@ object PeMetadataInspector {
         val rawSize: Long
     )
 
+    private data class ImportedLibrary(val name: String, val symbols: List<String>)
+
     fun inspect(resolver: ContentResolver, uri: Uri): String {
         return try {
             resolver.openFileDescriptor(uri, "r")?.use { pfd ->
@@ -120,8 +122,6 @@ object PeMetadataInspector {
                         require(delta < section.rawSize) { "RVA sin datos en disco" }
                         return section.rawOffset + delta
                     }
-
-                    data class ImportedLibrary(val name: String, val symbols: List<String>)
 
                     fun importTable(
                         tableRva: Long,
