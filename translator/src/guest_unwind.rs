@@ -365,4 +365,46 @@ mod tests {
         let mut registry = GuestUnwindRegistry::new();
         assert!(matches!(registry.register_module(1, 0x1000, &image, &pdata, 8, 8), Err(GuestUnwindError::InvalidChainTarget { .. })));
     }
+    #[test]
+    fn restores_nonvolatile_xmm_register_with_simd_context() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x88].copy_from_slice(&[1, 1, 2, 0, 1, 0x86, 1, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(12, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write(0x8010, &0x1122_3344_5566_7788_99AA_BBCC_DDEE_FF00u128.to_le_bytes()).unwrap();
+        memory.write_u64(0x8000, 0x1400_9000).unwrap();
+        let mut thread = GuestThreadContext::new(0x1400_0030, GuestStack::new(0x7000, 0x2000, 0x8000).unwrap(), 1, 2);
+        let mut simd = GuestXmmContext::default();
+        assert_eq!(registry.unwind_one_frame_with_simd(&mut thread, &mut simd, &memory), Ok(0x1400_9000));
+        assert_eq!(simd.xmm[6], 0x1122_3344_5566_7788_99AA_BBCC_DDEE_FF00);
+    }
+
+    #[test]
+    fn restores_windows_machine_frame_rip_and_rsp() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x88].copy_from_slice(&[1, 1, 1, 0, 1, 0x0A, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(13, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x8000, 0x1400_A000).unwrap();
+        memory.write_u64(0x8018, 0x8800).unwrap();
+        let mut thread = GuestThreadContext::new(0x1400_0030, GuestStack::new(0x7000, 0x2000, 0x8000).unwrap(), 1, 3);
+        assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_A000));
+        assert_eq!(thread.gpr[4], 0x8800);
+        assert_eq!(thread.rip, 0x1400_A000);
+    }
+
 }
