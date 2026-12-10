@@ -442,3 +442,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added explicit Windows DLL callback reasons (PROCESS_DETACH, PROCESS_ATTACH, THREAD_ATTACH, THREAD_DETACH) and `GuestTlsManager::invoke_callbacks` for an attached module/thread pair.
 - The manager resolves the module base and invokes each callback in declared order through `GuestProgram::run_tls_callback`; callbacks must already exist in registered guest code regions. Unsupported instructions/imports or missing attachment stop the sequence with an error; no success is fabricated.
 - This is explicit callback dispatch, not automatic DLL loader notifications or complete process/thread attach-detach orchestration. A complete loader still must order module registration, TLS block/index setup, callback execution, DllMain, rollback and unload correctly.
+
+
+## 75. PE export metadata parser (2026-12-10)
+
+- Added a bounded PE32+ export directory parser that inventories exported names and ordinals and distinguishes image RVAs from forwarder strings. It validates directory and array bounds, export counts, ordinal indexes, string termination and function RVAs; duplicate names and malformed data fail closed.
+- This supplies metadata required for real DLL import binding, but it does not load DLL files, map dependency modules, resolve forwarders recursively, implement API-set contracts, or execute exports. Those remain stage-1 blockers.
+- CI immediately before this parser change passed the native ARM64 compile, host translator tests and x64 instruction inspector. The new export parser and TLS callback manager additions require their own CI run.
