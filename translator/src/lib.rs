@@ -152,7 +152,6 @@ pub fn collect_rip_relative_references(bytes: &[u8], ip: u64) -> Vec<RipRelative
     references
 }
 
-
 /// Maps preferred-image virtual addresses to the address at which a PE image
 /// is loaded in the Android process. This is a checked address calculation
 /// primitive only; it does not map sections, apply PE base relocations, or
@@ -368,13 +367,18 @@ pub fn is_control_flow(mnemonic: Mnemonic) -> bool {
 mod tests {
     use super::*;
 
-
     #[test]
     fn maps_preferred_image_addresses_with_bounds_checks() {
         let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x200000).unwrap();
         assert_eq!(map.map_va(0x140001234), Ok(0x7000001234));
-        assert_eq!(map.map_va(0x13fffffff), Err(AddressMapError::AddressOutsideImage));
-        assert_eq!(map.map_va(0x140200000), Err(AddressMapError::AddressOutsideImage));
+        assert_eq!(
+            map.map_va(0x13fffffff),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+        assert_eq!(
+            map.map_va(0x140200000),
+            Err(AddressMapError::AddressOutsideImage)
+        );
     }
 
     #[test]
