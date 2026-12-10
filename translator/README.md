@@ -120,3 +120,6 @@ The interpreter also supports direct relative CALL and near RET using checked gu
 
 
 Memory ADD/SUB/CMP/AND/OR/XOR/TEST are now implemented for register-memory and memory-register forms through checked GuestMemory access, with LOCK-prefixed operations rejected. This increment is awaiting CI validation.
+
+
+The interpreter now supports checked register PUSH/POP, including RSP special cases, and selected immediate 32/64-bit MOV/ADD/SUB/CMP/AND/OR/XOR/TEST forms. The immediate MOV dispatch fix is awaiting CI revalidation.
