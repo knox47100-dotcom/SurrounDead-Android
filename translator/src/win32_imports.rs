@@ -162,7 +162,7 @@ mod tests {
     #[test]
     fn rejects_invalid_and_overflowing_thunk_ranges() {
         let import = named("kernel32.dll", "VirtualAlloc", 0x100);
-        assert_eq!(Win32ImportRegistry::build_at(&[import.clone()], 0), Err(Win32ImportError::InvalidThunkBase));
-        assert_eq!(Win32ImportRegistry::build_at(&[import], u64::MAX - 7), Err(Win32ImportError::InvalidThunkBase));
+        assert!(matches!(Win32ImportRegistry::build_at(&[import.clone()], 0), Err(Win32ImportError::InvalidThunkBase)));
+        assert!(matches!(Win32ImportRegistry::build_at(&[import], u64::MAX - 7), Err(Win32ImportError::InvalidThunkBase)));
     }
 }
