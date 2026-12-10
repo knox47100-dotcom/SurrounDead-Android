@@ -445,3 +445,12 @@ Only after the real game starts:
 - The existing path contract is intentionally preserved: leading, trailing and repeated separators are normalized; empty path means the selected root; traversal, NUL and overlong segments are rejected. This avoids changing behavior that existing tests explicitly require.
 - Updated `docs/BUILD_AND_VALIDATION_CHECKLIST.md`. Source changes are committed, but Android unit tests, compilation and real SAF-provider behavior are not yet verified. CI startup failures still prevent claiming a passing build.
 - Task 1 source changes are complete. Next in the agreed order is task 2: restore actual build/test execution and resolve any compiler/test failures exposed by a runner. No Pak/runtime/graphics work was started in this task.
+
+
+## 34. Build recovery task 2 — blocked outside source execution (2026-12-10)
+
+- Reviewed all three workflow definitions and Android Gradle configuration on the active branch. The workflows request GitHub-hosted `ubuntu-latest` runners and contain explicit build/test steps; no source-level configuration change is justified by the observed failure.
+- For task-1 head `78e5d6311d9a44d307650eae67e0e332d618bebf`, push Android run `48622043069` and PR runs `48622053173` (Android), `48622053383` (native/Python) and `48622053392` (x64 decoder) all failed before step execution. All sampled jobs have `runner_id: 0`, empty runner names and no steps. Downloading the Android job log returns 404 BlobNotFound.
+- Therefore no Kotlin, Rust, Python, Gradle, formatting, test or APK build command executed. This is not a compiler error and cannot be repaired by guessing at source changes.
+- Task 2 is investigated but remains blocked pending owner-side GitHub Actions runner/account/policy troubleshooting. The owner must inspect the failed-run details, repository Settings → Actions → General, hosted-runner availability and account billing/Actions spending limits. If the failure is GitHub service-side, wait for recovery. Then rerun workflows only after the underlying runner issue is addressed.
+- No workflow YAML was changed, no build is marked passed, no diagnostics APK was produced, and task 3 must not begin until Gate A has real test/build output.
