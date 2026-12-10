@@ -1,0 +1,28 @@
+name: x64 instruction inspector checks
+
+on:
+  push:
+    branches:
+      - main
+      - "research/**"
+    paths:
+      - "translator/**"
+      - ".github/workflows/x64-decoder.yml"
+  pull_request:
+    paths:
+      - "translator/**"
+      - ".github/workflows/x64-decoder.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run decoder tests
+        run: cargo test --manifest-path translator/Cargo.toml --all-targets --locked
