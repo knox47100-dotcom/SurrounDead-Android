@@ -87,3 +87,6 @@ The Rust and Android probes now recognize the known serialized footer layouts fo
 The static inspector now classifies normal and delay-load imports separately, preserving IAT RVAs and coarse subsystem requirements. It recognizes additional graphics, networking, COM/runtime, registry, input and multimedia DLL families. A bounded scan of up to 32 MiB of `.rdata` also reports ASCII/UTF-16LE strings associated with common dynamic-loader APIs. These are static hints only: they do not implement Win32, prove call-site reachability, or discover every runtime-generated lookup. See [the API bridge matrix](docs/WINDOWS_API_BRIDGE_MATRIX.md).
 
 Current branch source changes remain unverified because recent GitHub Actions jobs terminate before runner assignment and execute zero steps. The current branch must not be described as compiled or tested until a real workflow run passes.
+
+
+The Rust resource planner was corrected to select Android `largeMemoryClass` only when `android:largeHeap` is explicitly enabled. Both heap classes are guidance for the Java heap, not hard caps on native process PSS or Vulkan memory. A regression test covers both configurations; the latest branch still needs a real Cargo/Android build run before verification.
