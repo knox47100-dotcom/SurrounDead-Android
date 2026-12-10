@@ -185,6 +185,7 @@ mod tests {
         let mut snapshot = MemorySnapshot {
             total_ram_bytes: mib(1000), available_ram_bytes: mib(100),
             app_memory_class_bytes: mib(128), large_app_memory_class_bytes: mib(256),
+            large_heap_enabled: false,
             low_memory_device: true,
         };
         snapshot.available_ram_bytes = mib(1001);
