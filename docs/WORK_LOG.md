@@ -541,3 +541,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added a bounded GetProcAddress-style helper that accepts a guest pointer to an ANSI export name or a low-word ordinal and reads the name directly from checked guest memory with a 4096-byte cap and checked address arithmetic.
 - This remains a registry helper, not a wired kernel32 service thunk. It does not implement LoadLibrary, API-set mapping, or dynamic dependency loading.
+
+
+## 90. Normal + delay import guest-DLL binding coverage (2026-12-10)
+
+- Expanded the guest DLL loader integration test to bind one normal import and one delay-load import from the same registered guest DLL export table. Both IAT slots must receive the expected guest base + export RVA.
+- The prior native validation at source revision `dec4f070` passed ARM64 compilation and host translator tests; this expanded test needs a fresh run.
