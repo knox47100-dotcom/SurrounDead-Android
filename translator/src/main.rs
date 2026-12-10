@@ -58,10 +58,7 @@ fn run() -> Result<(), String> {
         let pdata_bytes = pdata
             .uncompressed_data()
             .map_err(|e| format!("sección .pdata ilegible: {e}"))?;
-        surroundead_x64_inspector::parse_runtime_function_table(
-            &pdata_bytes,
-            MAX_FUNCTIONS,
-        )
+        surroundead_x64_inspector::parse_runtime_function_table(&pdata_bytes, MAX_FUNCTIONS)
     } else {
         Vec::new()
     };
@@ -107,10 +104,8 @@ fn run() -> Result<(), String> {
             if function_bytes.saturating_add(length) > MAX_TEXT_BYTES {
                 break;
             }
-            let function_report = surroundead_x64_inspector::inventory_x64(
-                &data[start_offset..end_offset],
-                begin,
-            );
+            let function_report =
+                surroundead_x64_inspector::inventory_x64(&data[start_offset..end_offset], begin);
             merge_report(&mut report, function_report);
             function_bytes += length;
             functions_decoded += 1;
@@ -133,10 +128,7 @@ fn run() -> Result<(), String> {
         } else {
             println!("Funciones .pdata: no disponibles para esta sección; se usa barrido lineal.");
         }
-        println!(
-            "Instrucciones decodificadas: {}",
-            report.instruction_count
-        );
+        println!("Instrucciones decodificadas: {}", report.instruction_count);
         println!("Decodificaciones inválidas: {}", report.invalid_count);
         println!(
             "Instrucciones de control de flujo: {}",
