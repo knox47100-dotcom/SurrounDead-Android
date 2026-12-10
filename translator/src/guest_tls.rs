@@ -9,10 +9,20 @@ use std::collections::BTreeMap;
 
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
 use crate::tls_runtime::{TlsRuntimeError, TlsThreadTemplate};
+use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
+use crate::guest_thread::GuestThreadContext;
 
 pub const GUEST_TLS_PAGE_SIZE: usize = 4096;
 pub const MAX_GUEST_TLS_BLOCK_BYTES: usize = 1024 * 1024;
 pub const DEFAULT_GUEST_TLS_BASE: u64 = 0x0000_6000_0000_0000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u32)]
+pub enum GuestTlsCallbackReason { ProcessDetach = 0, ProcessAttach = 1, ThreadAttach = 2, ThreadDetach = 3 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuestTlsCallbackError { Tls(GuestTlsError), Dispatch(DispatchError), UnknownModule(u64), NotAttached { module_id: u64, thread_id: u32 } }
+
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestTlsError {
@@ -81,6 +91,35 @@ impl GuestTlsManager {
         self.attachments.keys().filter(|(_, tid)| *tid == thread_id).filter_map(|(module_id, _)| self.modules.get(module_id).map(|module| (*module_id, module.template.tls_index))).collect()
     }
     pub fn module_tls_index(&self, module_id: u64) -> Option<u32> { self.modules.get(&module_id).map(|module| module.template.tls_index) }
+
+    /// Execute the callbacks belonging to an attached module/thread pair.
+    /// Callback code must already be registered in GuestProgram; unsupported
+    /// guest instructions or imports stop the sequence without pretending success.
+    pub fn invoke_callbacks(
+        &self,
+        module_id: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        program: &GuestProgram,
+        reason: GuestTlsCallbackReason,
+        reserved: u64,
+        instruction_budget_per_callback: u64,
+    ) -> Result<Vec<DispatchStop>, GuestTlsCallbackError> {
+        let attachment = self.attachments.get(&(module_id, thread.thread_id))
+            .ok_or(GuestTlsCallbackError::NotAttached { module_id, thread_id: thread.thread_id })?;
+        let module_base = self.modules.get(&module_id)
+            .ok_or(GuestTlsCallbackError::UnknownModule(module_id))?.image_base;
+        let callbacks = attachment.callback_addresses.clone();
+        let mut outcomes = Vec::with_capacity(callbacks.len());
+        for callback in callbacks {
+            outcomes.push(program.run_tls_callback(
+                thread, memory, callback, module_base, reason as u32, reserved,
+                instruction_budget_per_callback,
+            ).map_err(GuestTlsCallbackError::Dispatch)?);
+        }
+        Ok(outcomes)
+    }
+
 
     /// Register a parsed TLS template and commit its module index to the loaded
     /// image. The image slot must already be mapped writable in GuestMemory.
