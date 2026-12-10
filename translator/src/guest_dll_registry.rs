@@ -377,8 +377,8 @@ mod tests {
         registry.register_module("sample", 0xA000, 0x1000,
             exports(&[("Open", 0x200)], &[(1, ExportTarget::ImageRva(0x200))])).unwrap();
         let mut memory = GuestMemory::new();
-        memory.map(0xB000, 16, GuestMemoryAccess::READ_ONLY, b"Open\0").unwrap();
-        assert_eq!(registry.get_proc_address_from_guest(0xA000, 0xB000, &memory), Ok(0xA200));
+        memory.map(0xB0000, 16, GuestMemoryAccess::READ_ONLY, b"Open\0").unwrap();
+        assert_eq!(registry.get_proc_address_from_guest(0xA000, 0xB0000, &memory), Ok(0xA200));
         assert_eq!(registry.get_proc_address_from_guest(0xA000, 1, &memory), Ok(0xA200));
     }
 
