@@ -787,3 +787,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 ### Per-thread Win32 state CI result
 
 - Revision `fbdae2af5d2961993af723e44f98e7a1f702ee9e` passed host translator tests and Android ARM64 compilation in native run `48657371681`. The missing ABI-test initializer was corrected first. Android/Kotlin tests were not part of this run.
+
+
+## 60. Sparse guest memory backing (2026-12-10)
+
+- GuestMemory now uses lazily allocated 4 KiB pages; unwritten pages read as zero. Large virtual regions no longer allocate a host Vec equal to the reservation size.
+- VirtualAlloc service requests are now capped at 1 GiB per allocation; copy/fill APIs remain capped at 16 MiB. Added a 64 MiB sparse reservation test.
+- This reduces eager memory use but does not change physical RAM limits or provide aggregate memory pressure management. CI pending. See [WORK_LOG.md](WORK_LOG.md).
