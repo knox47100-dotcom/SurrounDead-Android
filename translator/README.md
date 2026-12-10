@@ -88,3 +88,10 @@ This helper is intentionally **not automatically wired into whole-function trans
 
 
 The shared `ImageAddressMap` now also provides checked RVA-to-runtime-address and RVA-range mapping. It rejects addresses at or beyond the image end, range overflow/out-of-image spans, and mapped-address arithmetic overflow. This is the address translation primitive needed by a future code cache and RIP-relative translator; it does not allocate or reserve virtual memory.
+
+
+## Native process memory region (mmap/mprotect)
+
+The new `runtime_memory` module adds an actual Unix/Android host-memory primitive: it reserves anonymous RW memory with `mmap`, exposes the selected runtime base so the PE mapper can apply base relocations against the real address, copies a mapped flat image, then applies a validated `PageProtectionPlan` using coalesced `mprotect` ranges. It rechecks W^X and rejects mismatched page layouts. The region is released by `munmap` on Drop. Its tests cover allocation, image copying, bounds, read-only/RW protection transitions, and invalid plans.
+
+This is still only memory placement. It does not register unwind tables, run TLS callbacks, resolve imported Windows APIs, create a Windows process/thread environment, translate a complete function, or call the PE entry point. The executable remains non-runnable until those systems and the call/return/stack model are implemented and validated. On Android, the caller must use the actual host page size (queried through `sysconf`); the existing static inspector's 4 KiB page report is not a runtime guarantee for every device.
