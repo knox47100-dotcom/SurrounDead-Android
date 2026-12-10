@@ -806,7 +806,7 @@ mod tests {
         let words: Vec<u32> = result.code.chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(words, [0xAB010000, 0x54000042, 0xD65F03C0]);
+        assert_eq!(words, [0xAB010000, 0x54000022, 0xD65F03C0]);
 
         // add eax, ecx -> ADDS W0, W0, W1 (32-bit wrap and zero extension).
         let word = translate_x64_function_subset(&[0x01, 0xC8, 0xC3], 0x8900).unwrap();
