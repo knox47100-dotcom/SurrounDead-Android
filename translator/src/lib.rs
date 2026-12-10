@@ -115,7 +115,7 @@ pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
         }
         let flow = instruction.flow_control();
         let direct_target = match flow {
-            FlowControl::Call | FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch => {
+            FlowControl::Call | FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch | FlowControl::XbeginXabortXend => {
                 Some(instruction.near_branch_target())
             }
             _ => None,
@@ -162,6 +162,7 @@ pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
         let terminates = matches!(
             last.flow,
             FlowControl::UnconditionalBranch
+                | FlowControl::IndirectBranch
                 | FlowControl::Return
                 | FlowControl::Interrupt
                 | FlowControl::Exception
