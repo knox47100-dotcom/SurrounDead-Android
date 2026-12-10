@@ -738,3 +738,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 
 - Service bridge initially failed to compile because its error enum derived Copy over GuestMemoryError; corrected by removing Copy. Four later tests exposed incorrect test fixtures with RSP at 0x8000 instead of the already-pushed return slot 0x7ff8. Fixtures corrected in `736e831b99bb19dde0d3d30957c54b10d6556198`.
 - Full CI is running on `b73e7de7d5444f302662f308e333a70a4002452c`: native `48656043560`, x64 `48656043548`, Android `48656043537`. Details in [WORK_LOG.md](WORK_LOG.md).
+
+
+## 57. Guest virtual memory allocator foundation (2026-12-10)
+
+- Added `guest_virtual_memory.rs`: guest VA allocations round to 4 KiB pages and 64 KiB base granularity, skip already mapped regions, enforce a bounded user VA range, support exact-base release, and allow protection changes only for complete allocations. GuestMemory retains W^X enforcement.
+- Tests cover page rounding, collision handling, unmap, alignment, size validation and protection policy.
+- Not yet connected to Win32 VirtualAlloc/VirtualFree/VirtualProtect or the Unreal loader. CI pending. See [WORK_LOG.md](WORK_LOG.md).
