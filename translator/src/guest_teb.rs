@@ -201,6 +201,35 @@ impl GuestTebManager {
         Ok(())
     }
 
+    /// Detach all module TLS blocks, clear their TEB vector entries, and then
+    /// release the thread's TEB/vector mappings. All mappings are prevalidated
+    /// before any teardown mutation.
+    pub fn destroy_thread_with_tls(
+        &mut self,
+        thread_id: u32,
+        tls: &mut GuestTlsManager,
+        memory: &mut GuestMemory,
+    ) -> Result<(GuestTeb, Vec<GuestTlsAttachment>), GuestTebError> {
+        let teb = *self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        memory.access(teb.tls_vector_base)?;
+        memory.access(teb.teb_base)?;
+        let attached = tls.attached_modules_for_thread(thread_id);
+        for (module_id, index) in &attached {
+            let attachment = tls.attachment(*module_id, thread_id)
+                .ok_or(GuestTebError::Tls(GuestTlsError::NotAttached { module_id: *module_id, thread_id }))?;
+            memory.access(attachment.block_base)?;
+            if *index as usize >= teb.tls_slot_count {
+                return Err(GuestTebError::TlsIndexOutOfRange(*index));
+            }
+        }
+        for (_, index) in &attached {
+            self.set_tls_slot(thread_id, *index, 0, memory)?;
+        }
+        let removed = tls.detach_all_for_thread(thread_id, memory).map_err(GuestTebError::Tls)?;
+        let record = self.destroy_thread(thread_id, memory)?;
+        Ok((record, removed))
+    }
+
     pub fn destroy_thread(&mut self, thread_id: u32, memory: &mut GuestMemory) -> Result<GuestTeb, GuestTebError> {
         let teb = *self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
         // Validate both mappings before mutating either manager state or memory.
