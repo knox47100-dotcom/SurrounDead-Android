@@ -532,6 +532,48 @@ mod tests {
     }
 
     #[test]
+    fn heap_services_allocate_size_reallocate_free_and_destroy() {
+        let mut memory = stack_memory();
+        let mut vm = GuestVirtualMemory::default();
+        let mut heaps = GuestHeapManager::new();
+        let heap = heaps.create(&mut memory, &mut vm, 0x10000, 0x20000).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 20, Win32MemoryService::HeapAlloc).unwrap();
+        services.register(BRIDGE + 21, Win32MemoryService::HeapSize).unwrap();
+        services.register(BRIDGE + 22, Win32MemoryService::HeapReAlloc).unwrap();
+        services.register(BRIDGE + 23, Win32MemoryService::HeapFree).unwrap();
+        services.register(BRIDGE + 24, Win32MemoryService::HeapDestroy).unwrap();
+        let mut cpu = thread();
+
+        cpu.gpr[1] = heap; cpu.gpr[2] = 0; cpu.gpr[8] = 64;
+        services.dispatch_call_with_runtime(BRIDGE + 20, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        let block = cpu.gpr[0];
+        memory.write(block, &[0x5A; 16]).unwrap();
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x2000).unwrap();
+        cpu.gpr[1] = heap; cpu.gpr[2] = 0; cpu.gpr[8] = block;
+        services.dispatch_call_with_runtime(BRIDGE + 21, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        assert_eq!(cpu.gpr[0], 64);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x3000).unwrap();
+        cpu.gpr[1] = heap; cpu.gpr[2] = 0; cpu.gpr[8] = block; cpu.gpr[9] = 128;
+        services.dispatch_call_with_runtime(BRIDGE + 22, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        let grown = cpu.gpr[0];
+        assert_eq!(memory.read(grown, 16), Ok(vec![0x5A; 16]));
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x4000).unwrap();
+        cpu.gpr[1] = heap; cpu.gpr[2] = 0; cpu.gpr[8] = grown;
+        services.dispatch_call_with_runtime(BRIDGE + 23, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        assert_eq!(cpu.gpr[0], 1);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x5000).unwrap();
+        cpu.gpr[1] = heap;
+        services.dispatch_call_with_runtime(BRIDGE + 24, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        assert_eq!(cpu.gpr[0], 1);
+        assert_eq!(heaps.heap_count(), 0);
+        assert_eq!(vm.allocation_count(), 0);
+    }
+    #[test]
     fn virtual_alloc_reserves_large_sparse_regions_without_eager_backing() {
         let mut memory = stack_memory();
         let mut vm = GuestVirtualMemory::default();
