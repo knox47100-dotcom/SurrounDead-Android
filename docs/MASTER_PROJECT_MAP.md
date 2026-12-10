@@ -51,6 +51,7 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - `android/app/src/main/java/org/surroundead/android/MainActivity.kt` — current Android activity and folder-selection flow.
 - `android/app/src/main/java/org/surroundead/android/GamePackageInspector.kt` — read-only game-folder inventory, bounded executable metadata inspection and automatic footer probing for up to eight discovered Pak files.
 - `android/app/src/main/java/org/surroundead/android/PakFooterProbe.kt` — Android-side read-only common Pak footer probe; reads at most the last 1 MiB through positional SAF descriptor reads and reports footer/index metadata only.
+- `android/app/src/test/java/org/surroundead/android/PakFooterProbeTest.kt` — JUnit tests for valid footer parsing, encrypted-index flag, malformed bounds and truncated input.
 - `android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt` — Storage Access Framework (SAF) access helper. Remembers a granted folder URI, lists directory entries, validates relative paths, opens selected files read-only and now supports bounded positional reads up to 1 MiB via `Os.pread` (requires a seekable provider descriptor).
 - `android/app/src/main/cpp/device_probe.cpp` — native device capability probe, including Vulkan capability reporting.
 - Other Kotlin/Gradle files under `android/` — bootstrap app and diagnostic build configuration.
@@ -83,7 +84,8 @@ Paths below are in this repository, on the research branch unless stated otherwi
 - Bounded PE metadata inspection: executable headers/sections, imports, selected exception/TLS/relocation metadata.
 - Rust x64 instruction analysis and a **small** set of translation experiments, including selected MOV-immediate and TEST register forms.
 - A bounded Unreal Pak common-footer probe in `translator/src/pak_probe.rs`, with synthetic tests for magic, version, index bounds, SHA-1 field and encrypted-index flag.
-- An Android-side Pak footer probe in `PakFooterProbe.kt`, wired into the game-folder inventory so discovered `.pak` files are automatically examined read-only (up to eight files; final 1 MiB only). It has not yet been verified on a successful Android build or against the actual game Pak files.
+- An Android-side Pak footer probe in `PakFooterProbe.kt`, wired into the game-folder inventory so discovered `.pak` files are automatically examined read-only (up to eight files; final 1 MiB only).
+- JUnit coverage for the Kotlin footer parser, with the parser's pure byte-array routine exposed internally for tests. These tests have not yet run in CI.
 - Unit tests for research helpers and planners.
 - Pure planning modules for TLS layout, graphics policy and memory/resource budgets.
 
@@ -104,7 +106,7 @@ Do not skip ahead. Each stage must produce code, tests and a written result befo
 
 ### Gate A — stabilize the foundation
 1. Build the Android app and Rust crate from the current branch.
-2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded Android and native workflow jobs were marked failed before any steps ran (GitHub job payload reported `runner_id: 0`, empty `steps`, and no runner name). Their logs were unavailable. This points to an Actions runner/dispatch infrastructure failure, not evidence of a source compilation error; source compilation remains unverified.
+2. Diagnose and fix compile/test/workflow failures and record the exact successful commit and run. The latest recorded Android workflow job (run `48607611583`) was marked failed before any steps ran: GitHub reported `runner_id: 0`, empty `steps`, and no runner name. Logs were unavailable. This points to an Actions runner/dispatch infrastructure failure, not evidence of a source compilation error; source compilation remains unverified.
 3. Add a repeatable repository status/test checklist.
 **Pass condition:** current branch builds; Rust tests pass; Android diagnostics APK builds. This still does not mean the game runs.
 
