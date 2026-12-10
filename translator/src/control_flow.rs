@@ -176,6 +176,7 @@ pub fn analyze_bounded_control_flow(
                 kind: ControlFlowIssueKind::FallsThroughRange,
             });
         }
+    }
     let is_closed = issues.is_empty();
     Ok(ControlFlowReport {
         range_start: ip,
