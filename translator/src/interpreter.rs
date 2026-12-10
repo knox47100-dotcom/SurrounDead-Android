@@ -526,6 +526,32 @@ fn step_inner(
         thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Call
         && ins.op_count() == 1
+        && matches!(ins.op0_kind(), OpKind::Register | OpKind::Memory)
+        && ins.flow_control() == FlowControl::IndirectCall
+    {
+        if thread.gpr[4] != thread.stack.rsp {
+            return Err(InterpreterError::StackPointerMismatch);
+        }
+        let target = if ins.op0_kind() == OpKind::Register {
+            let index = gpr64(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+            thread.gpr[index]
+        } else {
+            let address = effective_address(thread, &ins)?;
+            let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+            read_memory_value(memory, address, 64)?
+        };
+        let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+        let mut stack = thread.stack;
+        let return_slot = stack.push(8)?;
+        memory.write_u64(return_slot, next_ip)?;
+        thread.stack = stack;
+        thread.gpr[4] = stack.rsp;
+        thread.rip = target;
+        if target < code_base || target >= code_end {
+            return Ok(StepOutcome::TransferOutsideCode(target));
+        }
+    } else if ins.mnemonic() == Mnemonic::Call
+        && ins.op_count() == 1
         && matches!(ins.op0_kind(), OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64)
         && ins.flow_control() == FlowControl::Call
     {
@@ -558,6 +584,23 @@ fn step_inner(
         thread.rip = return_address;
         if return_address < code_base || return_address >= code_end {
             return Ok(StepOutcome::TransferOutsideCode(return_address));
+        }
+    } else if ins.mnemonic() == Mnemonic::Jmp
+        && ins.op_count() == 1
+        && matches!(ins.op0_kind(), OpKind::Register | OpKind::Memory)
+        && ins.flow_control() == FlowControl::IndirectBranch
+    {
+        let target = if ins.op0_kind() == OpKind::Register {
+            let index = gpr64(ins.op0_register()).ok_or(InterpreterError::UnsupportedRegister)?;
+            thread.gpr[index]
+        } else {
+            let address = effective_address(thread, &ins)?;
+            let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+            read_memory_value(memory, address, 64)?
+        };
+        thread.rip = target;
+        if target < code_base || target >= code_end {
+            return Ok(StepOutcome::TransferOutsideCode(target));
         }
     } else if ins.mnemonic() == Mnemonic::Jmp
         && ins.op_count() == 1
@@ -800,6 +843,39 @@ mod tests {
         let before_pop = cpu.clone();
         assert_eq!(step_with_memory(&mut cpu, &[0x5A], 0x11100, &mut write_only_memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
         assert_eq!(cpu, before_pop);
+    }
+    #[test]
+    fn executes_indirect_call_and_jump_targets_from_registers_and_memory() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.map(0x9000, 8, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &0x3000u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x12000);
+        cpu.gpr[0] = 0x2000; // RAX target
+        assert_eq!(
+            step_with_memory(&mut cpu, &[0xFF, 0xD0], 0x12000, &mut memory), // call rax
+            Ok(StepOutcome::TransferOutsideCode(0x2000))
+        );
+        assert_eq!(memory.read_u64(0x7ff8), Ok(0x12002));
+        assert_eq!(cpu.gpr[4], 0x7ff8);
+
+        cpu.rip = 0x12100;
+        cpu.stack.set_rsp(0x8000).unwrap();
+        cpu.gpr[4] = 0x8000;
+        cpu.gpr[3] = 0x9000; // RBX points to a guest IAT-like slot
+        let indirect_memory_call = [0xFF, 0x13]; // call qword ptr [rbx]
+        assert_eq!(
+            step_with_memory(&mut cpu, &indirect_memory_call, 0x12100, &mut memory),
+            Ok(StepOutcome::TransferOutsideCode(0x3000))
+        );
+        assert_eq!(memory.read_u64(0x7ff8), Ok(0x12102));
+
+        cpu.rip = 0x12200;
+        cpu.gpr[0] = 0x4000;
+        let indirect_jump = [0xFF, 0xE0]; // jmp rax
+        assert_eq!(
+            step_with_memory(&mut cpu, &indirect_jump, 0x12200, &mut memory),
+            Ok(StepOutcome::TransferOutsideCode(0x4000))
+        );
     }
     #[test]
     fn calls_and_returns_use_checked_guest_stack_memory() {
