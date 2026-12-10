@@ -20,3 +20,16 @@ cargo run --release --manifest-path translator/Cargo.toml -- path/to/SurrounDead
 - No proprietary game binary or asset belongs in this repository. Run it locally against the user's own extracted copy.
 
 The CLI now also reads x64 `.pdata` runtime-function records and, when ranges map safely into an executable section, decodes those function ranges individually instead of sweeping the entire section. `.pdata` is not a complete function list: leaf functions and code without unwind entries may be absent. The next proof gate is to build a control-flow graph for selected functions, preserve instruction boundaries and relocation targets, then implement a deliberately small fail-closed ARM64 translation subset with differential tests. Unsupported instructions must stop the translation rather than silently emit incorrect code.
+
+
+## ARM64 translation proof-of-concept
+
+The `arm64` module is a deliberately fail-closed encoder prototype, not yet a usable recompiler. It currently translates only:
+- `NOP` and plain `RET`;
+- 64-bit register-to-register `MOV`;
+- 64-bit immediate `MOV`;
+- simple 64-bit `MOV` loads/stores through one base register with no index or displacement.
+
+It rejects arithmetic, conditional branches, indexed/displaced memory, SIMD, atomics, exceptions, calls, and all other forms. This is intentional: x86 flags, Windows x64 ABI, stack/unwind semantics, RIP-relative addressing and ARM64 register/state mapping need explicit implementations and tests. The emitted bytes are not executable as a game function: no code cache, relocation/linker, calling-convention bridge, exception handling, import shims or Android process integration exists.
+
+The CI suite checks emitted AArch64 instruction words for the supported subset and verifies that unsupported addressing forms fail rather than being mistranslated.
