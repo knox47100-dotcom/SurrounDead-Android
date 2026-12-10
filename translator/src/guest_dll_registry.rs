@@ -10,6 +10,7 @@ use crate::guest_thread::GuestThreadContext;
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::pe_exports::{parse_pe_exports, ExportTarget, PeExportError, PeExportTable};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError, PeImport};
+use crate::api_set_v6::{ApiSetError, ApiSetNamespaceV6};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GuestDllModule {
@@ -266,6 +267,33 @@ impl GuestDllRegistry {
                 self.resolve_inner(&forward_module, forward_symbol, visited, depth + 1)
             }
         }
+    }
+
+    /// Resolve imports after translating API-set contract names through a
+    /// caller-supplied Windows API-set v6 namespace. The selected host DLL must
+    /// already be registered; this does not locate, map, or load DLL files.
+    pub fn resolve_imports_with_api_set(
+        &self,
+        imports: &[PeImport],
+        namespace: &ApiSetNamespaceV6,
+        importing_module: Option<&str>,
+    ) -> Result<BTreeMap<String, u64>, GuestDllError> {
+        let mut resolved = BTreeMap::new();
+        for import in imports {
+            let lower = import.dll.to_ascii_lowercase();
+            let dll = if lower.starts_with("api-ms-win-") || lower.starts_with("ext-ms-win-") {
+                namespace.resolve(&import.dll, importing_module)
+                    .map_err(GuestDllError::ApiSet)?.to_owned()
+            } else {
+                import.dll.clone()
+            };
+            let address = match &import.symbol {
+                crate::pe_image::ImportedSymbol::Name { name, .. } => self.resolve_name(&dll, name)?,
+                crate::pe_image::ImportedSymbol::Ordinal(ordinal) => self.resolve_ordinal(&dll, u32::from(*ordinal))?,
+            };
+            resolved.insert(import_key(import), address);
+        }
+        Ok(resolved)
     }
 
     /// Build a complete import-key to guest-address map. Any missing dependency
