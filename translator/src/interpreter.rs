@@ -513,7 +513,7 @@ mod tests {
     }
 
     #[test]
-    fn guest_memory_faults_do_not_advance_rip_or_change_registers() {
+    fn read_only_memory_loads_succeed_and_store_faults_do_not_mutate_state() {
         let mut memory = GuestMemory::new();
         memory.map(0x9000, 8, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &[0; 8]).unwrap();
         let mut cpu = thread(0x9000);
