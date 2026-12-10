@@ -73,7 +73,6 @@ pub fn plan_resource_budget(
     policy: BudgetPolicy,
 ) -> Result<ResourceBudget, BudgetError> {
     if snapshot.total_ram_bytes == 0 { return Err(BudgetError::ZeroTotalRam); }
-    if snapshot.app_memory_class_bytes == 0 { return Err(BudgetError::ZeroAppClass); }
     if snapshot.available_ram_bytes > snapshot.total_ram_bytes {
         return Err(BudgetError::AvailableExceedsTotal);
     }
@@ -95,6 +94,7 @@ pub fn plan_resource_budget(
     } else {
         snapshot.app_memory_class_bytes
     };
+    if heap_guidance == 0 { return Err(BudgetError::ZeroAppClass); }
     let raw_cap = heap_guidance.min(snapshot.available_ram_bytes);
     let mut cap = mul_basis(raw_cap, policy.usable_basis_points)?;
     // Low-memory devices receive an additional conservative reduction.
@@ -178,6 +178,20 @@ mod tests {
         ).unwrap();
         assert_eq!(normal.process_cap_bytes, mib(128) * 7_000 / 10_000);
         assert_eq!(large.process_cap_bytes, mib(256) * 7_000 / 10_000);
+    }
+
+    #[test]
+    fn enabled_large_heap_can_supply_the_selected_guidance_class() {
+        let snapshot = MemorySnapshot {
+            total_ram_bytes: mib(4096),
+            available_ram_bytes: mib(2048),
+            app_memory_class_bytes: 0,
+            large_app_memory_class_bytes: mib(256),
+            large_heap_enabled: true,
+            low_memory_device: false,
+        };
+        let budget = plan_resource_budget(snapshot, BudgetPolicy::default()).unwrap();
+        assert_eq!(budget.process_cap_bytes, mib(256) * 7_000 / 10_000);
     }
 
     #[test]
