@@ -147,8 +147,10 @@ fn memory_width(size: MemorySize) -> Option<u32> {
 fn effective_address(
     thread: &GuestThreadContext,
     ins: &iced_x86::Instruction,
+    gs_base: Option<u64>,
 ) -> Result<u64, InterpreterError> {
-    if ins.segment_prefix() != Register::None {
+    let segment = ins.segment_prefix();
+    if segment != Register::None && segment != Register::GS {
         return Err(InterpreterError::UnsupportedInstruction);
     }
     if ins.is_ip_rel_memory_operand() {
@@ -156,10 +158,12 @@ fn effective_address(
     }
     let base = ins.memory_base();
     let index = ins.memory_index();
-    if base == Register::None && index == Register::None {
+    if base == Register::None && index == Register::None && segment == Register::None {
         return Err(InterpreterError::UnsupportedInstruction);
     }
-    let mut address = 0u64;
+    let mut address = if segment == Register::GS {
+        gs_base.ok_or(InterpreterError::UnsupportedInstruction)?
+    } else { 0u64 };
     if base != Register::None {
         let base_index = gpr64(base).ok_or(InterpreterError::UnsupportedRegister)?;
         address = address.wrapping_add(thread.gpr[base_index]);
@@ -242,7 +246,7 @@ pub fn step(
     code: &[u8],
     code_base: u64,
 ) -> Result<StepOutcome, InterpreterError> {
-    step_inner(thread, code, code_base, None)
+    step_inner(thread, code, code_base, None, None)
 }
 
 /// Execute one instruction with checked guest-memory access enabled.
@@ -252,7 +256,19 @@ pub fn step_with_memory(
     code_base: u64,
     memory: &mut GuestMemory,
 ) -> Result<StepOutcome, InterpreterError> {
-    step_inner(thread, code, code_base, Some(memory))
+    step_inner(thread, code, code_base, Some(memory), None)
+}
+
+/// Execute one instruction with checked memory and an explicit guest GS base.
+/// Only GS-relative effective addresses are enabled; FS and other segments fail closed.
+pub fn step_with_memory_and_gs_base(
+    thread: &mut GuestThreadContext,
+    code: &[u8],
+    code_base: u64,
+    memory: &mut GuestMemory,
+    gs_base: u64,
+) -> Result<StepOutcome, InterpreterError> {
+    step_inner(thread, code, code_base, Some(memory), Some(gs_base))
 }
 
 fn step_inner(
@@ -260,6 +276,7 @@ fn step_inner(
     code: &[u8],
     code_base: u64,
     mut memory: Option<&mut GuestMemory>,
+    gs_base: Option<u64>,
 ) -> Result<StepOutcome, InterpreterError> {
     if code.is_empty() {
         return Err(InterpreterError::EmptyCode);
@@ -319,7 +336,7 @@ fn step_inner(
                 if width != src_width {
                     return Err(InterpreterError::UnsupportedInstruction);
                 }
-                let address = effective_address(thread, &ins)?;
+                let address = effective_address(thread, &ins, gs_base)?;
                 let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
                 let value = read_memory_value(memory, address, width)?;
                 write_register(thread, dst, width, value)?;
