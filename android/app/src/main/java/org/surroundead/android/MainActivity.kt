@@ -248,7 +248,7 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_GAME_FOLDER && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
             try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                GameFolderAccess.remember(this, uri)
                 startGameFolderScan(uri)
             } catch (error: Exception) {
                 gameFolderReport = "No se pudo acceder a la carpeta: ${error.message}"
