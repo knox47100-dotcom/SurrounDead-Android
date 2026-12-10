@@ -190,3 +190,19 @@ The Steam store lists 8 GB RAM as the PC minimum. The target phone has 3 GB phys
 ## Legal and distribution note
 
 Use only a game installation and files that the user is authorized to use. Do not commit, redistribute or bundle the Windows game executable, proprietary assets or modified game packages in this repository.
+
+## Game configuration and graphics-profile integration
+
+Public game-specific guidance confirms the Unreal config directory under `%LOCALAPPDATA%/SurrounDead/Saved/Config`, with both `Windows` and `WindowsNoEditor` folders present in some installs. The developer's own keybinding fix references both folders; community reports identify `GameUserSettings.ini` and `Engine.ini` in the `Windows` folder.
+
+Sources:
+- Developer keybinding path: https://steamcommunity.com/app/1645820/discussions/0/4206994023683171172/
+- Community config path and resolution notes: https://www.reddit.com/r/SurrounDead/comments/1d4v4le/
+- Unreal graphics configuration examples: https://steamcommunity.com/sharedfiles/filedetails/?id=2868215190
+
+Implementation plan:
+- Before first launch, create or update `GameUserSettings.ini` and `Engine.ini` in the Wine prefix's `drive_c/users/xuser/AppData/Local/SurrounDead/Saved/Config/Windows` and `WindowsNoEditor` locations.
+- Keep the first profile conservative: 1280×720, 30 FPS cap, reduced render scale, shadows/post-processing/ambient occlusion reduced, and textures/effects not forced to the absolute minimum.
+- Provide Smooth, Balanced and Quality presets plus restore-original settings.
+- Back up every pre-existing config before changing it; never delete user settings automatically.
+- Treat all profile values as experimental until verified in the actual game build. Unreal versions and game updates can ignore or override individual CVars.
