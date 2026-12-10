@@ -92,6 +92,8 @@ fn run() -> Result<(), String> {
         let mut report = empty_report();
         let mut functions_decoded = 0usize;
         let mut function_bytes = 0usize;
+        let mut cfg_blocks = 0usize;
+        let mut cfg_edges = 0usize;
 
         for function in &runtime_functions {
             let begin = image_base.saturating_add(u64::from(function.begin_rva));
@@ -111,6 +113,12 @@ fn run() -> Result<(), String> {
             let function_report =
                 surroundead_x64_inspector::inventory_x64(&data[start_offset..end_offset], begin);
             merge_report(&mut report, function_report);
+            let blocks = surroundead_x64_inspector::build_basic_blocks(
+                &data[start_offset..end_offset],
+                begin,
+            );
+            cfg_blocks += blocks.len();
+            cfg_edges += blocks.iter().map(|block| block.successors.len()).sum::<usize>();
             function_bytes += length;
             functions_decoded += 1;
         }
@@ -129,6 +137,8 @@ fn run() -> Result<(), String> {
                 functions_decoded,
                 runtime_functions.len()
             );
+            println!("Bloques básicos identificados: {cfg_blocks}");
+            println!("Aristas de flujo directas/fallthrough: {cfg_edges}");
         } else {
             println!("Funciones .pdata: no disponibles para esta sección; se usa barrido lineal.");
         }
