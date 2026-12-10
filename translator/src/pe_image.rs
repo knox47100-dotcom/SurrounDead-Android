@@ -154,7 +154,7 @@ fn parse_imports(image: &[u8], rva: u32, size: u32) -> Result<Vec<PeImport>, PeI
 pub fn read_pe_data_directory(file: &[u8], index: usize) -> Result<(u32, u32), PeImageError> {
     if file.get(0..2) != Some(b"MZ") { return Err(PeImageError::BadDosSignature); }
     let pe = u32at(file, 0x3c, "e_lfanew")? as usize;
-    if file.get(pe..pe.checked_add(4).ok_or(PeImageError::BadPeSignature)?) != Some(b"PE\\0\\0") {
+    if file.get(pe..pe.checked_add(4).ok_or(PeImageError::BadPeSignature)?) != Some(b"PE\0\0") {
         return Err(PeImageError::BadPeSignature);
     }
     let coff = pe.checked_add(4).ok_or(PeImageError::Truncated("COFF"))?;
