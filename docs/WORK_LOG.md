@@ -235,3 +235,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Commit `b73e7de7d5444f302662f308e333a70a4002452c`: native research run `48656043560` passed both Android ARM64 Rust compilation and host translator tests; x64 inspector run `48656043548` passed formatting/decoder tests; Android/translator run `48656043537` passed, including the Android unit-test step. This validates the checked memory-service registry and its dispatcher integration on host, ARM64 compile, and Android source tests.
 - No APK was packaged. The allocator addition at `5bf827cb23d3ccc8b8adc89771b6a087fba458cf` is a newer code change and remains unverified while runs `48656329175`, `48656329122`, `48656329164` are in progress.
+
+
+### 2026-12-10 — virtual-memory API integration
+
+- Commit `154bcfbd80eef391040a848d96fd532233f74033`: added non-mutating GuestMemory read/write permission preflight methods for transactional API behavior.
+- Commit `9c17b1dc0bdc4668833cce3e985a048cbfe55004`: extended the checked Win32 service registry with VirtualAlloc, VirtualFree and VirtualProtect. Current supported semantics: MEM_RESERVE|MEM_COMMIT together, MEM_RELEASE with size zero, and protection changes over one complete allocation. Supported protections are PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE, PAGE_EXECUTE and PAGE_EXECUTE_READ; W+X and unsupported flags fail closed.
+- Commit `d6235aaf0fdcb852e5da8e9138b24813c5f90402`: added dispatcher support to run with both import services and GuestVirtualMemory.
+- Commit `fdf08fbcc05dee976071d07387525f6c811a4438`: corrected service tests to model a separate CALL frame for each imported API call; the return address is at RSP, not at the stack top after a prior call returned.
+- Tests cover allocate/round-up, protect old-protection output, free/unmap, W+X rejection, unsupported allocation flags, and an indirect IAT-style VirtualAlloc call through GuestProgram.
+- CI for this latest integration has not yet completed. The allocator-only code passed native ARM64 compile and host tests on `5bf827c`; the full VirtualAlloc/Free/Protect service path still needs fresh CI.
+- Next: validate this integration, then add the limited Windows heap API surface and last-error handling. Partial decommit, arbitrary subrange VirtualProtect, MEM_RESERVE-only, and broad Win32 API coverage remain unsupported.
