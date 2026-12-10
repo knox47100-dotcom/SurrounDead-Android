@@ -2,7 +2,7 @@
 
 This crate is the first executable-code analysis stage for the SurrounDead x64-to-ARM64 feasibility work.
 
-It uses the Rust `iced-x86` decoder to linearly decode x64 bytes and count instruction mnemonics. Its CLI opens a PE image, selects code sections, and prints bounded instruction statistics. Unit tests cover a short known instruction sequence, an invalid encoding and control-flow mnemonic classification.
+It uses the Rust `iced-x86` decoder to linearly decode x64 bytes and count instruction mnemonics and control-flow instructions. Its CLI opens a PE image, selects code sections, and prints bounded instruction statistics. Unit tests cover a short known instruction sequence, an invalid encoding and control-flow mnemonic classification. The formatting check and all three tests have passed in GitHub Actions.
 
 ## Run
 
