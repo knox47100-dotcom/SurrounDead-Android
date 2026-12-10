@@ -327,7 +327,11 @@ pub fn translate_x64_function_subset(
             pending_branches.push((ins.near_branch_target(), branch_offset, source_offset));
         } else {
             let end_offset = (ins.next_ip() - ip) as usize;
-            let translated = translate_x64_subset(&bytes[source_offset..end_offset], ins.ip())?;
+            let translated = translate_x64_subset(&bytes[source_offset..end_offset], ins.ip())
+                .map_err(|mut error| {
+                    error.offset += source_offset;
+                    error
+                })?;
             out.extend_from_slice(&translated.code);
         }
         count += 1;
