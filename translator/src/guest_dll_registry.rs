@@ -220,12 +220,29 @@ impl GuestDllRegistry {
 
     pub fn resolve_name(&self, module: &str, name: &str) -> Result<u64, GuestDllError> {
         let mut visited = BTreeSet::new();
-        self.resolve_inner(&normalize_module(module)?, &name.to_owned(), &mut visited, 0)
+        self.resolve_inner(&normalize_module(module)?, &name.to_owned(), &mut visited, 0, None)
     }
 
     pub fn resolve_ordinal(&self, module: &str, ordinal: u32) -> Result<u64, GuestDllError> {
         let mut visited = BTreeSet::new();
-        self.resolve_inner(&normalize_module(module)?, &format!("#{ordinal}"), &mut visited, 0)
+        self.resolve_inner(&normalize_module(module)?, &format!("#{ordinal}"), &mut visited, 0, None)
+    }
+
+    /// Resolve an export while translating API-set contracts encountered in
+    /// forwarded exports. The namespace is supplied by the process loader;
+    /// the importing module is the module containing the forwarder.
+    pub fn resolve_name_with_api_set(
+        &self, module: &str, name: &str, namespace: &ApiSetNamespaceV6,
+    ) -> Result<u64, GuestDllError> {
+        let mut visited = BTreeSet::new();
+        self.resolve_inner(&normalize_module(module)?, name, &mut visited, 0, Some(namespace))
+    }
+
+    pub fn resolve_ordinal_with_api_set(
+        &self, module: &str, ordinal: u32, namespace: &ApiSetNamespaceV6,
+    ) -> Result<u64, GuestDllError> {
+        let mut visited = BTreeSet::new();
+        self.resolve_inner(&normalize_module(module)?, &format!("#{ordinal}"), &mut visited, 0, Some(namespace))
     }
 
     fn resolve_inner(
@@ -234,6 +251,7 @@ impl GuestDllRegistry {
         symbol: &str,
         visited: &mut BTreeSet<(String, String)>,
         depth: usize,
+        api_set: Option<&ApiSetNamespaceV6>,
     ) -> Result<u64, GuestDllError> {
         if depth >= self.max_forwarder_depth { return Err(GuestDllError::ForwarderDepthExceeded); }
         let key = (module_name.to_owned(), symbol.to_owned());
@@ -260,12 +278,21 @@ impl GuestDllRegistry {
             ExportTarget::Forwarder(forwarder) => {
                 let (forward_module, forward_symbol) = forwarder.rsplit_once('.')
                     .ok_or_else(|| GuestDllError::InvalidForwarder(forwarder.clone()))?;
-                let forward_module = normalize_module(forward_module)
+                let mut forward_module = normalize_module(forward_module)
                     .map_err(|_| GuestDllError::InvalidForwarder(forwarder.clone()))?;
                 if forward_symbol.is_empty() {
                     return Err(GuestDllError::InvalidForwarder(forwarder.clone()));
                 }
-                self.resolve_inner(&forward_module, forward_symbol, visited, depth + 1)
+                if let Some(namespace) = api_set {
+                    let lower = forward_module.to_ascii_lowercase();
+                    if lower.starts_with("api-ms-win-") || lower.starts_with("ext-ms-win-") {
+                        forward_module = normalize_module(namespace
+                            .resolve(&forward_module, Some(module_name))
+                            .map_err(GuestDllError::ApiSet)?)
+                            .map_err(|_| GuestDllError::InvalidForwarder(forwarder.clone()))?;
+                    }
+                }
+                self.resolve_inner(&forward_module, forward_symbol, visited, depth + 1, api_set)
             }
         }
     }
@@ -289,8 +316,10 @@ impl GuestDllRegistry {
                 import.dll.clone()
             };
             let address = match &import.symbol {
-                crate::pe_image::ImportedSymbol::Name { name, .. } => self.resolve_name(&dll, name)?,
-                crate::pe_image::ImportedSymbol::Ordinal(ordinal) => self.resolve_ordinal(&dll, u32::from(*ordinal))?,
+                crate::pe_image::ImportedSymbol::Name { name, .. } =>
+                    self.resolve_name_with_api_set(&dll, name, namespace)?,
+                crate::pe_image::ImportedSymbol::Ordinal(ordinal) =>
+                    self.resolve_ordinal_with_api_set(&dll, u32::from(*ordinal), namespace)?,
             };
             resolved.insert(import_key(import), address);
         }
