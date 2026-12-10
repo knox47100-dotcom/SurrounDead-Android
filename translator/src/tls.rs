@@ -184,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unterminated_or_oversized_callback_lists() {
+    fn enforces_callback_limit_and_parses_terminator() {
         let mut image = [0u8; 128];
         put_u64(&mut image, 0x10, 0x1040);
         put_u64(&mut image, 0x18, 0x1040);
