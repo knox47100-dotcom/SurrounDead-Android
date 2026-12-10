@@ -770,3 +770,10 @@ Do not assign an overall percentage to A–H by counting files or planned module
 ### Virtual-memory service CI result
 
 - Revision `85265ee9438c359698b5a3c1b1156c3d64f49f50` passed native ARM64 compilation and host translator tests (`48656786084`) and x64 inspector checks (`48656785988`). Android unit tests were still pending Gradle setup in `48656786028`.
+
+
+## 59. Per-thread Win32 state service subset (2026-12-10)
+
+- GuestThreadContext now carries LastError, ProcessId and ThreadId.
+- Win32 service registry now includes GetLastError/SetLastError, GetCurrentProcessId/GetCurrentThreadId, and pseudo-handle GetCurrentProcess/GetCurrentThread.
+- This does not implement real host threads, process objects or synchronization. CI is pending on `dff6c8b`; see [WORK_LOG.md](WORK_LOG.md).
