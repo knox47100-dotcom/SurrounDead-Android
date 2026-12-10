@@ -361,6 +361,37 @@ fn emit_add_registers(
     Ok(())
 }
 
+/// Emit ADD/SUBS with a small immediate. The supported x86 forms are
+/// deliberately restricted to values representable by AArch64's imm12 field;
+/// signed x86 immediates are normalized to ADD or SUB without changing flags.
+fn emit_add_sub_immediate(
+    out: &mut Vec<u8>,
+    dst: Register,
+    is_64: bool,
+    add: bool,
+    magnitude: u32,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    if magnitude > 0xFFF {
+        return Err(TranslationError {
+            offset,
+            reason: "arithmetic immediate exceeds the supported AArch64 imm12 range",
+        });
+    }
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "arithmetic immediate destination must be a supported GPR",
+    })?;
+    let base = match (add, is_64) {
+        (true, true) => 0xB1000000u32,  // ADDS Xd, Xd, #imm
+        (true, false) => 0x31000000u32, // ADDS Wd, Wd, #imm
+        (false, true) => 0xF1000000u32, // SUBS Xd, Xd, #imm
+        (false, false) => 0x71000000u32, // SUBS Wd, Wd, #imm
+    };
+    emit_word(out, base | (magnitude << 10) | (rd << 5) | rd);
+    Ok(())
+}
+
 fn emit_cmp_registers(
     out: &mut Vec<u8>,
     lhs: Register,
@@ -523,6 +554,59 @@ pub fn translate_x64_function_subset(
                     reason: "TEST register width is unsupported",
                 });
             }
+        } else if matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub)
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && matches!(
+                ins.op1_kind(),
+                OpKind::Immediate8
+                    | OpKind::Immediate32
+                    | OpKind::Immediate8to32
+                    | OpKind::Immediate8to64
+                    | OpKind::Immediate32to64
+            )
+        {
+            let dst = ins.op0_register();
+            let is_64 = gpr64(dst).is_some();
+            let is_32 = gpr32(dst).is_some();
+            if !is_64 && !is_32 {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "arithmetic immediate destination width is unsupported",
+                });
+            }
+            let raw = match ins.op1_kind() {
+                OpKind::Immediate8to64 | OpKind::Immediate32to64 => {
+                    ins.immediate64() as i64
+                }
+                OpKind::Immediate8to32 => ins.immediate32() as i32 as i64,
+                OpKind::Immediate8 => ins.immediate8() as i64,
+                OpKind::Immediate32 => {
+                    let value = ins.immediate32();
+                    if value > 0xFFF {
+                        return Err(TranslationError {
+                            offset: source_offset,
+                            reason: "32-bit arithmetic immediate exceeds the supported imm12 range",
+                        });
+                    }
+                    value as i64
+                }
+                _ => unreachable!(),
+            };
+            let add = (ins.mnemonic() == Mnemonic::Add) == (raw >= 0);
+            let magnitude = raw.unsigned_abs();
+            let magnitude = u32::try_from(magnitude).map_err(|_| TranslationError {
+                offset: source_offset,
+                reason: "arithmetic immediate magnitude is unsupported",
+            })?;
+            emit_add_sub_immediate(
+                &mut out,
+                dst,
+                is_64,
+                add,
+                magnitude,
+                source_offset,
+            )?;
         } else if ins.mnemonic() == Mnemonic::Add
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -859,6 +943,38 @@ mod tests {
 
         // Memory/immediate forms remain rejected until their semantics are implemented.
         assert!(translate_x64_function_subset(&[0x48, 0x83, 0xC0, 0x01, 0xC3], 0x8A00).is_err());
+    }
+
+    #[test]
+    fn translates_small_signed_add_sub_immediates_and_flags() {
+        // add rax, 5; sub eax, 3; add r8, -2
+        let result = translate_x64_function_subset(
+            &[
+                0x48, 0x83, 0xC0, 0x05,
+                0x83, 0xE8, 0x03,
+                0x49, 0x83, 0xC0, 0xFE,
+                0xC3,
+            ],
+            0x8B00,
+        ).unwrap();
+        let words: Vec<u32> = result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0xB1001400, // ADDS X0, X0, #5
+            0x71000C00, // SUBS W0, W0, #3
+            0xF1000900, // SUBS X8, X8, #2
+            0xD65F03C0, // RET
+        ]);
+    }
+
+    #[test]
+    fn rejects_large_arithmetic_immediates_without_emitting_partial_code() {
+        // The full imm32 form is outside the deliberately small immediate subset.
+        assert!(translate_x64_function_subset(
+            &[0x48, 0x05, 0x00, 0x10, 0x00, 0x00, 0xC3],
+            0x8C00,
+        ).is_err());
     }
 
     #[test]
