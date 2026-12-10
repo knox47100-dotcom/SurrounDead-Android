@@ -1,0 +1,609 @@
+pub mod code_cache;
+pub mod control_flow;
+#[rustfmt::skip]
+pub mod arm64;
+pub mod base_reloc;
+#[rustfmt::skip]
+pub mod import_plan;
+#[rustfmt::skip]
+pub mod pe_image;
+#[rustfmt::skip]
+pub mod page_plan;
+pub mod runtime_memory;
+pub mod runtime_loader;
+pub mod guest_stack;
+pub mod abi_bridge;
+pub mod guest_thread;
+pub mod unwind_info;
+pub mod tls;
+pub mod api_requirements;
+
+use iced_x86::{
+    Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RuntimeFunction {
+    pub begin_rva: u32,
+    pub end_rva: u32,
+    pub unwind_info_rva: u32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuntimeFunctionTableReport {
+    pub entries: Vec<RuntimeFunction>,
+    pub records_available: usize,
+    pub records_examined: usize,
+    pub invalid_records: usize,
+    pub terminated_by_zero_record: bool,
+    pub truncated_by_limit: bool,
+}
+
+/// Parses AMD64 RUNTIME_FUNCTION records and reports malformed/truncated input.
+/// The caller must inspect the report before treating the resulting ranges as complete.
+pub fn inspect_runtime_function_table(bytes: &[u8], max_entries: usize) -> RuntimeFunctionTableReport {
+    let mut report = RuntimeFunctionTableReport {
+        records_available: bytes.len() / 12,
+        ..RuntimeFunctionTableReport::default()
+    };
+    for record in bytes.chunks_exact(12).take(max_entries) {
+        report.records_examined += 1;
+        let begin_rva = u32::from_le_bytes(record[0..4].try_into().unwrap());
+        let end_rva = u32::from_le_bytes(record[4..8].try_into().unwrap());
+        let unwind_info_rva = u32::from_le_bytes(record[8..12].try_into().unwrap());
+        if begin_rva == 0 && end_rva == 0 && unwind_info_rva == 0 {
+            report.terminated_by_zero_record = true;
+            break;
+        }
+        if begin_rva < end_rva && unwind_info_rva != 0 {
+            report.entries.push(RuntimeFunction { begin_rva, end_rva, unwind_info_rva });
+        } else {
+            report.invalid_records += 1;
+        }
+    }
+    report.truncated_by_limit = !report.terminated_by_zero_record
+        && report.records_available > report.records_examined;
+    report
+}
+
+pub fn parse_runtime_function_table(bytes: &[u8], max_entries: usize) -> Vec<RuntimeFunction> {
+    inspect_runtime_function_table(bytes, max_entries).entries
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodeReport {
+    pub instruction_count: u64,
+    pub invalid_count: u64,
+    pub control_flow_count: u64,
+    pub direct_branch_count: u64,
+    pub internal_branch_count: u64,
+    pub byte_count: usize,
+    pub mnemonic_counts: BTreeMap<String, u64>,
+}
+
+pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut report = DecodeReport {
+        instruction_count: 0,
+        invalid_count: 0,
+        control_flow_count: 0,
+        direct_branch_count: 0,
+        internal_branch_count: 0,
+        byte_count: bytes.len(),
+        mnemonic_counts: BTreeMap::new(),
+    };
+
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        report.instruction_count += 1;
+        if instruction.is_invalid() {
+            report.invalid_count += 1;
+            continue;
+        }
+        if is_control_flow(instruction.mnemonic()) {
+            report.control_flow_count += 1;
+        }
+        match instruction.flow_control() {
+            FlowControl::Call
+            | FlowControl::ConditionalBranch
+            | FlowControl::UnconditionalBranch => {
+                let target = instruction.near_branch_target();
+                report.direct_branch_count += 1;
+                if target >= ip && target < ip.saturating_add(bytes.len() as u64) {
+                    report.internal_branch_count += 1;
+                }
+            }
+            _ => {}
+        }
+        let name = format!("{:?}", instruction.mnemonic());
+        *report.mnemonic_counts.entry(name).or_insert(0) += 1;
+    }
+    report
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SemanticReport {
+    pub instruction_count: u64,
+    pub memory_instruction_count: u64,
+    pub memory_operand_count: u64,
+    pub rip_relative_memory_count: u64,
+    pub flag_read_instruction_count: u64,
+    pub flag_write_instruction_count: u64,
+}
+
+pub fn inventory_semantics_x64(bytes: &[u8], ip: u64) -> SemanticReport {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut info_factory = InstructionInfoFactory::new();
+    let mut report = SemanticReport::default();
+
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        if instruction.is_invalid() {
+            continue;
+        }
+        report.instruction_count += 1;
+        let info = info_factory.info(&instruction);
+        if !info.used_memory().is_empty() {
+            report.memory_instruction_count += 1;
+            report.memory_operand_count += info.used_memory().len() as u64;
+        }
+        if instruction.is_ip_rel_memory_operand() {
+            report.rip_relative_memory_count += 1;
+        }
+        if instruction.rflags_read() != RflagsBits::NONE {
+            report.flag_read_instruction_count += 1;
+        }
+        if instruction.rflags_written() != RflagsBits::NONE {
+            report.flag_write_instruction_count += 1;
+        }
+    }
+    report
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RipRelativeReference {
+    pub instruction_offset: usize,
+    pub instruction_len: usize,
+    pub target_address: u64,
+    pub mnemonic: String,
+}
+
+/// Enumerates RIP-relative memory references in a bounded x64 code range.
+/// The returned target is the original x64 virtual address; it must be mapped
+/// to the corresponding runtime data address by a future PE loader/relocator.
+pub fn collect_rip_relative_references(bytes: &[u8], ip: u64) -> Vec<RipRelativeReference> {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut references = Vec::new();
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        if instruction.is_invalid() || !instruction.is_ip_rel_memory_operand() {
+            continue;
+        }
+        references.push(RipRelativeReference {
+            instruction_offset: (instruction.ip() - ip) as usize,
+            instruction_len: instruction.len(),
+            target_address: instruction.ip_rel_memory_address(),
+            mnemonic: format!("{:?}", instruction.mnemonic()),
+        });
+    }
+    references
+}
+
+/// Maps preferred-image virtual addresses to the address at which a PE image
+/// is loaded in the Android process. This is a checked address calculation
+/// primitive only; it does not map sections, apply PE base relocations, or
+/// make an x64 instruction safe to execute after translation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ImageAddressMap {
+    pub preferred_base: u64,
+    pub mapped_base: u64,
+    pub image_size: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressMapError {
+    EmptyImage,
+    PreferredRangeOverflow,
+    MappedRangeOverflow,
+    AddressOutsideImage,
+    MappedAddressOverflow,
+    RelativeDisplacementOutOfRange,
+}
+
+impl ImageAddressMap {
+    pub fn new(
+        preferred_base: u64,
+        mapped_base: u64,
+        image_size: u64,
+    ) -> Result<Self, AddressMapError> {
+        if image_size == 0 {
+            return Err(AddressMapError::EmptyImage);
+        }
+        preferred_base
+            .checked_add(image_size)
+            .ok_or(AddressMapError::PreferredRangeOverflow)?;
+        mapped_base
+            .checked_add(image_size)
+            .ok_or(AddressMapError::MappedRangeOverflow)?;
+        Ok(Self {
+            preferred_base,
+            mapped_base,
+            image_size,
+        })
+    }
+
+    /// Translate an original preferred-base VA into the corresponding mapped
+    /// runtime VA, rejecting addresses outside SizeOfImage.
+    pub fn map_va(&self, original_va: u64) -> Result<u64, AddressMapError> {
+        let end = self.preferred_base + self.image_size;
+        if original_va < self.preferred_base || original_va >= end {
+            return Err(AddressMapError::AddressOutsideImage);
+        }
+        self.mapped_base
+            .checked_add(original_va - self.preferred_base)
+            .ok_or(AddressMapError::MappedAddressOverflow)
+    }
+
+    /// Map an RVA to its runtime address, including the valid image-end check.
+    pub fn map_rva(&self, rva: u64) -> Result<u64, AddressMapError> {
+        if rva >= self.image_size {
+            return Err(AddressMapError::AddressOutsideImage);
+        }
+        self.mapped_base
+            .checked_add(rva)
+            .ok_or(AddressMapError::MappedAddressOverflow)
+    }
+
+    /// Map a bounded RVA range. Empty ranges are allowed at any RVA up to
+    /// SizeOfImage; non-empty ranges must fit entirely inside the image.
+    pub fn map_rva_range(
+        &self,
+        rva: u64,
+        length: u64,
+    ) -> Result<std::ops::Range<u64>, AddressMapError> {
+        if rva > self.image_size || length > self.image_size - rva {
+            return Err(AddressMapError::AddressOutsideImage);
+        }
+        let start = self
+            .mapped_base
+            .checked_add(rva)
+            .ok_or(AddressMapError::MappedAddressOverflow)?;
+        let end = start
+            .checked_add(length)
+            .ok_or(AddressMapError::MappedAddressOverflow)?;
+        Ok(start..end)
+    }
+
+    /// Resolve an x64 RIP-relative target after moving the image. The result is
+    /// the new signed disp32 from the translated instruction's next address.
+    /// Callers must still validate the target's section/permissions and choose
+    /// an instruction sequence that preserves x64 semantics.
+    pub fn relocated_rip_disp32(
+        &self,
+        original_target_va: u64,
+        translated_next_ip: u64,
+    ) -> Result<i32, AddressMapError> {
+        let mapped_target = self.map_va(original_target_va)?;
+        let delta = mapped_target as i128 - translated_next_ip as i128;
+        i32::try_from(delta).map_err(|_| AddressMapError::RelativeDisplacementOutOfRange)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BasicBlock {
+    pub start_ip: u64,
+    pub end_ip: u64,
+    pub instruction_count: usize,
+    pub successors: Vec<u64>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct DecodedSpan {
+    ip: u64,
+    next_ip: u64,
+    flow: FlowControl,
+    direct_target: Option<u64>,
+}
+
+/// Builds a conservative basic-block map for one bounded byte range.
+/// Indirect branches, jump tables, and code/data ambiguity remain unresolved.
+pub fn build_basic_blocks(bytes: &[u8], ip: u64) -> Vec<BasicBlock> {
+    let end = ip.saturating_add(bytes.len() as u64);
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut spans = Vec::new();
+    let mut boundaries = BTreeSet::new();
+    boundaries.insert(ip);
+
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        let start = instruction.ip();
+        let next = instruction.next_ip();
+        if instruction.is_invalid() {
+            boundaries.insert(next);
+            continue;
+        }
+        let flow = instruction.flow_control();
+        let direct_target = match flow {
+            FlowControl::Call
+            | FlowControl::ConditionalBranch
+            | FlowControl::UnconditionalBranch
+            | FlowControl::XbeginXabortXend => Some(instruction.near_branch_target()),
+            _ => None,
+        };
+        if let Some(target) = direct_target {
+            if target >= ip && target < end {
+                boundaries.insert(target);
+            }
+        }
+        if !matches!(flow, FlowControl::Next) && next < end {
+            boundaries.insert(next);
+        }
+        spans.push(DecodedSpan {
+            ip: start,
+            next_ip: next,
+            flow,
+            direct_target,
+        });
+    }
+
+    let mut blocks: Vec<BasicBlock> = Vec::new();
+    for span in &spans {
+        let starts_new =
+            boundaries.contains(&span.ip) || blocks.last().map_or(true, |b| b.end_ip != span.ip);
+        if starts_new {
+            blocks.push(BasicBlock {
+                start_ip: span.ip,
+                end_ip: span.next_ip,
+                instruction_count: 1,
+                successors: Vec::new(),
+            });
+        } else if let Some(block) = blocks.last_mut() {
+            block.end_ip = span.next_ip;
+            block.instruction_count += 1;
+        }
+    }
+
+    for index in 0..blocks.len() {
+        let block_end = blocks[index].end_ip;
+        let Some(last) = spans.iter().find(|s| s.next_ip == block_end) else {
+            continue;
+        };
+        let mut successors = Vec::new();
+        if let Some(target) = last.direct_target {
+            if target >= ip && target < end {
+                successors.push(target);
+            }
+        }
+        let terminates = matches!(
+            last.flow,
+            FlowControl::UnconditionalBranch
+                | FlowControl::IndirectBranch
+                | FlowControl::Return
+                | FlowControl::Interrupt
+                | FlowControl::Exception
+        );
+        if !terminates && index + 1 < blocks.len() {
+            let fallthrough = blocks[index + 1].start_ip;
+            if fallthrough == block_end {
+                successors.push(fallthrough);
+            }
+        }
+        successors.sort_unstable();
+        successors.dedup();
+        blocks[index].successors = successors;
+    }
+    blocks
+}
+
+pub fn is_control_flow(mnemonic: Mnemonic) -> bool {
+    matches!(
+        mnemonic,
+        Mnemonic::Call
+            | Mnemonic::Jmp
+            | Mnemonic::Jo
+            | Mnemonic::Jno
+            | Mnemonic::Jb
+            | Mnemonic::Jae
+            | Mnemonic::Je
+            | Mnemonic::Jne
+            | Mnemonic::Jbe
+            | Mnemonic::Ja
+            | Mnemonic::Js
+            | Mnemonic::Jns
+            | Mnemonic::Jp
+            | Mnemonic::Jnp
+            | Mnemonic::Jl
+            | Mnemonic::Jge
+            | Mnemonic::Jle
+            | Mnemonic::Jg
+            | Mnemonic::Loop
+            | Mnemonic::Loope
+            | Mnemonic::Loopne
+            | Mnemonic::Jcxz
+            | Mnemonic::Jecxz
+            | Mnemonic::Jrcxz
+            | Mnemonic::Ret
+            | Mnemonic::Retf
+            | Mnemonic::Iret
+            | Mnemonic::Iretd
+            | Mnemonic::Iretq
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn maps_preferred_image_addresses_with_bounds_checks() {
+        let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x200000).unwrap();
+        assert_eq!(map.map_va(0x140001234), Ok(0x7000001234));
+        assert_eq!(
+            map.map_va(0x13fffffff),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+        assert_eq!(
+            map.map_va(0x140200000),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+    }
+
+    #[test]
+    fn maps_rva_and_ranges_with_full_bounds_checks() {
+        let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x2000).unwrap();
+        assert_eq!(map.map_rva(0x1234), Ok(0x7000001234));
+        assert_eq!(
+            map.map_rva(0x2000),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+        assert_eq!(
+            map.map_rva_range(0x100, 0x200),
+            Ok(0x7000000100..0x7000000300)
+        );
+        assert_eq!(
+            map.map_rva_range(0x1ff0, 0x20),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+        assert_eq!(map.map_rva_range(0x2000, 0), Ok(0x7000002000..0x7000002000));
+    }
+
+    #[test]
+    fn computes_relocated_rip_disp32_from_translated_next_ip() {
+        let map = ImageAddressMap::new(0x140000000, 0x7000000000, 0x10000).unwrap();
+        assert_eq!(
+            map.relocated_rip_disp32(0x140001000, 0x7000000100),
+            Ok(0xF00)
+        );
+        assert_eq!(
+            map.relocated_rip_disp32(0x140001000, 0x9000000000),
+            Err(AddressMapError::RelativeDisplacementOutOfRange)
+        );
+        assert_eq!(
+            map.relocated_rip_disp32(0x140010000, 0x7000000100),
+            Err(AddressMapError::AddressOutsideImage)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_image_address_map_ranges() {
+        assert_eq!(
+            ImageAddressMap::new(0, 0, 0),
+            Err(AddressMapError::EmptyImage)
+        );
+        assert_eq!(
+            ImageAddressMap::new(u64::MAX - 3, 0, 8),
+            Err(AddressMapError::PreferredRangeOverflow)
+        );
+        assert_eq!(
+            ImageAddressMap::new(0, u64::MAX - 3, 8),
+            Err(AddressMapError::MappedRangeOverflow)
+        );
+    }
+
+    #[test]
+    fn decodes_basic_x64_sequence() {
+        // mov rax, rbx; xor rax, rax; ret
+        let bytes = [0x48, 0x89, 0xd8, 0x48, 0x31, 0xc0, 0xc3];
+        let report = inventory_x64(&bytes, 0x140001000);
+        assert_eq!(report.instruction_count, 3);
+        assert_eq!(report.invalid_count, 0);
+        assert_eq!(report.control_flow_count, 1);
+        assert_eq!(report.direct_branch_count, 0);
+        assert_eq!(report.mnemonic_counts.get("Mov"), Some(&1));
+        assert_eq!(report.mnemonic_counts.get("Xor"), Some(&1));
+        assert_eq!(report.mnemonic_counts.get("Ret"), Some(&1));
+    }
+
+    #[test]
+    fn marks_invalid_opcode_without_panicking() {
+        // LOCK ADD register,register is an invalid x64 encoding.
+        let bytes = [0xf0, 0x01, 0xce];
+        let report = inventory_x64(&bytes, 0x1000);
+        assert_eq!(report.instruction_count, 1);
+        assert_eq!(report.invalid_count, 1);
+    }
+
+    #[test]
+    fn records_direct_calls_and_internal_conditional_branches() {
+        // call back to the first byte; jz back to its own address.
+        let bytes = [0xe8, 0xfb, 0xff, 0xff, 0xff, 0x74, 0xfe];
+        let report = inventory_x64(&bytes, 0x1000);
+        assert_eq!(report.instruction_count, 2);
+        assert_eq!(report.direct_branch_count, 2);
+        assert_eq!(report.internal_branch_count, 2);
+    }
+
+    #[test]
+    fn collects_rip_relative_memory_targets_without_rewriting_code() {
+        // mov rax, [rip+0x10] at 0x1000; target = next_ip + 0x10.
+        let refs = collect_rip_relative_references(&[0x48, 0x8B, 0x05, 0x10, 0, 0, 0], 0x1000);
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].instruction_offset, 0);
+        assert_eq!(refs[0].instruction_len, 7);
+        assert_eq!(refs[0].target_address, 0x1017);
+        assert_eq!(refs[0].mnemonic, "Mov");
+
+        // lea rcx, [rip-4] resolves to the next instruction minus four.
+        let lea =
+            collect_rip_relative_references(&[0x48, 0x8D, 0x0D, 0xFC, 0xFF, 0xFF, 0xFF], 0x2000);
+        assert_eq!(lea.len(), 1);
+        assert_eq!(lea[0].target_address, 0x2003);
+        assert_eq!(lea[0].mnemonic, "Lea");
+    }
+
+    #[test]
+    fn builds_blocks_and_successors_for_conditional_branch() {
+        // test eax,eax; jz +2; inc eax; ret
+        let bytes = [0x85, 0xc0, 0x74, 0x02, 0xff, 0xc0, 0xc3];
+        let blocks = build_basic_blocks(&bytes, 0x2000);
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[0].start_ip, 0x2000);
+        assert_eq!(blocks[0].successors, vec![0x2004, 0x2006]);
+        assert_eq!(blocks[1].start_ip, 0x2004);
+        assert_eq!(blocks[1].successors, vec![0x2006]);
+        assert_eq!(blocks[2].start_ip, 0x2006);
+        assert!(blocks[2].successors.is_empty());
+    }
+
+    #[test]
+    fn parses_bounded_runtime_function_records() {
+        let mut bytes = Vec::new();
+        for (begin, end, unwind) in [
+            (0x1000u32, 0x1020u32, 0x2000u32),
+            (0x1100, 0x10ff, 0x2010),
+            (0x1200, 0x1240, 0x2020),
+        ] {
+            bytes.extend_from_slice(&begin.to_le_bytes());
+            bytes.extend_from_slice(&end.to_le_bytes());
+            bytes.extend_from_slice(&unwind.to_le_bytes());
+        }
+        bytes.extend_from_slice(&[0u8; 12]);
+        let entries = parse_runtime_function_table(&bytes, 10);
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].begin_rva, 0x1000);
+        assert_eq!(entries[1].end_rva, 0x1240);
+
+        let report = inspect_runtime_function_table(&bytes, 2);
+        assert_eq!(report.records_available, 4);
+        assert_eq!(report.records_examined, 2);
+        assert_eq!(report.entries.len(), 1);
+        assert_eq!(report.invalid_records, 1);
+        assert!(report.truncated_by_limit);
+        assert!(!report.terminated_by_zero_record);
+
+        let complete = inspect_runtime_function_table(&bytes, 10);
+        assert_eq!(complete.records_examined, 4);
+        assert_eq!(complete.entries.len(), 2);
+        assert_eq!(complete.invalid_records, 1);
+        assert!(complete.terminated_by_zero_record);
+        assert!(!complete.truncated_by_limit);
+    }
+
+    #[test]
+    fn identifies_control_flow() {
+        assert!(is_control_flow(Mnemonic::Call));
+        assert!(is_control_flow(Mnemonic::Ret));
+        assert!(!is_control_flow(Mnemonic::Mov));
+    }
+}

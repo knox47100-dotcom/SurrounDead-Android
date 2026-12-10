@@ -1,0 +1,996 @@
+//! Fail-closed x86-64 to AArch64 instruction translator prototype.
+//!
+//! This deliberately supports only a tiny, verifiable subset. It is not a
+//! whole-function recompiler and must never be used on unsupported code.
+use iced_x86::{Decoder, DecoderOptions, FlowControl, MemorySize, Mnemonic, OpKind, Register};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Translation {
+    pub code: Vec<u8>,
+    pub instruction_count: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TranslationError {
+    pub offset: usize,
+    pub reason: &'static str,
+}
+
+fn gpr64(reg: Register) -> Option<u32> {
+    Some(match reg {
+        Register::RAX => 0,
+        Register::RCX => 1,
+        Register::RDX => 2,
+        Register::RBX => 3,
+        Register::RSP => 4,
+        Register::RBP => 5,
+        Register::RSI => 6,
+        Register::RDI => 7,
+        Register::R8 => 8,
+        Register::R9 => 9,
+        Register::R10 => 10,
+        Register::R11 => 11,
+        Register::R12 => 12,
+        Register::R13 => 13,
+        Register::R14 => 14,
+        Register::R15 => 15,
+        _ => return None,
+    })
+}
+
+fn gpr32(reg: Register) -> Option<u32> {
+    Some(match reg {
+        Register::EAX => 0,
+        Register::ECX => 1,
+        Register::EDX => 2,
+        Register::EBX => 3,
+        Register::ESP => 4,
+        Register::EBP => 5,
+        Register::ESI => 6,
+        Register::EDI => 7,
+        Register::R8D => 8,
+        Register::R9D => 9,
+        Register::R10D => 10,
+        Register::R11D => 11,
+        Register::R12D => 12,
+        Register::R13D => 13,
+        Register::R14D => 14,
+        Register::R15D => 15,
+        _ => return None,
+    })
+}
+
+fn emit_word(out: &mut Vec<u8>, word: u32) {
+    out.extend_from_slice(&word.to_le_bytes());
+}
+
+fn emit_add_imm(out: &mut Vec<u8>, rd: u32, rn: u32, value: u32, is_64: bool) {
+    let (base, shift_bit) = if is_64 {
+        (0x91000000u32, 0x00400000u32)
+    } else {
+        (0x11000000u32, 0x00400000u32)
+    };
+    let (imm12, shift) = if value <= 0xFFF {
+        (value, 0)
+    } else {
+        (value >> 12, shift_bit)
+    };
+    emit_word(out, base | shift | (imm12 << 10) | (rn << 5) | rd);
+}
+
+fn emit_mov_imm32(out: &mut Vec<u8>, rd: u32, value: u32) {
+    let low = value as u16;
+    emit_word(out, 0x52800000 | ((low as u32) << 5) | rd);
+    let high = (value >> 16) as u16;
+    if high != 0 {
+        emit_word(out, 0x72A00000 | ((high as u32) << 5) | rd);
+    }
+}
+
+fn emit_mov_imm64(out: &mut Vec<u8>, rd: u32, value: u64) {
+    let chunks = [
+        value as u16,
+        (value >> 16) as u16,
+        (value >> 32) as u16,
+        (value >> 48) as u16,
+    ];
+    let first = chunks.iter().position(|v| *v != 0).unwrap_or(0);
+    emit_word(
+        out,
+        0xD2800000 | ((chunks[first] as u32) << 5) | ((first as u32) << 21) | rd,
+    );
+    for (hw, imm) in chunks.iter().enumerate() {
+        if hw != first && *imm != 0 {
+            emit_word(
+                out,
+                0xF2800000 | ((*imm as u32) << 5) | ((hw as u32) << 21) | rd,
+            );
+        }
+    }
+}
+
+/// Translate supported instructions; any unsupported opcode or operand fails closed.
+pub fn translate_x64_subset(bytes: &[u8], ip: u64) -> Result<Translation, TranslationError> {
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut out = Vec::new();
+    let mut count = 0usize;
+    while decoder.can_decode() {
+        let ins = decoder.decode();
+        let offset = (ins.ip() - ip) as usize;
+        if ins.is_invalid() {
+            return Err(TranslationError {
+                offset,
+                reason: "invalid x86-64 instruction",
+            });
+        }
+        match ins.mnemonic() {
+            Mnemonic::Lea
+                if ins.op_count() == 2
+                    && ins.op1_kind() == OpKind::Memory
+                    && ins.memory_index() == Register::None
+                    && (ins.memory_displacement64() <= 0xFFF
+                        || (ins.memory_displacement64() % 4096 == 0
+                            && ins.memory_displacement64() / 4096 <= 0xFFF)) =>
+            {
+                let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                    offset,
+                    reason: "LEA base must be a 64-bit GPR without index",
+                })?;
+                let displacement = ins.memory_displacement64() as u32;
+                let rd64 = gpr64(ins.op0_register());
+                let rd32 = gpr32(ins.op0_register());
+                if let Some(rd) = rd64 {
+                    if displacement == 0 {
+                        emit_word(&mut out, 0xAA0003E0 | (rn << 16) | rd);
+                    } else {
+                        emit_add_imm(&mut out, rd, rn, displacement, true);
+                    }
+                } else if let Some(rd) = rd32 {
+                    if displacement == 0 {
+                        emit_word(&mut out, 0x2A0003E0 | (rn << 16) | rd);
+                    } else {
+                        emit_add_imm(&mut out, rd, rn, displacement, false);
+                    }
+                } else {
+                    return Err(TranslationError {
+                        offset,
+                        reason: "LEA destination must be a 32-bit or 64-bit GPR",
+                    });
+                }
+            }
+            Mnemonic::Nop if ins.op_count() == 0 => emit_word(&mut out, 0xD503201F),
+            Mnemonic::Ret if ins.op_count() == 0 => emit_word(&mut out, 0xD65F03C0),
+            Mnemonic::Mov if ins.op_count() == 2 && ins.op0_kind() == OpKind::Register => {
+                if let Some(rd) = gpr64(ins.op0_register()) {
+                    match ins.op1_kind() {
+                        OpKind::Register => {
+                            let rm = gpr64(ins.op1_register()).ok_or(TranslationError {
+                                offset,
+                                reason: "source is not a 64-bit GPR",
+                            })?;
+                            emit_word(&mut out, 0xAA0003E0 | (rm << 16) | rd);
+                        }
+                        OpKind::Immediate64 => emit_mov_imm64(&mut out, rd, ins.immediate64()),
+                        OpKind::Memory
+                            if ins.memory_size() == MemorySize::UInt64
+                                && ins.memory_index() == Register::None
+                                && ins.memory_displacement64() <= 32760
+                                && ins.memory_displacement64() % 8 == 0 =>
+                        {
+                            let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                                offset,
+                                reason: "memory base must be a 64-bit GPR without index",
+                            })?;
+                            let scaled_offset = (ins.memory_displacement64() as u32 / 8) << 10;
+                            emit_word(&mut out, 0xF9400000 | scaled_offset | (rn << 5) | rd);
+                        }
+                        _ => {
+                            return Err(TranslationError {
+                                offset,
+                                reason: "unsupported 64-bit MOV operand form",
+                            })
+                        }
+                    }
+                } else if let Some(rd) = gpr32(ins.op0_register()) {
+                    match ins.op1_kind() {
+                        OpKind::Register => {
+                            let rm = gpr32(ins.op1_register()).ok_or(TranslationError {
+                                offset,
+                                reason: "source is not a 32-bit GPR",
+                            })?;
+                            emit_word(&mut out, 0x2A0003E0 | (rm << 16) | rd);
+                        }
+                        OpKind::Immediate32 => emit_mov_imm32(&mut out, rd, ins.immediate32()),
+                        OpKind::Memory
+                            if ins.memory_size() == MemorySize::UInt32
+                                && ins.memory_index() == Register::None
+                                && ins.memory_displacement64() <= 16380
+                                && ins.memory_displacement64() % 4 == 0 =>
+                        {
+                            let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                                offset,
+                                reason: "32-bit memory base must be a 64-bit GPR without index",
+                            })?;
+                            let scaled_offset = (ins.memory_displacement64() as u32 / 4) << 10;
+                            emit_word(&mut out, 0xB9400000 | scaled_offset | (rn << 5) | rd);
+                        }
+                        _ => {
+                            return Err(TranslationError {
+                                offset,
+                                reason: "unsupported 32-bit MOV operand form",
+                            })
+                        }
+                    }
+                } else {
+                    return Err(TranslationError {
+                        offset,
+                        reason: "destination is not a supported GPR",
+                    });
+                }
+            }
+            Mnemonic::Mov
+                if ins.op_count() == 2
+                    && ins.op0_kind() == OpKind::Memory
+                    && ins.op1_kind() == OpKind::Register
+                    && ins.memory_index() == Register::None
+                    && ins.memory_displacement64() <= 32760 =>
+            {
+                let rn = gpr64(ins.memory_base()).ok_or(TranslationError {
+                    offset,
+                    reason: "memory base must be a 64-bit GPR without index",
+                })?;
+                let (rt, scale, opcode) = match ins.memory_size() {
+                    MemorySize::UInt64 if ins.memory_displacement64() % 8 == 0 => (
+                        gpr64(ins.op1_register()).ok_or(TranslationError {
+                            offset,
+                            reason: "source must be a 64-bit GPR",
+                        })?,
+                        8u64,
+                        0xF9000000u32,
+                    ),
+                    MemorySize::UInt32
+                        if ins.memory_displacement64() <= 16380
+                            && ins.memory_displacement64() % 4 == 0 =>
+                    {
+                        (
+                            gpr32(ins.op1_register()).ok_or(TranslationError {
+                                offset,
+                                reason: "source must be a 32-bit GPR",
+                            })?,
+                            4u64,
+                            0xB9000000u32,
+                        )
+                    }
+                    _ => {
+                        return Err(TranslationError {
+                            offset,
+                            reason: "unsupported store width or displacement",
+                        });
+                    }
+                };
+                let scaled_offset = ((ins.memory_displacement64() / scale) as u32) << 10;
+                emit_word(&mut out, opcode | scaled_offset | (rn << 5) | rt);
+            }
+            // Arithmetic is intentionally rejected: x86 condition flags do not
+            // map directly to AArch64 NZCV (notably carry/borrow and parity).
+            _ => {
+                return Err(TranslationError {
+                    offset,
+                    reason: "instruction is outside the supported translation subset",
+                });
+            }
+        }
+        count += 1;
+    }
+    Ok(Translation {
+        code: out,
+        instruction_count: count,
+    })
+}
+
+fn arm64_condition(mnemonic: Mnemonic) -> Option<u32> {
+    Some(match mnemonic {
+        Mnemonic::Je => 0,   // EQ
+        Mnemonic::Jne => 1,  // NE
+        Mnemonic::Jae => 2,  // HS: x86 CF=0 after CMP
+        Mnemonic::Jb => 3,   // LO: x86 CF=1 after CMP
+        Mnemonic::Jns => 5,  // PL
+        Mnemonic::Js => 4,   // MI
+        Mnemonic::Jno => 7,  // VC
+        Mnemonic::Jo => 6,   // VS
+        Mnemonic::Ja => 8,   // HI
+        Mnemonic::Jbe => 9,  // LS
+        Mnemonic::Jge => 10, // GE
+        Mnemonic::Jl => 11,  // LT
+        Mnemonic::Jg => 12,  // GT
+        Mnemonic::Jle => 13, // LE
+        _ => return None,
+    })
+}
+
+fn emit_sub_registers(
+    out: &mut Vec<u8>,
+    dst: Register,
+    rhs: Register,
+    is_64: bool,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "SUB destination must be a supported GPR",
+    })?;
+    let rn = rd;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "SUB source must be a supported GPR",
+    })?;
+    let base = if is_64 { 0xEB000000u32 } else { 0x6B000000u32 };
+    emit_word(out, base | (rm << 16) | (rn << 5) | rd);
+    Ok(())
+}
+
+fn emit_add_registers(
+    out: &mut Vec<u8>,
+    dst: Register,
+    rhs: Register,
+    is_64: bool,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "ADD destination must be a supported GPR",
+    })?;
+    let rn = rd;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "ADD source must be a supported GPR",
+    })?;
+    // ADDS updates NZCV with the same carry/overflow meanings needed by
+    // x86 ADD's CF/OF/ZF/SF for the supported Jcc conditions.
+    let base = if is_64 { 0xAB000000u32 } else { 0x2B000000u32 };
+    emit_word(out, base | (rm << 16) | (rn << 5) | rd);
+    Ok(())
+}
+
+fn emit_cmp_registers(
+    out: &mut Vec<u8>,
+    lhs: Register,
+    rhs: Register,
+    is_64: bool,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rn = if is_64 { gpr64(lhs) } else { gpr32(lhs) }.ok_or(TranslationError {
+        offset,
+        reason: "CMP left operand must be a supported GPR",
+    })?;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "CMP right operand must be a supported GPR",
+    })?;
+    let base = if is_64 { 0xEB00001Fu32 } else { 0x6B00001Fu32 };
+    emit_word(out, base | (rm << 16) | (rn << 5));
+    Ok(())
+}
+
+fn emit_logical_registers(
+    out: &mut Vec<u8>,
+    dst: Register,
+    rhs: Register,
+    is_64: bool,
+    mnemonic: Mnemonic,
+    offset: usize,
+) -> Result<(), TranslationError> {
+    let rd = if is_64 { gpr64(dst) } else { gpr32(dst) }.ok_or(TranslationError {
+        offset,
+        reason: "logical destination must be a supported GPR",
+    })?;
+    let rn = rd;
+    let rm = if is_64 { gpr64(rhs) } else { gpr32(rhs) }.ok_or(TranslationError {
+        offset,
+        reason: "logical source must be a supported GPR",
+    })?;
+    let base = match (mnemonic, is_64) {
+        (Mnemonic::And, true) => 0xEA000000u32,  // ANDS Xd, Xn, Xm
+        (Mnemonic::And, false) => 0x6A000000u32, // ANDS Wd, Wn, Wm
+        (Mnemonic::Or, true) => 0xAA000000u32,   // ORR Xd, Xn, Xm
+        (Mnemonic::Or, false) => 0x2A000000u32,  // ORR Wd, Wn, Wm
+        (Mnemonic::Xor, true) => 0xCA000000u32,  // EOR Xd, Xn, Xm
+        (Mnemonic::Xor, false) => 0x4A000000u32, // EOR Wd, Wn, Wm
+        _ => {
+            return Err(TranslationError {
+                offset,
+                reason: "unsupported logical operation",
+            })
+        }
+    };
+    emit_word(out, base | (rm << 16) | (rn << 5) | rd);
+
+    // x86 logical instructions clear CF/OF and set ZF/SF from the result.
+    // ANDS does this directly for AND. ORR/EOR do not set flags on AArch64,
+    // so follow them with TST (ANDS XZR/WZR, result, result).
+    if mnemonic != Mnemonic::And {
+        let tst_base = if is_64 { 0xEA00001Fu32 } else { 0x6A00001Fu32 };
+        emit_word(out, tst_base | (rd << 16) | (rd << 5));
+    }
+    Ok(())
+}
+
+/// Translate a bounded, self-contained function containing the existing
+/// instruction subset and direct branches whose destinations are instruction
+/// boundaries inside the same function. The final instruction must terminate
+/// control flow (RET or an unconditional internal JMP); accepting fall-through
+/// would let execution run beyond the generated buffer. This is still a code
+/// translation primitive, not an executable x64 ABI or guest dispatcher.
+pub fn translate_x64_function_subset(
+    bytes: &[u8],
+    ip: u64,
+) -> Result<Translation, TranslationError> {
+    if bytes.is_empty() {
+        return Err(TranslationError {
+            offset: 0,
+            reason: "bounded function is empty",
+        });
+    }
+    let mut decoder = Decoder::with_ip(64, bytes, ip, DecoderOptions::NONE);
+    let mut out = Vec::new();
+    let mut source_to_dest = BTreeMap::<u64, usize>::new();
+    let mut pending_branches = Vec::<(u64, usize, usize, Option<u32>)>::new();
+    let mut count = 0usize;
+    let mut final_instruction_terminates = false;
+
+    while decoder.can_decode() {
+        let ins = decoder.decode();
+        let source_offset = (ins.ip() - ip) as usize;
+        if ins.is_invalid() {
+            return Err(TranslationError {
+                offset: source_offset,
+                reason: "invalid x86-64 instruction",
+            });
+        }
+        source_to_dest.insert(ins.ip(), out.len());
+        final_instruction_terminates = ins.mnemonic() == Mnemonic::Ret
+            && ins.op_count() == 0
+            || ins.mnemonic() == Mnemonic::Jmp
+                && ins.flow_control() == FlowControl::UnconditionalBranch;
+
+        let is_direct_branch = matches!(
+            ins.op0_kind(),
+            OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64
+        ) && ins.op_count() == 1;
+        if is_direct_branch
+            && ins.flow_control() == FlowControl::UnconditionalBranch
+            && ins.mnemonic() == Mnemonic::Jmp
+        {
+            let branch_offset = out.len();
+            emit_word(&mut out, 0x14000000); // B; immediate fixed up below.
+            pending_branches.push((ins.near_branch_target(), branch_offset, source_offset, None));
+        } else if is_direct_branch && ins.flow_control() == FlowControl::ConditionalBranch {
+            let condition = arm64_condition(ins.mnemonic()).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "conditional branch is not in the supported CMP/Jcc subset",
+            })?;
+            let branch_offset = out.len();
+            emit_word(&mut out, 0x54000000 | condition); // B.cond
+            pending_branches.push((
+                ins.near_branch_target(),
+                branch_offset,
+                source_offset,
+                Some(condition),
+            ));
+        } else if matches!(ins.mnemonic(), Mnemonic::And | Mnemonic::Or | Mnemonic::Xor)
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let dst = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(dst).is_some() && gpr64(rhs).is_some() {
+                emit_logical_registers(&mut out, dst, rhs, true, ins.mnemonic(), source_offset)?;
+            } else if gpr32(dst).is_some() && gpr32(rhs).is_some() {
+                emit_logical_registers(&mut out, dst, rhs, false, ins.mnemonic(), source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "logical register width is unsupported",
+                });
+            }
+        } else if ins.mnemonic() == Mnemonic::Add
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let dst = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(dst).is_some() && gpr64(rhs).is_some() {
+                emit_add_registers(&mut out, dst, rhs, true, source_offset)?;
+            } else if gpr32(dst).is_some() && gpr32(rhs).is_some() {
+                emit_add_registers(&mut out, dst, rhs, false, source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "ADD register width is unsupported",
+                });
+            }
+        } else if ins.mnemonic() == Mnemonic::Sub
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let dst = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(dst).is_some() && gpr64(rhs).is_some() {
+                emit_sub_registers(&mut out, dst, rhs, true, source_offset)?;
+            } else if gpr32(dst).is_some() && gpr32(rhs).is_some() {
+                emit_sub_registers(&mut out, dst, rhs, false, source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "SUB register width is unsupported",
+                });
+            }
+        } else if ins.mnemonic() == Mnemonic::Cmp
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            let lhs = ins.op0_register();
+            let rhs = ins.op1_register();
+            if gpr64(lhs).is_some() && gpr64(rhs).is_some() {
+                emit_cmp_registers(&mut out, lhs, rhs, true, source_offset)?;
+            } else if gpr32(lhs).is_some() && gpr32(rhs).is_some() {
+                emit_cmp_registers(&mut out, lhs, rhs, false, source_offset)?;
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "CMP register width is unsupported",
+                });
+            }
+        } else {
+            let end_offset = (ins.next_ip() - ip) as usize;
+            let translated = translate_x64_subset(&bytes[source_offset..end_offset], ins.ip())
+                .map_err(|mut error| {
+                    error.offset += source_offset;
+                    error
+                })?;
+            out.extend_from_slice(&translated.code);
+        }
+        count += 1;
+    }
+
+    if !final_instruction_terminates {
+        return Err(TranslationError {
+            offset: bytes.len(),
+            reason: "bounded function falls through past the supplied byte range",
+        });
+    }
+
+    for (target_ip, branch_offset, source_offset, condition) in pending_branches {
+        let target_offset = source_to_dest
+            .get(&target_ip)
+            .copied()
+            .ok_or(TranslationError {
+                offset: source_offset,
+                reason:
+                    "direct branch target is outside the function or not an instruction boundary",
+            })?;
+        let delta_bytes = target_offset as i64 - branch_offset as i64;
+        if delta_bytes % 4 != 0 {
+            return Err(TranslationError {
+                offset: source_offset,
+                reason: "AArch64 branch target is not word-aligned",
+            });
+        }
+        let delta_words = delta_bytes / 4;
+        let word = if let Some(condition) = condition {
+            if !(-(1 << 18)..(1 << 18)).contains(&delta_words) {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "AArch64 conditional branch is outside the imm19 range",
+                });
+            }
+            0x54000000 | (((delta_words as i32 as u32) & 0x7FFFF) << 5) | condition
+        } else {
+            if !(-(1 << 25)..(1 << 25)).contains(&delta_words) {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "AArch64 direct branch is outside the imm26 range",
+                });
+            }
+            0x14000000 | ((delta_words as i32 as u32) & 0x03FF_FFFF)
+        };
+        out[branch_offset..branch_offset + 4].copy_from_slice(&word.to_le_bytes());
+    }
+
+    Ok(Translation {
+        code: out,
+        instruction_count: count,
+    })
+}
+
+
+/// Translate one RIP-relative LEA or MOV using an explicitly supplied mapped
+/// target address. X16 is reserved as a temporary address register for memory
+/// operations. The caller must obtain mapped_target from the PE image mapper;
+/// this helper never assumes the x64 preferred VA equals the Android address.
+pub fn translate_rip_relative_one(
+    bytes: &[u8],
+    source_ip: u64,
+    mapped_target: u64,
+) -> Result<Translation, TranslationError> {
+    let mut decoder = Decoder::with_ip(64, bytes, source_ip, DecoderOptions::NONE);
+    if !decoder.can_decode() {
+        return Err(TranslationError { offset: 0, reason: "empty RIP-relative instruction" });
+    }
+    let ins = decoder.decode();
+    if ins.is_invalid() || ins.len() != bytes.len() || decoder.can_decode()
+        || ins.op_count() != 2 || !ins.is_ip_rel_memory_operand()
+        || ins.memory_base() != Register::RIP || ins.memory_index() != Register::None
+    {
+        return Err(TranslationError { offset: 0, reason: "expected exactly one supported RIP-relative instruction without index" });
+    }
+
+    let mut out = Vec::new();
+    if ins.mnemonic() == Mnemonic::Lea {
+        if let Some(rd) = gpr64(ins.op0_register()) {
+            emit_mov_imm64(&mut out, rd, mapped_target);
+        } else if let Some(rd) = gpr32(ins.op0_register()) {
+            let value = u32::try_from(mapped_target).map_err(|_| TranslationError {
+                offset: 0, reason: "32-bit LEA mapped target exceeds 32-bit address space",
+            })?;
+            emit_mov_imm32(&mut out, rd, value);
+        } else {
+            return Err(TranslationError { offset: 0, reason: "RIP-relative LEA destination must be a GPR" });
+        }
+    } else if ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Register {
+        let (rt, opcode) = if ins.memory_size() == MemorySize::UInt64 {
+            (gpr64(ins.op0_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 64-bit load destination must be a GPR" })?, 0xF9400000u32)
+        } else if ins.memory_size() == MemorySize::UInt32 {
+            (gpr32(ins.op0_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 32-bit load destination must be a GPR" })?, 0xB9400000u32)
+        } else {
+            return Err(TranslationError { offset: 0, reason: "RIP-relative load width is unsupported" });
+        };
+        emit_mov_imm64(&mut out, 16, mapped_target);
+        emit_word(&mut out, opcode | (16 << 5) | rt);
+    } else if ins.mnemonic() == Mnemonic::Mov && ins.op0_kind() == OpKind::Memory
+        && ins.op1_kind() == OpKind::Register
+    {
+        let (rt, opcode) = if ins.memory_size() == MemorySize::UInt64 {
+            (gpr64(ins.op1_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 64-bit store source must be a GPR" })?, 0xF9000000u32)
+        } else if ins.memory_size() == MemorySize::UInt32 {
+            (gpr32(ins.op1_register()).ok_or(TranslationError { offset: 0, reason: "RIP-relative 32-bit store source must be a GPR" })?, 0xB9000000u32)
+        } else {
+            return Err(TranslationError { offset: 0, reason: "RIP-relative store width is unsupported" });
+        };
+        emit_mov_imm64(&mut out, 16, mapped_target);
+        emit_word(&mut out, opcode | (16 << 5) | rt);
+    } else {
+        return Err(TranslationError { offset: 0, reason: "RIP-relative opcode is outside LEA/MOV subset" });
+    }
+    Ok(Translation { code: out, instruction_count: 1 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_or_fallthrough_bounded_functions() {
+        assert_eq!(
+            translate_x64_function_subset(&[], 0x1000),
+            Err(TranslationError { offset: 0, reason: "bounded function is empty" })
+        );
+        assert_eq!(
+            translate_x64_function_subset(&[0x90], 0x1000),
+            Err(TranslationError {
+                offset: 1,
+                reason: "bounded function falls through past the supplied byte range"
+            })
+        );
+        // A conditional branch at the end still has a fall-through path.
+        assert!(translate_x64_function_subset(&[0x74, 0x00], 0x1000).is_err());
+    }
+
+    #[test]
+    fn accepts_internal_terminal_loop_without_fallthrough() {
+        // jmp to itself: a complete bounded control-flow region with no exit.
+        let result = translate_x64_function_subset(&[0xEB, 0xFE], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(result.code[..4].try_into().unwrap()),
+            0x17FFFFFF
+        );
+    }
+
+    #[test]
+    fn translates_internal_forward_and_backward_unconditional_jumps() {
+        // jmp +2; nop; nop; ret -> B +3 words; two NOPs; RET.
+        let forward =
+            translate_x64_function_subset(&[0xEB, 0x02, 0x90, 0x90, 0xC3], 0x1000).unwrap();
+        let first = u32::from_le_bytes(forward.code[..4].try_into().unwrap());
+        assert_eq!(first, 0x14000003);
+
+        // nop; jmp -3; ret -> NOP; B -1 word; RET.
+        let backward = translate_x64_function_subset(&[0x90, 0xEB, 0xFD, 0xC3], 0x2000).unwrap();
+        let words: Vec<u32> = backward
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xD503201F, 0x17FFFFFF, 0xD65F03C0]);
+    }
+
+    #[test]
+    fn rejects_external_or_non_boundary_jump_targets() {
+        // Jump outside the supplied function.
+        assert!(translate_x64_function_subset(&[0xEB, 0x7F, 0xC3], 0x3000).is_err());
+        // Jump into the middle of the following multi-byte instruction.
+        assert!(translate_x64_function_subset(
+            &[0xEB, 0x01, 0x48, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC3,],
+            0x4000
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn translates_cmp_and_conditional_branches() {
+        // cmp rax, rcx; je +1; nop; ret
+        let result =
+            translate_x64_function_subset(&[0x48, 0x39, 0xC8, 0x74, 0x01, 0x90, 0xC3], 0x5000)
+                .unwrap();
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words[0], 0xEB01001F); // SUBS XZR, X0, X1
+        assert_eq!(words[1], 0x54000040); // B.EQ +2 words
+        assert_eq!(words[2], 0xD503201F);
+        assert_eq!(words[3], 0xD65F03C0);
+
+        // cmp eax, ecx; jne -1 (to CMP)
+        let loop_result = translate_x64_function_subset(&[0x39, 0xC8, 0x75, 0xFC], 0x6000).unwrap();
+        let loop_words: Vec<u32> = loop_result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1]);
+    }
+
+    #[test]
+    fn translates_logical_register_ops_and_their_flags() {
+        // and rax, rcx; or eax, ecx; xor rax, rcx
+        let and_result = translate_x64_function_subset(&[0x48, 0x21, 0xC8], 0xA000).unwrap();
+        let or_result = translate_x64_function_subset(&[0x09, 0xC8], 0xA100).unwrap();
+        let xor_result = translate_x64_function_subset(&[0x48, 0x31, 0xC8], 0xA200).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(and_result.code[..4].try_into().unwrap()),
+            0xEA010000
+        );
+        assert_eq!(
+            u32::from_le_bytes(or_result.code[..4].try_into().unwrap()),
+            0x2A010000
+        );
+        assert_eq!(
+            u32::from_le_bytes(or_result.code[4..8].try_into().unwrap()),
+            0x6A00001F
+        );
+        assert_eq!(
+            u32::from_le_bytes(xor_result.code[..4].try_into().unwrap()),
+            0xCA010000
+        );
+        assert_eq!(
+            u32::from_le_bytes(xor_result.code[4..8].try_into().unwrap()),
+            0xEA00001F
+        );
+
+        // XOR itself does not set AArch64 flags: TST result,result recreates
+        // x86 logical ZF/SF and cleared CF/OF before the conditional branch.
+        let branch =
+            translate_x64_function_subset(&[0x31, 0xC0, 0x75, 0x00, 0xC3], 0xA300).unwrap();
+        let words: Vec<u32> = branch
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0x4A000000, 0x6A00001F, 0x54000021, 0xD65F03C0]);
+    }
+
+    #[test]
+    fn translates_add_registers_and_branches_on_add_flags() {
+        // add rax, rcx; jae +0; ret
+        let result = translate_x64_function_subset(
+            &[0x48, 0x01, 0xC8, 0x73, 0x00, 0xC3],
+            0x8800,
+        ).unwrap();
+        let words: Vec<u32> = result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xAB010000, 0x54000022, 0xD65F03C0]);
+
+        // add eax, ecx -> ADDS W0, W0, W1 (32-bit wrap and zero extension).
+        let word = translate_x64_function_subset(&[0x01, 0xC8, 0xC3], 0x8900).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(word.code[..4].try_into().unwrap()),
+            0x2B010000
+        );
+
+        // Memory/immediate forms remain rejected until their semantics are implemented.
+        assert!(translate_x64_function_subset(&[0x48, 0x83, 0xC0, 0x01, 0xC3], 0x8A00).is_err());
+    }
+
+    #[test]
+    fn translates_sub_registers_and_branches_on_sub_flags() {
+        // sub rax, rcx; jb +0; ret
+        let result =
+            translate_x64_function_subset(&[0x48, 0x29, 0xC8, 0x72, 0x00, 0xC3], 0x8000).unwrap();
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xEB010000, 0x54000023, 0xD65F03C0]);
+
+        // sub eax, ecx -> SUBS W0, W0, W1 (zero extends X0)
+        let word = translate_x64_function_subset(&[0x29, 0xC8], 0x9000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(word.code[..4].try_into().unwrap()),
+            0x6B010000
+        );
+    }
+
+    #[test]
+    fn rejects_conditional_branches_without_supported_condition_codes() {
+        // JP depends on x86 parity, which is not represented by ARM NZCV.
+        assert!(translate_x64_function_subset(&[0x7A, 0x00, 0xC3], 0x7000).is_err());
+    }
+
+    #[test]
+    fn translates_rip_relative_lea_load_and_store_with_rebased_target() {
+        // lea rax, [rip+disp32]; the supplied mapped target is intentionally
+        // different from the source x64 VA to exercise rebasing.
+        let lea = translate_rip_relative_one(
+            &[0x48, 0x8D, 0x05, 0x10, 0x00, 0x00, 0x00],
+            0x140001000,
+            0x123456789ABCDEF0,
+        ).unwrap();
+        let lea_words: Vec<u32> = lea.code.chunks_exact(4)
+            .map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+        assert_eq!(lea_words.len(), 4);
+        assert_eq!(lea_words[0] & 31, 0); // destination X0
+        assert_eq!(lea.instruction_count, 1);
+
+        // mov rax, [rip+disp32] -> materialize mapped address in X16, then LDR.
+        let load = translate_rip_relative_one(
+            &[0x48, 0x8B, 0x05, 0x10, 0x00, 0x00, 0x00],
+            0x140002000,
+            0x700012340,
+        ).unwrap();
+        let load_last = u32::from_le_bytes(load.code[load.code.len()-4..].try_into().unwrap());
+        assert_eq!(load_last, 0xF9400200);
+
+        // mov [rip+disp32], eax -> STR W0, [X16].
+        let store = translate_rip_relative_one(
+            &[0x89, 0x05, 0x10, 0x00, 0x00, 0x00],
+            0x140003000,
+            0x700056780,
+        ).unwrap();
+        let store_last = u32::from_le_bytes(store.code[store.code.len()-4..].try_into().unwrap());
+        assert_eq!(store_last, 0xB9000200);
+    }
+
+    #[test]
+    fn rejects_unsupported_or_malformed_rip_relative_forms() {
+        assert!(translate_rip_relative_one(&[], 0x1000, 0x2000).is_err());
+        // RIP-relative indexed addressing needs an additional register calculation.
+        assert!(translate_rip_relative_one(
+            &[0x48, 0x8B, 0x04, 0x05, 0x10, 0, 0, 0],
+            0x1000, 0x2000
+        ).is_err());
+        // CALL rel32 is not a RIP-relative data operation.
+        assert!(translate_rip_relative_one(&[0xE8, 0, 0, 0, 0], 0x1000, 0x2000).is_err());
+    }
+
+    #[test]
+    fn translates_nop_ret() {
+        let result = translate_x64_subset(&[0x90, 0xC3], 0x1000).unwrap();
+        assert_eq!(result.instruction_count, 2);
+        assert_eq!(
+            result.code,
+            [0x1f, 0x20, 0x03, 0xd5, 0xc0, 0x03, 0x5f, 0xd6]
+        );
+    }
+
+    #[test]
+    fn translates_register_move() {
+        // mov rax, rcx
+        let result = translate_x64_subset(&[0x48, 0x89, 0xc8], 0x1000).unwrap();
+        assert_eq!(result.instruction_count, 1);
+        assert_eq!(result.code, 0xAA0103E0u32.to_le_bytes());
+    }
+
+    #[test]
+    fn translates_simple_64_bit_memory_load_and_store() {
+        // mov rax, [rcx]; mov [rdx], rax
+        let result = translate_x64_subset(&[0x48, 0x8B, 0x01, 0x48, 0x89, 0x02], 0x1000).unwrap();
+        assert_eq!(result.instruction_count, 2);
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [0xF9400020, 0xF9000040]);
+    }
+
+    #[test]
+    fn translates_scaled_positive_displacement_and_rejects_indexed_memory() {
+        // mov rax, [rcx+8] -> ldr x0, [x1, #8]
+        let result = translate_x64_subset(&[0x48, 0x8B, 0x41, 0x08], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(result.code[..4].try_into().unwrap()),
+            0xF9400420
+        );
+        // Indexed addressing still requires a dedicated address calculation.
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x04, 0x51], 0x1000).is_err());
+        // Negative displacement is deliberately rejected.
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x41, 0xF8], 0x1000).is_err());
+    }
+
+    #[test]
+    fn translates_32_bit_register_immediate_load_and_store() {
+        // mov eax, ecx; mov edx, 0x12345678; mov eax, [rbx+4]; mov [rsi+8], eax
+        let bytes = [
+            0x89, 0xC8, 0xBA, 0x78, 0x56, 0x34, 0x12, 0x8B, 0x43, 0x04, 0x89, 0x46, 0x08,
+        ];
+        let result = translate_x64_subset(&bytes, 0x1000).unwrap();
+        assert_eq!(result.instruction_count, 4);
+        let words: Vec<u32> = result
+            .code
+            .chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words[0], 0x2A0103E0); // ORR W0, WZR, W1
+        assert_eq!(words[1], 0x528ACF02); // MOVZ W2, #0x5678
+        assert_eq!(words[2], 0x72A24682); // MOVK W2, #0x1234, LSL #16
+        assert_eq!(words[3], 0xB9400460); // LDR W0, [X3, #4]
+        assert_eq!(words[4], 0xB90008C0); // STR W0, [X6, #8]
+    }
+
+    #[test]
+    fn translates_simple_lea_base_plus_displacement() {
+        // lea rax, [rcx+8] -> add x0, x1, #8
+        let x64 = translate_x64_subset(&[0x48, 0x8D, 0x41, 0x08], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(x64.code[..4].try_into().unwrap()),
+            0x91002020
+        );
+
+        // lea eax, [rbx+4] -> add w0, w3, #4 (zero-extends to X0).
+        let x32 = translate_x64_subset(&[0x8D, 0x43, 0x04], 0x1000).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(x32.code[..4].try_into().unwrap()),
+            0x11001060
+        );
+
+        // Indexed LEA and negative displacement remain unsupported.
+        assert!(translate_x64_subset(&[0x48, 0x8D, 0x04, 0x51], 0x1000).is_err());
+        assert!(translate_x64_subset(&[0x48, 0x8D, 0x41, 0xF8], 0x1000).is_err());
+    }
+
+    #[test]
+    fn translates_full_width_immediate() {
+        // mov rax, 0x1122334455667788
+        let bytes = [0x48, 0xB8, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11];
+        let result = translate_x64_subset(&bytes, 0x1000).unwrap();
+        assert_eq!(result.instruction_count, 1);
+        assert_eq!(result.code.len(), 16);
+    }
+
+    #[test]
+    fn rejects_memory_arithmetic_and_conditional_control_flow() {
+        // A simple memory load is supported; arithmetic and conditional flow are not.
+        assert!(translate_x64_subset(&[0x48, 0x8B, 0x01], 0x1000).is_ok());
+        assert!(translate_x64_subset(&[0x48, 0x01, 0xD0], 0x1000).is_err());
+        assert!(translate_x64_subset(&[0x74, 0x00], 0x1000).is_err());
+    }
+}

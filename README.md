@@ -1,38 +1,64 @@
-# SurrounDead-Android
+# SurrounDead Android — dedicated APK port research
 
-Experimental Android ARM64 compatibility/port research project.
+**Product target:** one dedicated Android APK for the original SurrounDead PC game. The user wants to install it once, open it directly, and avoid Winlator/PanPlay, a separate Windows launcher, or downloads from inside the app.
 
-> **Status: bootstrap only. This repository does not contain SurrounDead's source code, game assets, or a playable port.** The Android project currently validates the build pipeline and provides a clean foundation for future lawful interoperability work.
+## Current truth
 
-## Goal
+There is **no playable SurrounDead Android port yet**. The Kotlin/NDK app in `android/` is a diagnostics shell only; it does not execute the game. It now includes a read-only Android Storage Access Framework folder inventory: the user can select the extracted game directory and the app inventories filenames/extensions and Unreal build indicators without opening or changing file contents. The current Android CI workflow successfully builds an ARM64 diagnostics APK (version 0.4.0-probe), not the game. The artifact is available from [Android diagnostics build #294](https://github.com/knox47100-dotcom/SurrounDead-Android/actions/runs/48550782282).
 
-Investigate whether the Windows Unreal Engine 5.6 release can be adapted to Android ARM64, with a low-memory target profile (including 3 GB RAM devices). A successful Android build is not guaranteed: the original game is proprietary and its source code is not available here.
+The original PC game files must remain untouched. Do not contact the developer/rightsholder, send emails, or make external requests on the user's behalf. Do not put proprietary game binaries/assets or extracted game code in this repository.
 
-## Current technical facts
+## What "port" means here
 
-- SurrounDead is an Unreal Engine game.
-- The 0.8 update moved the game from UE 5.3 to UE 5.6.
-- This repository must not contain proprietary game binaries, extracted assets, or copyrighted source.
-- A native Android shell is **not** the game port. Actual runtime integration requires a lawful, technically viable engine/build path.
+The requested product is a dedicated, self-contained APK. There are two technically different ways such a product could be made:
 
-## Repository layout
+1. **Native Android port:** the game itself is built for Android ARM64. This normally needs the game's Android-capable Unreal project/build path, source, plugins, middleware and Android-cooked assets.
+2. **Self-contained compatibility port:** the Windows x64 game remains a Windows binary, while a game-specific APK bundles the CPU/API translation and support runtime. The user would not install a separate launcher or download components, but the app would still contain a compatibility runtime internally. This must not be misrepresented as native Android.
 
-- `android/`: minimal Android ARM64 bootstrap app used to validate Android packaging and CI.
-- `.github/workflows/android.yml`: reproducible GitHub Actions build.
-- `docs/PORTING_PLAN.md`: staged feasibility and engineering plan.
+The user has rejected a generic Windows emulator/launcher. Do not silently substitute one or implement a bundled compatibility stack while calling it a native port. Any such architecture must be clearly disclosed and approved first.
 
-## Build
+## Technical blocker
 
-The CI workflow builds the Android debug APK using Gradle and Android SDK on GitHub-hosted runners. No third-party APK or local Android app is required to build this bootstrap.
+SurrounDead is a packaged Windows Unreal Engine 5.6 Shipping build. The EXE and Pak/IoStore files are cooked runtime outputs, not an editable Unreal project or Android build environment. Putting them in an APK, changing extensions, or changing Gradle settings does not convert Windows x64 machine code into Android ARM64.
 
-## Milestones
+With the currently identified files, a native Android build path is not established. A compatibility-based one-APK path is a separate, unproven investigation with major CPU, Windows API, DirectX/Vulkan, licensing, memory and GPU-driver requirements.
 
-1. **Bootstrap:** Android project and CI build.
-2. **Compatibility research:** establish the exact game build/engine constraints using lawful metadata and developer-provided materials.
-3. **Runtime feasibility:** determine whether an Android-compatible UE runtime/build can exist for this title.
-4. **Optimization:** only after runtime feasibility, profile memory, asset streaming, rendering and CPU/GPU load.
-5. **Device validation:** test on representative ARM64 hardware.
+## Project rules
 
-## Important
+- Keep original game files intact; inspect read-only and work on copies/generated files only.
+- Do not contact developers or rights holders.
+- No external launcher and no first-run downloads as product requirements.
+- Do not deliver a generic Windows-game launcher as the requested port.
+- Do not describe a diagnostic app, shell, renderer demo, or CI build as playable SurrounDead.
+- Do not claim the game runs until gameplay is demonstrated on a physical device.
+- Keep research changes on the existing research branch; do not merge to `main` without explicit approval.
 
-Do not describe CI success as a playable game port. Do not redistribute the game or its assets. Any future implementation must respect the game's license, applicable law, and Unreal Engine licensing.
+## Immediate engineering gates
+
+1. Use the in-app read-only folder inventory or Python package inspector on the user's local game folder.
+2. Establish the game's actual Windows graphics backend/API requirements.
+3. Decide and document a valid execution model before writing a game launcher.
+4. Verify CPU/API compatibility and asset loading with a minimal, lawful proof of concept.
+5. Measure memory, frame times, thermal behavior and stability on the POCO C71.
+6. Package a single APK only after the proof of concept works; no external downloads.
+7. Release only after real gameplay, controls, audio, saving and sustained performance pass on-device tests.
+
+## Target device risk
+
+The priority device is the POCO C71 with 3 GB physical RAM, Unisoc T7250 and Mali-G57. This is a severe memory/performance constraint for a UE5.6-scale open-world game. Storage-backed memory extension is not equivalent to physical RAM.
+
+## Release gate
+
+No APK may be called a SurrounDead port until it launches the original game and demonstrates working gameplay, world loading, controls, audio, save/load, stability, memory use and sustained performance on the target device.
+
+A separate static-recompilation research track now examines whether the Windows x64 executable can be translated to ARM64 with game-specific Windows/graphics/audio/input replacements, following the broad technique used by some unofficial PC-to-Android ports. The in-app folder inspector now reads bounded PE headers, section metadata, normal and delay-load DLL imports with symbol names, approximate exception-directory entries, TLS callback counts and base-relocation counts by type from up to two likely game executables. This is analysis only; it does not recompile or run the game. See `docs/STATIC_RECOMPILATION_RESEARCH.md`.
+
+
+## x64 code-analysis prototype
+
+The new `translator/` Rust crate is a first step toward understanding the executable's machine code. It uses `iced-x86` to inventory instruction mnemonics, parse x64 `.pdata` runtime-function records, and decode bounded function ranges. Its formatting check and four unit tests pass in CI. **It does not translate instructions to ARM64 and cannot run SurrounDead.** Linear decoding can encounter embedded data; `.pdata` also omits some leaf functions. See [translator/README.md](translator/README.md) for the exact scope and next proof gate.
+
+
+## 3 GB low-RAM target
+
+The diagnostics app now reports process PSS, Java heap use, native heap allocation, Android memory class and available physical RAM. A provisional first-playable target of at most 1,024 MiB process PSS and a 64 MiB texture pool are documented as profiling goals, not guaranteed limits or settings already applied to SurrounDead. See [docs/LOW_RAM_3GB_STRATEGY.md](docs/LOW_RAM_3GB_STRATEGY.md). Unreal memory optimization requires control over runtime configuration and asset loading; Android's guidance recommends measuring actual process memory and adapting texture pools, LODs and asset residency rather than assuming PC RAM requirements transfer directly.

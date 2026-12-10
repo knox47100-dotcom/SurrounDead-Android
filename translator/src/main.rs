@@ -1,0 +1,344 @@
+use object::{Object, ObjectSection, SectionKind};
+use std::{collections::BTreeMap, env, fs, process};
+
+const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_TEXT_BYTES: usize = 128 * 1024 * 1024;
+const MAX_FUNCTION_BYTES: usize = 16 * 1024 * 1024;
+const MAX_FUNCTIONS: usize = 600_000;
+
+fn main() {
+    if let Err(message) = run() {
+        eprintln!("error: {message}");
+        process::exit(2);
+    }
+}
+
+fn empty_report() -> surroundead_x64_inspector::DecodeReport {
+    surroundead_x64_inspector::DecodeReport {
+        instruction_count: 0,
+        invalid_count: 0,
+        control_flow_count: 0,
+        direct_branch_count: 0,
+        internal_branch_count: 0,
+        byte_count: 0,
+        mnemonic_counts: BTreeMap::new(),
+    }
+}
+
+fn merge_report(
+    total: &mut surroundead_x64_inspector::DecodeReport,
+    next: surroundead_x64_inspector::DecodeReport,
+) {
+    total.instruction_count += next.instruction_count;
+    total.invalid_count += next.invalid_count;
+    total.control_flow_count += next.control_flow_count;
+    total.direct_branch_count += next.direct_branch_count;
+    total.internal_branch_count += next.internal_branch_count;
+    total.byte_count += next.byte_count;
+    for (mnemonic, count) in next.mnemonic_counts {
+        *total.mnemonic_counts.entry(mnemonic).or_insert(0) += count;
+    }
+}
+
+fn merge_semantics(
+    total: &mut surroundead_x64_inspector::SemanticReport,
+    next: surroundead_x64_inspector::SemanticReport,
+) {
+    total.instruction_count += next.instruction_count;
+    total.memory_instruction_count += next.memory_instruction_count;
+    total.memory_operand_count += next.memory_operand_count;
+    total.rip_relative_memory_count += next.rip_relative_memory_count;
+    total.flag_read_instruction_count += next.flag_read_instruction_count;
+    total.flag_write_instruction_count += next.flag_write_instruction_count;
+}
+
+fn run() -> Result<(), String> {
+    let path = env::args().nth(1).ok_or_else(|| {
+        "uso: surroundead-x64-inspector <SurrounDead-Win64-Shipping.exe>".to_string()
+    })?;
+    let metadata = fs::metadata(&path).map_err(|e| format!("no se pudo abrir archivo: {e}"))?;
+    if metadata.len() > MAX_IMAGE_BYTES {
+        return Err("ejecutable supera el límite de lectura de 2 GiB".into());
+    }
+    let image = fs::read(&path).map_err(|e| format!("error leyendo ejecutable: {e}"))?;
+    let pe = object::File::parse(&*image).map_err(|e| format!("PE no válido: {e}"))?;
+    if pe.architecture() != object::Architecture::X86_64 {
+        return Err(format!(
+            "arquitectura no compatible con este analizador: {:?}",
+            pe.architecture()
+        ));
+    }
+
+    // x64 PE exception metadata stores 12-byte RUNTIME_FUNCTION records in .pdata.
+    let runtime_table = if let Some(pdata) = pe.section_by_name(".pdata") {
+        let pdata_bytes = pdata
+            .uncompressed_data()
+            .map_err(|e| format!("sección .pdata ilegible: {e}"))?;
+        surroundead_x64_inspector::inspect_runtime_function_table(&pdata_bytes, MAX_FUNCTIONS)
+    } else {
+        surroundead_x64_inspector::RuntimeFunctionTableReport::default()
+    };
+    println!(
+        "\\n=== Tabla .pdata: {} registros disponibles, {} examinados, {} rangos válidos, {} inválidos ===",
+        runtime_table.records_available,
+        runtime_table.records_examined,
+        runtime_table.entries.len(),
+        runtime_table.invalid_records
+    );
+    if runtime_table.truncated_by_limit {
+        println!("ADVERTENCIA: tabla .pdata truncada por el límite de {MAX_FUNCTIONS}; cobertura incompleta.");
+    } else if !runtime_table.terminated_by_zero_record
+        && runtime_table.records_available == runtime_table.records_examined
+    {
+        println!("Tabla .pdata agotada sin registro terminador cero; se procesaron todos los registros completos disponibles.");
+    }
+    let runtime_functions = runtime_table.entries;
+    let image_base = pe.relative_address_base();
+
+    // Run the bounded PE loader model against the actual input file. The mapped
+    // image is inspected only; imports are inventoried and deliberately not bound.
+    match surroundead_x64_inspector::pe_image::map_pe64_image(&image, image_base) {
+        Ok(mapped) => {
+            println!("\n=== Mapeo PE64 / inventario de importaciones ===");
+            println!(
+                "Base preferida/runtime: 0x{:016X} / 0x{:016X}",
+                mapped.preferred_base, mapped.mapped_base
+            );
+            println!(
+                "SizeOfImage: {} bytes; secciones: {}",
+                mapped.size_of_image,
+                mapped.sections.len()
+            );
+            println!("Punto de entrada RVA: 0x{:08X}", mapped.entry_point_rva);
+            match surroundead_x64_inspector::page_plan::build_page_protection_plan(&mapped, 4096) {
+                Ok(plan) => {
+                    let readable = plan.pages.iter().filter(|p| p.read).count();
+                    let writable = plan.pages.iter().filter(|p| p.write).count();
+                    let executable = plan.pages.iter().filter(|p| p.execute).count();
+                    println!(
+                        "Plan de páginas (4 KiB): {} páginas; R={} W={} X={}",
+                        plan.pages.len(),
+                        readable,
+                        writable,
+                        executable
+                    );
+                    println!("Protecciones calculadas con política W^X; aún no aplicadas por mmap/mprotect.");
+                }
+                Err(error) => println!("Plan de protección rechazado: {error:?}"),
+            }
+            println!(
+                "Reubicaciones aplicadas: DIR64={} HIGHLOW={} ABSOLUTE={}",
+                mapped.relocation_report.dir64_applied,
+                mapped.relocation_report.highlow_applied,
+                mapped.relocation_report.absolute_entries_ignored
+            );
+            println!("Importaciones normales: {}", mapped.imports.len());
+            println!("Importaciones delay-load: {}", mapped.delay_imports.len());
+            let mut categories = BTreeMap::<String, usize>::new();
+            let mut dlls = BTreeMap::<String, usize>::new();
+            for import in mapped.imports.iter().chain(mapped.delay_imports.iter()) {
+                let category = surroundead_x64_inspector::pe_image::classify_import(
+                    &import.dll,
+                    &import.symbol,
+                );
+                *categories.entry(format!("{category:?}")).or_insert(0) += 1;
+                *dlls.entry(import.dll.clone()).or_insert(0) += 1;
+            }
+            println!("DLL importadas:");
+            for (dll, count) in dlls {
+                println!("  {dll}: {count} símbolos");
+            }
+            println!("Familias API (clasificación preliminar, no implementaciones):");
+            for (category, count) in categories {
+                println!("  {category}: {count}");
+            }
+        }
+        Err(error) => {
+            println!("\nMapeo PE64 no completado: {error:?}");
+            println!(
+                "El análisis estático x64 continúa; no se afirma que el ejecutable sea cargable."
+            );
+        }
+    }
+
+    let mut found = 0usize;
+    let mut total_functions = 0usize;
+    for section in pe.sections() {
+        if section.kind() != SectionKind::Text && section.name().unwrap_or("") != ".text" {
+            continue;
+        }
+        let data = section
+            .uncompressed_data()
+            .map_err(|e| format!("sección ilegible: {e}"))?;
+        if data.is_empty() {
+            continue;
+        }
+        if data.len() > MAX_TEXT_BYTES {
+            return Err(format!(
+                "sección de código supera el límite de {} MiB",
+                MAX_TEXT_BYTES / 1024 / 1024
+            ));
+        }
+        found += 1;
+        let section_base = section.address();
+        let section_end = section_base.saturating_add(data.len() as u64);
+        let mut report = empty_report();
+        let mut functions_decoded = 0usize;
+        let mut function_bytes = 0usize;
+        let mut cfg_blocks = 0usize;
+        let mut cfg_edges = 0usize;
+        let mut semantics = surroundead_x64_inspector::SemanticReport::default();
+        let mut translation_attempts = 0usize;
+        let mut translated_functions = 0usize;
+        let mut translated_instructions = 0usize;
+        let mut translation_rejections = BTreeMap::<&'static str, usize>::new();
+        let mut rip_relative_references = Vec::new();
+
+        for function in &runtime_functions {
+            let begin = image_base.saturating_add(u64::from(function.begin_rva));
+            let end = image_base.saturating_add(u64::from(function.end_rva));
+            if begin < section_base || end > section_end || end <= begin {
+                continue;
+            }
+            let start_offset = (begin - section_base) as usize;
+            let end_offset = (end - section_base) as usize;
+            let length = end_offset - start_offset;
+            if length == 0 || length > MAX_FUNCTION_BYTES {
+                continue;
+            }
+            if function_bytes.saturating_add(length) > MAX_TEXT_BYTES {
+                break;
+            }
+            let function_bytes_slice = &data[start_offset..end_offset];
+            translation_attempts += 1;
+            match surroundead_x64_inspector::arm64::translate_x64_function_subset(
+                function_bytes_slice,
+                begin,
+            ) {
+                Ok(translated) => {
+                    translated_functions += 1;
+                    translated_instructions += translated.instruction_count;
+                }
+                Err(error) => {
+                    *translation_rejections.entry(error.reason).or_insert(0) += 1;
+                }
+            }
+            rip_relative_references.extend(
+                surroundead_x64_inspector::collect_rip_relative_references(
+                    function_bytes_slice,
+                    begin,
+                ),
+            );
+            let function_report =
+                surroundead_x64_inspector::inventory_x64(function_bytes_slice, begin);
+            merge_report(&mut report, function_report);
+            merge_semantics(
+                &mut semantics,
+                surroundead_x64_inspector::inventory_semantics_x64(
+                    &data[start_offset..end_offset],
+                    begin,
+                ),
+            );
+            let blocks = surroundead_x64_inspector::build_basic_blocks(
+                &data[start_offset..end_offset],
+                begin,
+            );
+            cfg_blocks += blocks.len();
+            cfg_edges += blocks
+                .iter()
+                .map(|block| block.successors.len())
+                .sum::<usize>();
+            function_bytes += length;
+            functions_decoded += 1;
+        }
+
+        let used_function_table = functions_decoded > 0;
+        if !used_function_table {
+            report = surroundead_x64_inspector::inventory_x64(&data, section_base);
+            semantics = surroundead_x64_inspector::inventory_semantics_x64(&data, section_base);
+        }
+        total_functions += functions_decoded;
+
+        println!("Sección: {}", section.name().unwrap_or("<sin nombre>"));
+        println!("Bytes analizados: {}", report.byte_count);
+        if used_function_table {
+            println!(
+                "Funciones x64 decodificadas desde .pdata: {} de {} registros válidos (límite {})",
+                functions_decoded,
+                runtime_functions.len(),
+                MAX_FUNCTIONS
+            );
+            println!("Bloques básicos identificados: {cfg_blocks}");
+            println!("Aristas de flujo directas/fallthrough: {cfg_edges}");
+            println!(
+                "Prueba de traducción ARM64 (subset actual): {translated_functions}/{translation_attempts} funciones aceptadas; {translated_instructions} instrucciones traducidas"
+            );
+            println!("Rechazos del traductor por motivo:");
+            for (reason, count) in &translation_rejections {
+                println!("  {count}: {reason}");
+            }
+            println!(
+                "Cobertura porcentual de funciones: {:.4}%",
+                if translation_attempts == 0 {
+                    0.0
+                } else {
+                    translated_functions as f64 * 100.0 / translation_attempts as f64
+                }
+            );
+            println!(
+                "Referencias RIP-relative identificadas: {} (solo inventario; requieren reubicación)",
+                rip_relative_references.len()
+            );
+            for reference in rip_relative_references.iter().take(12) {
+                println!(
+                    "  +0x{:X} {} len={} -> VA original 0x{:016X}",
+                    reference.instruction_offset,
+                    reference.mnemonic,
+                    reference.instruction_len,
+                    reference.target_address
+                );
+            }
+        } else {
+            println!("Funciones .pdata: no disponibles para esta sección; se usa barrido lineal.");
+        }
+        println!("Instrucciones decodificadas: {}", report.instruction_count);
+        println!("Decodificaciones inválidas: {}", report.invalid_count);
+        println!(
+            "Instrucciones de control de flujo: {}",
+            report.control_flow_count
+        );
+        println!("Saltos/llamadas directos: {}", report.direct_branch_count);
+        println!(
+            "Destinos dentro de la misma sección: {}",
+            report.internal_branch_count
+        );
+        println!("Operandos de memoria: {}", semantics.memory_operand_count);
+        println!(
+            "Instrucciones con acceso a memoria: {}",
+            semantics.memory_instruction_count
+        );
+        println!(
+            "Accesos relativos a RIP (base para reubicación x64): {}",
+            semantics.rip_relative_memory_count
+        );
+        println!(
+            "Instrucciones que leen/escriben flags: {}/{}",
+            semantics.flag_read_instruction_count, semantics.flag_write_instruction_count
+        );
+        println!("Mnemónicos más frecuentes (máx. 40):");
+        let mut counts: Vec<_> = report.mnemonic_counts.into_iter().collect();
+        counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        for (name, count) in counts.into_iter().take(40) {
+            println!("  {name}: {count}");
+        }
+        if !used_function_table {
+            println!("Aviso: barrido lineal aproximado; puede decodificar datos incrustados como instrucciones.");
+        }
+    }
+    if found == 0 {
+        return Err("no se encontró ninguna sección de código".into());
+    }
+    println!("Total de funciones decodificadas con .pdata: {total_functions}");
+    println!("Este programa solo inspecciona instrucciones; no traduce ni ejecuta código.");
+    Ok(())
+}

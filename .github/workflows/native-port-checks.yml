@@ -1,0 +1,52 @@
+name: Native port research checks
+
+on:
+  push:
+    branches:
+      - "research/**"
+    paths:
+      - "scripts/inspect_unreal_package.py"
+      - "tests/**"
+      - "translator/**"
+      - ".github/workflows/native-port-checks.yml"
+  pull_request:
+    paths:
+      - "scripts/inspect_unreal_package.py"
+      - "tests/**"
+      - "translator/**"
+      - ".github/workflows/native-port-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-tool:
+    name: Validate read-only Unreal package inspector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python sources
+        run: python -m py_compile scripts/inspect_unreal_package.py tests/test_inspect_unreal_package.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  translator-tests:
+    name: Compile and test native x64-to-ARM64 prototype
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Rust with Android ARM64 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Check Android ARM64 compilation
+        run: cargo check --manifest-path translator/Cargo.toml --target aarch64-linux-android
+      - name: Compile and run host translator tests
+        run: cargo test --manifest-path translator/Cargo.toml --all-targets
