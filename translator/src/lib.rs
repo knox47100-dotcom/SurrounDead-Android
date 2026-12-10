@@ -62,7 +62,9 @@ pub fn inventory_x64(bytes: &[u8], ip: u64) -> DecodeReport {
             report.control_flow_count += 1;
         }
         match instruction.flow_control() {
-            FlowControl::Call | FlowControl::ConditionalBranch | FlowControl::UnconditionalBranch => {
+            FlowControl::Call
+            | FlowControl::ConditionalBranch
+            | FlowControl::UnconditionalBranch => {
                 let target = instruction.near_branch_target();
                 report.direct_branch_count += 1;
                 if target >= ip && target < ip.saturating_add(bytes.len() as u64) {
