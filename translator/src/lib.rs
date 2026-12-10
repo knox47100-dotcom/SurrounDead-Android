@@ -30,24 +30,45 @@ pub struct RuntimeFunction {
     pub unwind_info_rva: u32,
 }
 
-pub fn parse_runtime_function_table(bytes: &[u8], max_entries: usize) -> Vec<RuntimeFunction> {
-    let mut entries = Vec::new();
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuntimeFunctionTableReport {
+    pub entries: Vec<RuntimeFunction>,
+    pub records_available: usize,
+    pub records_examined: usize,
+    pub invalid_records: usize,
+    pub terminated_by_zero_record: bool,
+    pub truncated_by_limit: bool,
+}
+
+/// Parses AMD64 RUNTIME_FUNCTION records and reports malformed/truncated input.
+/// The caller must inspect the report before treating the resulting ranges as complete.
+pub fn inspect_runtime_function_table(bytes: &[u8], max_entries: usize) -> RuntimeFunctionTableReport {
+    let mut report = RuntimeFunctionTableReport {
+        records_available: bytes.len() / 12,
+        ..RuntimeFunctionTableReport::default()
+    };
     for record in bytes.chunks_exact(12).take(max_entries) {
+        report.records_examined += 1;
         let begin_rva = u32::from_le_bytes(record[0..4].try_into().unwrap());
         let end_rva = u32::from_le_bytes(record[4..8].try_into().unwrap());
         let unwind_info_rva = u32::from_le_bytes(record[8..12].try_into().unwrap());
         if begin_rva == 0 && end_rva == 0 && unwind_info_rva == 0 {
+            report.terminated_by_zero_record = true;
             break;
         }
         if begin_rva < end_rva && unwind_info_rva != 0 {
-            entries.push(RuntimeFunction {
-                begin_rva,
-                end_rva,
-                unwind_info_rva,
-            });
+            report.entries.push(RuntimeFunction { begin_rva, end_rva, unwind_info_rva });
+        } else {
+            report.invalid_records += 1;
         }
     }
-    entries
+    report.truncated_by_limit = !report.terminated_by_zero_record
+        && report.records_available > report.records_examined;
+    report
+}
+
+pub fn parse_runtime_function_table(bytes: &[u8], max_entries: usize) -> Vec<RuntimeFunction> {
+    inspect_runtime_function_table(bytes, max_entries).entries
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
