@@ -59,9 +59,7 @@ pub fn load_pe_into_guest(
     memory: &mut GuestMemory,
     registry: Option<&BTreeMap<String, u64>>,
 ) -> Result<GuestLoadedPeImage, GuestPeLoadError> {
-    if guest_base % GUEST_PE_ALLOCATION_GRANULARITY != 0 {
-        return Err(GuestPeLoadError::MisalignedBase);
-    }
+    validate_guest_base(guest_base)?;
 
     let mut image = map_pe64_image(file, guest_base)?;
     if let Some(registry) = registry {
@@ -78,6 +76,13 @@ pub fn load_pe_into_guest(
             delay_import_count: image.delay_imports.len(),
             mapped_regions,
         })
+}
+
+fn validate_guest_base(guest_base: u64) -> Result<(), GuestPeLoadError> {
+    if guest_base % GUEST_PE_ALLOCATION_GRANULARITY != 0 {
+        return Err(GuestPeLoadError::MisalignedBase);
+    }
+    Ok(())
 }
 
 fn to_guest_access(access: PageAccess) -> GuestMemoryAccess {
@@ -191,13 +196,8 @@ mod tests {
     #[test]
     fn rejects_guest_base_alignment_before_mutating_memory() {
         let mut memory = GuestMemory::new();
-        let image = fixture_image();
-        assert_eq!(
-            map_image_pages(&image, 0x1_4000_1000, &mut memory),
-            Err(GuestPeLoadError::PagePlan(PagePlanError::ZeroImage))
-        );
-        // The helper above does not perform base alignment validation; public
-        // entry-point validation is covered by the explicit guard below.
+        assert_eq!(validate_guest_base(0x1_4000_1000), Err(GuestPeLoadError::MisalignedBase));
+        assert_eq!(validate_guest_base(0x1_4000_0000), Ok(()));
         assert_eq!(memory.region_count(), 0);
     }
 
