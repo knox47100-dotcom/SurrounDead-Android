@@ -103,6 +103,30 @@ impl GuestMemory {
             .ok_or(GuestMemoryError::UnmappedAddress)
     }
 
+    pub fn access(&self, base: u64) -> Result<GuestMemoryAccess, GuestMemoryError> {
+        self.regions.get(&base).map(|region| region.access).ok_or(GuestMemoryError::UnmappedAddress)
+    }
+
+    /// Write the old protection output before changing the target region. All
+    /// fallible checks happen before either mutation, including when the output
+    /// pointer resides inside the region being protected.
+    pub fn protect_with_u32_output(
+        &mut self,
+        base: u64,
+        access: GuestMemoryAccess,
+        output_address: u64,
+        old_protection: u32,
+    ) -> Result<GuestMemoryAccess, GuestMemoryError> {
+        if access.write && access.execute {
+            return Err(GuestMemoryError::WritableExecutableRegion);
+        }
+        let old_access = self.access(base)?;
+        self.check_write(output_address, 4)?;
+        self.write_u32(output_address, old_protection)?;
+        self.regions.get_mut(&base).ok_or(GuestMemoryError::UnmappedAddress)?.access = access;
+        Ok(old_access)
+    }
+
     pub fn protect(
         &mut self,
         base: u64,
@@ -324,6 +348,18 @@ mod tests {
         assert_eq!(memory.check_write(0x5000, 4), Err(GuestMemoryError::AccessDenied));
         assert_eq!(memory.read(0x5000, 8), Ok(vec![1; 8]));
         assert_eq!(memory.check_read(0x5007, 2), Err(GuestMemoryError::UnmappedAddress));
+    }
+
+    #[test]
+    fn protect_can_write_old_protection_output_inside_target_region() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x6000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        assert_eq!(
+            memory.protect_with_u32_output(0x6000, GuestMemoryAccess::READ_ONLY, 0x6000, 0x04),
+            Ok(GuestMemoryAccess::READ_WRITE)
+        );
+        assert_eq!(memory.read_u32(0x6000), Ok(0x04));
+        assert_eq!(memory.write_u32(0x6000, 0), Err(GuestMemoryError::AccessDenied));
     }
 
     #[test]
