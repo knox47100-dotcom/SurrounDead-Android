@@ -809,3 +809,8 @@ Do not assign an overall percentage to A–H by counting files or planned module
 - Added GetProcessHeap, HeapCreate, HeapDestroy, HeapAlloc, HeapFree, HeapReAlloc and HeapSize bridge handlers. Dispatcher now supports a runtime bundle containing guest VM and heap managers.
 - An end-to-end dispatcher test performs two indirect import calls (GetProcessHeap then HeapAlloc) and writes to the returned guest block. CI pending; see [WORK_LOG.md](WORK_LOG.md).
 - Remaining gaps: HeapCompact/HeapValidate/HeapLock/HeapUnlock, true process/thread synchronization, allocator exception semantics, heap serialization and full Windows API coverage.
+
+
+### Heap service sequence coverage
+
+- Added a direct bridge-call test for HeapAlloc, HeapSize, HeapReAlloc, HeapFree and HeapDestroy, including byte preservation across reallocation. The dispatcher integration test covers GetProcessHeap then HeapAlloc. Latest test run pending.
