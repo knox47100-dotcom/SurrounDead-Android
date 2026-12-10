@@ -200,6 +200,16 @@ mod tests {
     }
 
     #[test]
+    fn pe_discovery_rejects_non_pe_input_without_mutating_graph() {
+        let mut graph = GuestDependencyGraph::new();
+        assert!(matches!(
+            graph.insert_pe_file("game.exe", b"not a PE image"),
+            Err(DependencyGraphError::InvalidPe(_))
+        ));
+        assert_eq!(graph.module_count(), 0);
+    }
+
+    #[test]
     fn rejects_invalid_names_duplicate_nodes_and_empty_roots() {
         let mut graph = GuestDependencyGraph::new();
         assert!(matches!(graph.insert("../game.exe", std::iter::empty::<&str>()), Err(DependencyGraphError::InvalidModuleName(_))));
