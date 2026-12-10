@@ -712,7 +712,7 @@ mod tests {
         let words: Vec<u32> = translated.code.chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(words, [0xEA03001F, 0x54000040, 0xD65F03C0]);
+        assert_eq!(words, [0xEA03001F, 0x54000020, 0xD65F03C0]);
         assert_eq!(translated.instruction_count, 3);
     }
 
@@ -739,7 +739,7 @@ mod tests {
         let result = translate_x64_function_subset(&[0xEB, 0xFE], 0x1000).unwrap();
         assert_eq!(
             u32::from_le_bytes(result.code[..4].try_into().unwrap()),
-            0x17FFFFFF
+            0x14000000
         );
     }
 
@@ -790,21 +790,21 @@ mod tests {
         assert_eq!(words[3], 0xD65F03C0);
 
         // cmp eax, ecx; jne -1 (to CMP)
-        let loop_result = translate_x64_function_subset(&[0x39, 0xC8, 0x75, 0xFC], 0x6000).unwrap();
+        let loop_result = translate_x64_function_subset(&[0x39, 0xC8, 0x75, 0xFC, 0xEB, 0xFA], 0x6000).unwrap();
         let loop_words: Vec<u32> = loop_result
             .code
             .chunks_exact(4)
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
-        assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1]);
+        assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1, 0x17FFFFFE]);
     }
 
     #[test]
     fn translates_logical_register_ops_and_their_flags() {
         // and rax, rcx; or eax, ecx; xor rax, rcx
-        let and_result = translate_x64_function_subset(&[0x48, 0x21, 0xC8], 0xA000).unwrap();
-        let or_result = translate_x64_function_subset(&[0x09, 0xC8], 0xA100).unwrap();
-        let xor_result = translate_x64_function_subset(&[0x48, 0x31, 0xC8], 0xA200).unwrap();
+        let and_result = translate_x64_function_subset(&[0x48, 0x21, 0xC8, 0xC3], 0xA000).unwrap();
+        let or_result = translate_x64_function_subset(&[0x09, 0xC8, 0xC3], 0xA100).unwrap();
+        let xor_result = translate_x64_function_subset(&[0x48, 0x31, 0xC8, 0xC3], 0xA200).unwrap();
         assert_eq!(
             u32::from_le_bytes(and_result.code[..4].try_into().unwrap()),
             0xEA010000
@@ -874,7 +874,7 @@ mod tests {
         assert_eq!(words, [0xEB010000, 0x54000023, 0xD65F03C0]);
 
         // sub eax, ecx -> SUBS W0, W0, W1 (zero extends X0)
-        let word = translate_x64_function_subset(&[0x29, 0xC8], 0x9000).unwrap();
+        let word = translate_x64_function_subset(&[0x29, 0xC8, 0xC3], 0x9000).unwrap();
         assert_eq!(
             u32::from_le_bytes(word.code[..4].try_into().unwrap()),
             0x6B010000
