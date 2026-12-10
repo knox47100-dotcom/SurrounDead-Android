@@ -12,6 +12,7 @@ pub const WINDOWS_X64_TEB_CLIENT_ID_PROCESS_OFFSET: u64 = 0x40;
 pub const WINDOWS_X64_TEB_CLIENT_ID_THREAD_OFFSET: u64 = 0x48;
 pub const WINDOWS_X64_TEB_TLS_VECTOR_OFFSET: u64 = 0x58;
 pub const WINDOWS_X64_TEB_LAST_ERROR_OFFSET: u64 = 0x68;
+pub const WINDOWS_X64_TEB_PEB_OFFSET: u64 = 0x60;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestTebError {
@@ -105,6 +106,20 @@ impl GuestTebManager {
         self.threads.insert(thread_id, record);
         self.next_base = next;
         Ok(record)
+    }
+
+    /// Link this thread's TEB to its process-wide Windows x64 PEB.
+    /// The PEB must already be mapped by GuestPebManager.
+    pub fn set_process_environment_block(
+        &self,
+        thread_id: u32,
+        peb_base: u64,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestTebError> {
+        if peb_base == 0 { return Err(GuestTebError::InvalidBase); }
+        let teb = self.threads.get(&thread_id).ok_or(GuestTebError::UnknownThread(thread_id))?;
+        memory.write_u64(teb.teb_base + WINDOWS_X64_TEB_PEB_OFFSET, peb_base)?;
+        Ok(())
     }
 
     pub fn set_tls_slot(
@@ -406,6 +421,16 @@ mod tests {
         assert_eq!(memory.read(a.teb_base, 1), Err(GuestMemoryError::UnmappedAddress));
         assert_eq!(memory.read(b.teb_base, 1), Ok(vec![0]));
     }
+    #[test]
+    fn links_teb_to_process_peb_at_windows_x64_offset() {
+        let mut memory = GuestMemory::new();
+        let mut manager = GuestTebManager::new(0x7000_0000, 8);
+        let teb = manager.create_thread(4, 2, 0x9000, 0x8000, &mut memory).unwrap();
+        memory.map(0x6000_0000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        manager.set_process_environment_block(4, 0x6000_0000, &mut memory).unwrap();
+        assert_eq!(memory.read_u64(teb.teb_base + WINDOWS_X64_TEB_PEB_OFFSET), Ok(0x6000_0000));
+    }
+
     #[test]
     fn exposes_guest_teb_as_gs_base_for_current_thread() {
         let mut memory = GuestMemory::new();
