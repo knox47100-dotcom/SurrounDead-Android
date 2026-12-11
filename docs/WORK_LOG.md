@@ -998,3 +998,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `114d1ce709178b758bb082415d33a92661295bce` connects this builder to the persistent Rust module-set session. The runtime retains the dispatcher map alongside mapped modules and import registries; if code-map construction fails, it unloads the whole module set and rejects the transaction. It still does not start guest threads, invoke TLS/DllMain, or call the EXE entry point.
 - CI for the preceding corrected load-mode test passed: commit `c10cec288d1d599f6598678a558cb24073719da7` passed native x64-to-ARM64 compile/tests and inspector tests; the Android source run for that exact commit remained pending at last inspection. CI for the executable-map integration commit `114d1ce` has just been queued and must be checked before considering this increment validated.
 - Memory tradeoff: dispatcher currently owns a bounded copy of executable bytes in addition to guest mapped memory. This is deliberately capped at 128 MiB; it is a bring-up gate, not proof that the full SurrounDead image fits the POCO C71 memory budget.
+
+
+### CI correction — executable map test type
+
+- The first executable-map CI run for `114d1ce` found a test-only Rust type mismatch: `GuestLoadedPeImage.image_size` is `usize`, but one oversized-budget fixture supplied `u64`. Production code compiled for Android ARM64; host tests stopped at this fixture compile error.
+- Corrected the fixture in commit `2fd8d2cf744e830650ad6148166be720e2c25940`. Fresh push CI is running for the corrected revision; do not count this block as validated until host tests, ARM64 compile and Android JNI tests complete successfully.
