@@ -133,3 +133,12 @@ After adding `strncat`, `strcspn`, `strspn`, `strpbrk`, and `_wcsnicmp`, the sou
 The allowlist now has additional explicit services for six VCRUNTIME string search exports (`strstr`, `strchr`, `strrchr`, `wcsstr`, `wcschr`, `wcsrchr`) and sixteen CRT character classification/case-conversion exports (`isspace`, `isupper`, `isxdigit`, `iscntrl`, `isalnum`, `isdigit`, `isalpha`, `isprint`, `toupper`, `iswupper`, `iswlower`, `iswalnum`, `iswalpha`, `iswspace`, `iswxdigit`, `iswdigit`).
 
 Static name-to-service comparison against the 996 normal imports therefore increases from 74 to **96 matched / 900 unmatched**. The added narrow ctype behavior is ASCII/C-locale oriented; wide classification uses Rust Unicode character predicates and is not a full Windows locale implementation. These are explicit known limitations, not drop-in UCRT equivalence. The newest CI runs for commit `238b56c3d131a44b8bcf82041ee26dd396735a90` are pending: x64 `48817008642`, Android/JNI `48817008636`, native ARM64 `48817008668`.
+
+
+### Resolver snapshot after expanded CRT math bridge
+
+A further batch adds 22 explicit math services for the exact normal-import names in the executable inventory: `ceil/ceilf`, `floor/floorf`, `trunc/truncf`, `round/roundf`, `log2/log2f`, `log10/log10f`, `sinhf`, `tanhf`, `atan2/atan2f`, `fmod/fmodf`, `copysignf`, `hypot`, `ldexp`, and `lroundf`. The implementations use the Windows x64 floating-point argument/return registers; `ldexp` reads its integer exponent from the second integer argument register, and `lroundf` returns its integer result in RAX.
+
+The static resolver count consequently moves from **96/996 to 118/996 matched**, leaving **878/996 unmatched** by the current Win32 allowlist. This is not a requirement to write 878 generic stubs: guest DLL export resolution and runtime reachability must be assessed before each import is assigned to a native bridge. The **112 delay imports remain a separate inventory** and are not included in the 118 normal-import matches.
+
+CI for the math batch is running on commit `7656d2044399b937e1f78cae3f0b7913c975a169`; do not treat this source change as validated until Android/JNI, x64 inspector, and native ARM64 workflows finish successfully. No real-game boot or playable APK is implied.
