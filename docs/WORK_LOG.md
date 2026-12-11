@@ -983,3 +983,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The isolation regression test is newly added on top of those CI-verified revisions and still requires a fresh CI run for commit `f33e63c`.
 - Current boundary: SAF discovers and hands the bounded dependency closure to JNI; Rust transactionally maps and retains the module set. There is still no integrated process session owning a populated executable code map, PEB/TEB/TLS initialization, dispatcher state and Win32 service runtime. In particular, do not invoke TLS callbacks, DllMain or the EXE entry point from this state.
 - No APK was packaged and no original game executable was run. Next single task: build a safe, tested bridge from loaded PE section metadata to executable-only GuestProgram regions, then attach process/thread setup behind explicit initialization gates.
+
+
+### Test correction — load-mode isolation fixture
+
+- The first isolation-test revision `f33e63ce41cf8ae359822cd22a54e32437513a12` exposed a fixture issue: the standalone PE test attempted to rebase an image that intentionally has no relocation directory, so the loader correctly rejected it. This was a test setup error, not a runtime regression.
+- Corrected the standalone fixture to load at its preferred image base in commit `c10cec288d1d599f6598678a558cb24073719da7`. The corrected commit must pass host tests and Android ARM64 compilation before this regression is considered closed. The earlier failure remains recorded; do not treat it as a pass.
