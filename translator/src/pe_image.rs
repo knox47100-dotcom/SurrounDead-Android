@@ -4,6 +4,7 @@
 
 use crate::base_reloc::{apply_base_relocations, BaseRelocationError, BaseRelocationReport};
 use crate::import_plan::{parse_delay_imports, ImportPlanError};
+use crate::{parse_runtime_function_table_report, RuntimeFunction};
 
 const AMD64: u16 = 0x8664;
 const PE32_PLUS: u16 = 0x20b;
@@ -34,6 +35,7 @@ pub enum PeImageError {
     InvalidImportString,
     TooManyImports,
     DelayImports(ImportPlanError),
+    InvalidExceptionDirectory,
 }
 impl From<BaseRelocationError> for PeImageError {
     fn from(value: BaseRelocationError) -> Self { Self::Relocations(value) }
@@ -76,6 +78,8 @@ pub struct PeImage {
     pub image: Vec<u8>,
     pub imports: Vec<PeImport>,
     pub delay_imports: Vec<PeImport>,
+    /// Validated IMAGE_DIRECTORY_ENTRY_EXCEPTION (.pdata) records for x64 unwind.
+    pub runtime_functions: Vec<RuntimeFunction>,
     pub relocation_report: BaseRelocationReport,
 }
 
@@ -210,6 +214,38 @@ mod preferred_base_tests {
     }
 }
 
+/// Parse and validate IMAGE_DIRECTORY_ENTRY_EXCEPTION (.pdata) after sections
+/// have been mapped. The directory is a sequence of 12-byte RUNTIME_FUNCTIONs.
+fn parse_exception_directory(
+    image: &[u8],
+    rva: u32,
+    size: u32,
+) -> Result<Vec<RuntimeFunction>, PeImageError> {
+    if rva == 0 && size == 0 { return Ok(Vec::new()); }
+    if rva == 0 || size == 0 || size % 12 != 0 {
+        return Err(PeImageError::InvalidExceptionDirectory);
+    }
+    let bytes = range(image.len(), rva as usize, size as usize,
+        PeImageError::DirectoryOutsideImage)?;
+    let report = parse_runtime_function_table_report(&image[bytes], MAX_IMPORTS);
+    if report.truncated || report.trailing_bytes != 0 || report.invalid_records != 0
+        || report.overlapping_records != 0 || report.records_examined != report.entries.len()
+    {
+        return Err(PeImageError::InvalidExceptionDirectory);
+    }
+    let mut previous_end = 0u32;
+    for function in &report.entries {
+        if function.begin_rva < previous_end
+            || function.end_rva as u64 > image.len() as u64
+            || function.unwind_info_rva as u64 >= image.len() as u64
+        {
+            return Err(PeImageError::InvalidExceptionDirectory);
+        }
+        previous_end = function.end_rva;
+    }
+    Ok(report.entries)
+}
+
 /// Maps a Windows AMD64 PE32+ file into an image buffer indexed by RVA.
 /// Import entries are enumerated, not resolved to Android functions.
 pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageError> {
@@ -250,6 +286,7 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
     let (import_rva, import_size) = directory(1)?;
     let (reloc_rva, reloc_size) = directory(5)?;
     let (delay_rva, delay_size) = directory(13)?;
+    let (exception_rva, exception_size) = directory(3)?;
 
     let table = opt.checked_add(optional_size).ok_or(PeImageError::Truncated("section table"))?;
     range(file.len(), table, count.checked_mul(40).ok_or(PeImageError::TooManySections)?,
@@ -320,10 +357,11 @@ pub fn map_pe64_image(file: &[u8], mapped_base: u64) -> Result<PeImage, PeImageE
     let imports = parse_imports(&image, import_rva, import_size)?;
     let delay_imports = parse_delay_imports(&image, delay_rva, delay_size)
         .map_err(PeImageError::DelayImports)?;
+    let runtime_functions = parse_exception_directory(&image, exception_rva, exception_size)?;
     Ok(PeImage {
         preferred_base: preferred, mapped_base, entry_point_rva: entry,
         size_of_image: image_size, size_of_headers: headers_size,
-        sections, image, imports, delay_imports, relocation_report,
+        sections, image, imports, delay_imports, runtime_functions, relocation_report,
     })
 }
 
@@ -439,6 +477,33 @@ mod tests {
         assert_eq!(mapped.imports[0].symbol,
             ImportedSymbol::Name { hint: 7, name: "VirtualAlloc".into() });
         assert_eq!(classify_import(&mapped.imports[0].dll, &mapped.imports[0].symbol), ImportCategory::Memory);
+    }
+
+    #[test]
+    fn parses_and_validates_x64_exception_directory_runtime_functions() {
+        let mut b = fixture();
+        let opt = 0x98;
+        // IMAGE_DIRECTORY_ENTRY_EXCEPTION is directory index 3.
+        p32(&mut b, opt + 112 + 3 * 8, 0x2000);
+        p32(&mut b, opt + 116 + 3 * 8, 12);
+        // .rdata raw 0x400 maps to RVA 0x2000.
+        p32(&mut b, 0x400, 0x1000);
+        p32(&mut b, 0x404, 0x1010);
+        p32(&mut b, 0x408, 0x2020);
+        let mapped = map_pe64_image(&b, 0x140000000).unwrap();
+        assert_eq!(mapped.runtime_functions, vec![RuntimeFunction {
+            begin_rva: 0x1000, end_rva: 0x1010, unwind_info_rva: 0x2020,
+        }]);
+    }
+
+    #[test]
+    fn rejects_malformed_x64_exception_directory() {
+        let mut b = fixture();
+        let opt = 0x98;
+        p32(&mut b, opt + 112 + 3 * 8, 0x2000);
+        p32(&mut b, opt + 116 + 3 * 8, 11);
+        assert_eq!(map_pe64_image(&b, 0x140000000),
+            Err(PeImageError::InvalidExceptionDirectory));
     }
 
     #[test]
