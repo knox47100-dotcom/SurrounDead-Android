@@ -8,7 +8,7 @@ This is the durable anti-duplication log. Read it before starting a new task. Th
 - Not acceptable as substitutes: Winlator, Wine/Box64 launcher, generic Windows emulator, clone, or another game.
 - Do not create, request, or package another diagnostic APK. CI must test source without packaging/uploading an APK.
 - Keep original game data external and read-only; do not ask the user to redownload large archives.
-- Work only on `work/pe-api-bridge-audit`; never merge into `main` without explicit approval.
+- This isolated audit continuation works only on `work/audit-runtime-connectivity`; do not edit the parallel block 4/5 branches or merge into `main` without explicit approval.
 - No claims of playability until the original game launches and gameplay is demonstrated on the target device.
 - Prefer code + automated tests over another roadmap, survey, or duplicate subsystem.
 
