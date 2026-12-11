@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::guest_dependency_graph::{DependencyGraphError, GuestDependencyGraph};
 use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
+use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError};
+use crate::tls_runtime::{build_tls_thread_template, TlsRuntimeError, TlsThreadTemplate};
 use crate::guest_pe_loader::{
     load_pe_into_guest_with_dlls, unload_pe_from_guest, GuestLoadedPeWithDlls,
     GuestPeLoadError,
@@ -36,11 +38,15 @@ pub enum GuestModuleSetLoadError {
     InvalidImageSize(String),
     AddressRangeOverflow,
     NoGuestAddressSpace,
+    PeImage(PeImageError),
+    Tls(TlsRuntimeError),
 }
 
 impl From<DependencyGraphError> for GuestModuleSetLoadError {
     fn from(value: DependencyGraphError) -> Self { Self::DependencyGraph(value) }
 }
+impl From<PeImageError> for GuestModuleSetLoadError { fn from(value: PeImageError) -> Self { Self::PeImage(value) } }
+impl From<TlsRuntimeError> for GuestModuleSetLoadError { fn from(value: TlsRuntimeError) -> Self { Self::Tls(value) } }
 impl From<GuestDllError> for GuestModuleSetLoadError {
     fn from(value: GuestDllError) -> Self { Self::GuestDll(value) }
 }
@@ -52,6 +58,10 @@ impl From<GuestPeLoadError> for GuestModuleSetLoadError {
 pub struct LoadedGuestModule {
     pub name: String,
     pub loaded: GuestLoadedPeWithDlls,
+    /// Stable module identity within this set; used by the process TLS manager.
+    pub module_id: u64,
+    /// Parsed from the relocated image before the source bytes are discarded.
+    pub tls_template: Option<TlsThreadTemplate>,
 }
 
 #[derive(Debug)]
@@ -112,11 +122,38 @@ pub fn load_dependency_closure(
     }
 
     let mut loaded_modules: Vec<LoadedGuestModule> = Vec::with_capacity(ordered_files.len());
-    for file in ordered_files {
+    for (module_position, file) in ordered_files.into_iter().enumerate() {
+        // Parse static TLS from the same relocated image layout that is mapped
+        // into GuestMemory. No raw-file VA is treated as a runtime pointer.
+        let (tls_rva, tls_size) = read_pe_data_directory(file.bytes, 9)?;
+        let tls_template = if tls_rva == 0 && tls_size == 0 {
+            None
+        } else {
+            if tls_rva == 0 || tls_size < 40 {
+                let mut rollback_failure = None;
+                for module in loaded_modules.iter().rev() {
+                    if let Err(error) = unload_pe_from_guest(&module.loaded.image, memory) {
+                        if rollback_failure.is_none() { rollback_failure = Some(error); }
+                    }
+                }
+                if let Some(error) = rollback_failure {
+                    return Err(GuestModuleSetLoadError::RollbackFailed(error));
+                }
+                return Err(GuestModuleSetLoadError::Tls(TlsRuntimeError::InvalidRawDataRange));
+            }
+            let mapped = map_pe64_image(file.bytes, file.guest_base)?;
+            build_tls_thread_template(
+                &mapped.image, file.guest_base, tls_rva,
+                u32::try_from(module_position + 1).map_err(|_| GuestModuleSetLoadError::AddressRangeOverflow)?,
+                128, 1024 * 1024,
+            )?
+        };
         match load_pe_into_guest_with_dlls(file.bytes, file.guest_base, memory, &dll_registry) {
             Ok(loaded) => loaded_modules.push(LoadedGuestModule {
                 name: normalize_module_name(file.name)?,
                 loaded,
+                module_id: (module_position as u64) + 1,
+                tls_template,
             }),
             Err(error) => {
                 let mut rollback_failure = None;
