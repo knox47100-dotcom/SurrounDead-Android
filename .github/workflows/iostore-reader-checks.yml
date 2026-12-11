@@ -8,6 +8,8 @@ on:
     paths:
       - "translator/src/iostore_toc.rs"
       - "translator/src/iostore_reader.rs"
+      - "translator/src/iostore_decode.rs"
+      - "tests/iostore_reader_harness.rs"
       - "android/app/src/main/java/org/surroundead/android/IoStorePartitionAccess.kt"
       - "android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt"
       - "android/app/src/test/java/org/surroundead/android/IoStorePartitionLayoutTest.kt"
