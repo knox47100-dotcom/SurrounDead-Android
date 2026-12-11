@@ -1137,3 +1137,6 @@ The approved direction is **Unicorn as an isolated x86-64 CPU backend; the exist
 This component is explicitly separate from the main MIT translator/runtime and carries GPL-2.0-only metadata. The main repository license has not been changed. The crate is not yet linked into the Android application, and separation into a crate is not by itself a legal determination that an eventual combined APK/shared library has no GPL obligations. Any packaging/distribution integration remains gated on a license/provenance review.
 
 **Not yet verified:** the new host CI run has not yet been inspected; Android ARM64 cross-compilation has not been established; no adapter synchronizes Unicorn CPU state with the existing guest memory/thread structures; Windows syscalls, exceptions/SEH, DLL lifecycle, graphics/audio/input and Unreal services remain outside the CPU core. Step 1 remains OPEN, and no game execution is claimed.
+
+
+Validation: host CI run `48711745347` passed for the isolated backend's compile and three synthetic tests. An Android ARM64 cross-compilation job was added afterward, but no run result is available yet. No Android JNI/runtime linkage or guest memory/thread state synchronization exists at this checkpoint. Step 1 remains OPEN.
