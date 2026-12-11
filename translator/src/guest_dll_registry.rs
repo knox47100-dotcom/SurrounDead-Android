@@ -227,7 +227,18 @@ impl GuestDllRegistry {
     ) -> Result<(), GuestDllError> {
         let image = map_pe64_image(file, guest_base)?;
         let (export_rva, export_size) = read_pe_data_directory(file, 0)?;
-        let exports = parse_pe_exports(&image.image, export_rva, export_size, max_exports)?;
+        // Executables and some DLLs legitimately have no export directory.
+        // Register an empty table so they can still participate in dependency
+        // loading without fabricating exports.
+        let exports = if export_rva == 0 || export_size == 0 {
+            PeExportTable {
+                ordinal_base: 0,
+                by_name: BTreeMap::new(),
+                by_ordinal: BTreeMap::new(),
+            }
+        } else {
+            parse_pe_exports(&image.image, export_rva, export_size, max_exports)?
+        };
         let entry_point = if image.entry_point_rva == 0 { None } else {
             Some(guest_base.checked_add(u64::from(image.entry_point_rva)).ok_or(GuestDllError::AddressOverflow)?)
         };
