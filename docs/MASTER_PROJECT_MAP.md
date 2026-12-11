@@ -1008,3 +1008,8 @@ The bounded function translator now supports register-only x64 NOT for 32-bit an
 ## CI confirmation — x64 NOT register translation (2026-12-11)
 
 Commit ee18e732b87ff4fb94e89247adf61e018c0d981a passed native ARM64 compilation, host translator tests and Unreal package-inspector tests (run 48689527041). Android/JNI source build, Rust translator tests and Android unit tests also passed (run 48689581876). No APK was packaged and no game startup was tested. The register-only NOT lowering is therefore validated as an isolated source/test increment only.
+
+
+## x64 NEG flags helper (2026-12-11)
+
+Added X64Flags::neg for 8/16/32/64-bit operands. It computes the result and x86-defined CF/AF/OF/ZF/SF/PF while preserving unrelated RFLAGS bits. Regression tests cover zero, nonzero, signed minimum, truncation, wraparound and invalid widths. Commit 5cd0bd199aa0240da5219030485f1fabb2a39150 has no observed CI run yet. The helper is not yet connected to interpreter/translator execution, so do not count NEG as executable guest instruction support.
