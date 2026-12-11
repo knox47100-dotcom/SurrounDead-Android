@@ -1595,3 +1595,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Android ARM64 isolated compile result: workflow run `48826435941`, `rustc --target aarch64-linux-android` compile of the standalone IoStore reader harness **PASS**; the same run's focused Rust tests **PASS** and Android unit tests **PASS**.
 - The full translator suite is currently independently blocked by parallel Block 4 edits in `dispatcher.rs` (calls supply 12 arguments to `run_tls_callback_internal`, which now requires 13); a previous full-suite run also showed an unrelated `RtlCompareMemory` resolver test failure. These are not failures in the isolated IoStore reader, and are not changed in this Block 5 task.
 - Scope truth: the supplied SurrounDead inventory reported Pak archives but no `.utoc/.ucas` pair. The repository already has bounded Pak v11 primary-index and directory-index probes; no real game container has been provided/re-scanned with those probes. Task 1 implementation and isolated tests are complete, but compatibility with the game's actual archive version remains unverified until its inventory is run against the user's folder.
+
+
+### Unwind correctness follow-up (2026-12-11)
+
+- Fixed SAVE_NONVOL / SAVE_XMM128 address calculation to use the fixed frame base (FrameRegister - 16*FrameOffset) when a frame register is active, rather than a potentially dynamically adjusted RSP. Added a regression for a changed RSP.
+- EstablisherFrame now follows the prologue transition: RSP until UWOP_SET_FPREG has executed, then the frame-register-derived fixed frame base. Added a prologue/body test.
+- Language handlers are suppressed while ControlPc is inside the prologue. The parsed language-handler data RVA is retained and exposed as a guest pointer for future SEH dispatch.
+- Added a bounded epilogue suffix simulator for common ADD/LEA + POP + RET/JMP forms. Unsupported epilogue sequences fail closed rather than silently applying the wrong prologue unwind recipe. Added an add/pop/ret regression.
+- This still does not implement the complete x64 epilogue grammar, version-2 epilogue scopes, ContextPointers, Windows SEH dispatch, or MSVC C++ exception handling. CI for the latest commits is queued; none of these changes are marked validated until the relevant Rust/Android workflows finish.
