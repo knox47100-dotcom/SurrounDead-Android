@@ -294,7 +294,7 @@ class MainActivity : Activity() {
                 GameFolderAccess.remember(this, uri)
                 if (launchRequested) {
                     launchRequested = false
-                    startExperimentalLaunch(GameFolderAccess.remembered(this)!!)
+                    startRuntimePreflight(GameFolderAccess.remembered(this)!!)
                 } else {
                     startGameFolderScan(uri)
                 }
