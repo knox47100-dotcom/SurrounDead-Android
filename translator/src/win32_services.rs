@@ -948,6 +948,7 @@ mod tests {
         services.register(BRIDGE, Win32MemoryService::CrtSin).unwrap();
         services.register(BRIDGE + 16, Win32MemoryService::CrtPowf).unwrap();
         services.register(BRIDGE + 32, Win32MemoryService::CrtFinite).unwrap();
+        services.register(BRIDGE + 48, Win32MemoryService::CrtAcosf).unwrap();
         let mut memory = stack_memory();
         let mut cpu = thread();
 
@@ -971,6 +972,14 @@ mod tests {
         cpu.ymm[0][..8].copy_from_slice(&f64::INFINITY.to_bits().to_le_bytes());
         services.dispatch_call(BRIDGE + 32, &mut cpu, &mut memory).unwrap();
         assert_eq!(cpu.gpr[0], 0);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x4567).unwrap();
+        cpu.ymm[0][..4].copy_from_slice(&0.5f32.to_bits().to_le_bytes());
+        services.dispatch_call(BRIDGE + 48, &mut cpu, &mut memory).unwrap();
+        let angle = f32::from_bits(u32::from_le_bytes(cpu.ymm[0][..4].try_into().unwrap()));
+        assert!((angle - 0.5f32.acos()).abs() < 1e-6);
     }
 
     #[test]
