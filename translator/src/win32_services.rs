@@ -1178,8 +1178,6 @@ fn dispatch_rtl_virtual_unwind(
     if expected.0 != function_entry || expected.1 != image_base {
         return Err(ServiceError::UnwindFunctionEntryMismatch);
     }
-    let establisher = registry.establisher_frame_for_ip(control_pc, &guest.gpr)
-        .ok_or(GuestUnwindError::NoFunctionForIp(control_pc))?;
     let result = registry.rtl_virtual_unwind(&mut guest, memory)?;
 
     for index in 0..16 {
@@ -1196,7 +1194,9 @@ fn dispatch_rtl_virtual_unwind(
     }
     memory.write(context_pointer, &bytes)?;
     if establisher_pointer != 0 {
-        memory.write_u64(establisher_pointer, establisher)?;
+        if let Some(establisher) = result.establisher_frame {
+            memory.write_u64(establisher_pointer, establisher)?;
+        }
     }
 
     let handler = result.language_handler.filter(|handler| match handler_type {
