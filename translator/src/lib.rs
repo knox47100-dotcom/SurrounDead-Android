@@ -773,6 +773,7 @@ struct RuntimePeHandle {
     /// Retains process/thread DLL notification state for this guest session.
     dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle,
     process_bootstrap_attempted: bool,
+    process_start_attempted: bool,
 }
 
 /// Create an isolated guest address space for the JNI bridge.
@@ -788,6 +789,7 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
             process_runtime: None,
             dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle::new(),
             process_bootstrap_attempted: false,
+            process_start_attempted: false,
         })) as *mut std::ffi::c_void
     }) {
         Ok(handle) => handle,
@@ -1145,6 +1147,90 @@ pub unsafe extern "C" fn surroundead_runtime_bootstrap_process(
             attached_tls_block_count: attached,
         });
         runtime.process_runtime = Some(process);
+        0
+    }));
+    result.unwrap_or(3)
+}
+
+/// Result of one bounded attempt to enter the PE executable startup routine.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RuntimeProcessStartSummary {
+    /// 1 = returned to the private sentinel; 2 = unresolved external target;
+    /// 3 = executable code ended; 4 = instruction budget exhausted.
+    pub stop_kind: u32,
+    pub reserved: u32,
+    pub steps: u64,
+    pub guest_rip: u64,
+    pub guest_rsp: u64,
+    pub guest_rax: u64,
+    pub stop_target: u64,
+}
+
+/// Dispatch the already bootstrapped EXE entry point once. This is deliberately
+/// separate from process bootstrap: the caller chooses when guest code begins.
+/// No external target is invoked as a host pointer. An unresolved import is
+/// reported as stop_kind=2, not as successful game startup.
+///
+/// Status: 0 = dispatch reached a bounded stop (inspect stop_kind);
+/// 1 = invalid state/arguments; 2 = guest execution fault; 3 = caught panic.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_start_process(
+    handle: *mut std::ffi::c_void,
+    instruction_budget: u64,
+    output: *mut RuntimeProcessStartSummary,
+) -> i32 {
+    const MAX_START_BUDGET: u64 = 10_000_000;
+    if handle.is_null() || output.is_null()
+        || instruction_budget == 0 || instruction_budget > MAX_START_BUDGET
+    { return 1; }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        if runtime.process_start_attempted || runtime.process_runtime.is_none()
+            || runtime.module_sets.len() != 1 || runtime.program.is_none()
+        { return 1; }
+        runtime.process_start_attempted = true;
+        let entry = runtime.module_sets[0].modules.iter()
+            .find(|module| module.name.to_ascii_lowercase().ends_with(".exe"))
+            .map(|module| module.loaded.image.entry_point)
+            .filter(|entry| *entry != 0);
+        let Some(entry) = entry else { return 1; };
+        let process = runtime.process_runtime.as_mut().expect("checked above");
+        let thread_id = process.thread_count();
+        // The initial thread is the sole thread created by bootstrap. Its ID is
+        // retained in the guest context rather than inferred from host state.
+        let guest_thread_id = process.thread(thread_id as u32).map(|thread| thread.context.thread_id)
+            .or_else(|| {
+                // Thread identifiers are caller supplied; locate the sole
+                // thread through the process bootstrap's retained TEB mapping.
+                (1..=u32::MAX).find(|id| process.thread(*id).is_some())
+            });
+        let Some(guest_thread_id) = guest_thread_id else { return 1; };
+        let Some(thread) = process.thread_mut(guest_thread_id) else { return 1; };
+        let gs_base = thread.teb.teb_base;
+        let program = runtime.program.as_ref().expect("checked above");
+        let stop = match program.run_executable_entry_point(
+            &mut thread.context, &mut runtime.memory, entry, instruction_budget, gs_base,
+        ) {
+            Ok(value) => value,
+            Err(_) => return 2,
+        };
+        let (stop_kind, stop_target, steps) = match stop {
+            dispatcher::DispatchStop::ExternalTarget { target, steps } if target == 0xFFFF_FFFF_FFFF_FFF0 =>
+                (1, target, steps),
+            dispatcher::DispatchStop::ExternalTarget { target, steps } => (2, target, steps),
+            dispatcher::DispatchStop::CodeEnd { rip, steps } => (3, rip, steps),
+            dispatcher::DispatchStop::InstructionBudgetExhausted { rip, steps } => (4, rip, steps),
+        };
+        std::ptr::write(output, RuntimeProcessStartSummary {
+            stop_kind,
+            reserved: 0,
+            steps,
+            guest_rip: thread.context.rip,
+            guest_rsp: thread.context.gpr[4],
+            guest_rax: thread.context.gpr[0],
+            stop_target,
+        });
         0
     }));
     result.unwrap_or(3)
