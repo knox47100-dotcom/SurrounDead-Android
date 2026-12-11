@@ -90,4 +90,4 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - name: Run IoStore-specific tests
-        run: cargo test --manifest-path translator/Cargo.toml iostore_ -- --nocapture
+        run: rustc --edition=2021 --test tests/iostore_reader_harness.rs -o /tmp/iostore_reader_tests && /tmp/iostore_reader_tests
