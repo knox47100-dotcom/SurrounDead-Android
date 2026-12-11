@@ -8,6 +8,47 @@ use unicorn_engine::{Arch, Mode, Prot, RegisterX86, Unicorn};
 
 const PAGE_SIZE: u64 = 0x1000;
 
+const GPR_REGISTERS: [RegisterX86; 16] = [
+    RegisterX86::RAX, RegisterX86::RCX, RegisterX86::RDX, RegisterX86::RBX,
+    RegisterX86::RSP, RegisterX86::RBP, RegisterX86::RSI, RegisterX86::RDI,
+    RegisterX86::R8, RegisterX86::R9, RegisterX86::R10, RegisterX86::R11,
+    RegisterX86::R12, RegisterX86::R13, RegisterX86::R14, RegisterX86::R15,
+];
+
+const YMM_REGISTERS: [RegisterX86; 16] = [
+    RegisterX86::YMM0, RegisterX86::YMM1, RegisterX86::YMM2, RegisterX86::YMM3,
+    RegisterX86::YMM4, RegisterX86::YMM5, RegisterX86::YMM6, RegisterX86::YMM7,
+    RegisterX86::YMM8, RegisterX86::YMM9, RegisterX86::YMM10, RegisterX86::YMM11,
+    RegisterX86::YMM12, RegisterX86::YMM13, RegisterX86::YMM14, RegisterX86::YMM15,
+];
+
+/// Architectural state needed to resume a Windows x64 thread in Unicorn.
+/// YMM storage preserves both the XMM low halves and AVX upper halves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CpuContext {
+    pub gpr: [u64; 16],
+    pub rip: u64,
+    pub rflags: u64,
+    pub ymm: [[u8; 32]; 16],
+    pub mxcsr: u32,
+    pub fs_base: u64,
+    pub gs_base: u64,
+}
+
+impl Default for CpuContext {
+    fn default() -> Self {
+        Self {
+            gpr: [0; 16],
+            rip: 0,
+            rflags: 2,
+            ymm: [[0; 32]; 16],
+            mxcsr: 0x1F80,
+            fs_base: 0,
+            gs_base: 0,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub enum BackendError {
     InvalidMemoryRange,
@@ -66,6 +107,43 @@ impl X64Cpu {
     pub fn read_memory(&self, address: u64, output: &mut [u8]) -> Result<(), BackendError> {
         self.engine.mem_read(address, output)?;
         Ok(())
+    }
+
+    /// Restore all modeled Windows x64 integer, flags, AVX, and segment-base state.
+    pub fn write_context(&mut self, context: &CpuContext) -> Result<(), BackendError> {
+        for (register, value) in GPR_REGISTERS.iter().zip(context.gpr.iter()) {
+            self.engine.reg_write(*register, *value)?;
+        }
+        self.engine.reg_write(RegisterX86::RIP, context.rip)?;
+        self.engine.reg_write(RegisterX86::RFLAGS, context.rflags)?;
+        self.engine.reg_write(RegisterX86::MXCSR, u64::from(context.mxcsr))?;
+        self.engine.reg_write(RegisterX86::FS_BASE, context.fs_base)?;
+        self.engine.reg_write(RegisterX86::GS_BASE, context.gs_base)?;
+        for (register, value) in YMM_REGISTERS.iter().zip(context.ymm.iter()) {
+            self.engine.reg_write_long(*register, value)?;
+        }
+        Ok(())
+    }
+
+    /// Snapshot all modeled Windows x64 integer, flags, AVX, and segment-base state.
+    pub fn read_context(&self) -> Result<CpuContext, BackendError> {
+        let mut context = CpuContext::default();
+        for (index, register) in GPR_REGISTERS.iter().enumerate() {
+            context.gpr[index] = self.engine.reg_read(*register)?;
+        }
+        context.rip = self.engine.reg_read(RegisterX86::RIP)?;
+        context.rflags = self.engine.reg_read(RegisterX86::RFLAGS)?;
+        context.mxcsr = self.engine.reg_read(RegisterX86::MXCSR)? as u32;
+        context.fs_base = self.engine.reg_read(RegisterX86::FS_BASE)?;
+        context.gs_base = self.engine.reg_read(RegisterX86::GS_BASE)?;
+        for (index, register) in YMM_REGISTERS.iter().enumerate() {
+            let value = self.engine.reg_read_long(*register)?;
+            if value.len() != 32 {
+                return Err(BackendError::InvalidMemoryRange);
+            }
+            context.ymm[index].copy_from_slice(&value);
+        }
+        Ok(context)
     }
 
     pub fn set_rip(&mut self, value: u64) -> Result<(), BackendError> {
