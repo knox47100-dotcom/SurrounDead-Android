@@ -838,3 +838,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added synthetic tests for root discovery, missing-root no-mapping behavior and unsafe module-name rejection.
 - Source commits: `df7726ded8e64bb29fe9eadae489d22cb0ce4e09`, `3a3be6544f3199890f5415bcd92ed61e4111d39f`.
 - CI for the integrated source is running; no passing result claimed yet.
+
+ 
+## 117. Recursive provider request deduplication and CI baseline (2026-12-11)
+
+- Hardened recursive discovery so every normalized module name is requested from the provider at most once, including missing external DLLs. This avoids repeated SAF lookups when several imports refer to the same absent module.
+- Added a fixture-provider request-count regression test.
+- The previous integrated discovery source revision passed all three CI workflows: Android/translator tests, native port research checks and x64 instruction inspector checks (run group for commit `910b43de5d54f40df4ccc3ce19d079b53a6088ae`). The deduplication follow-up commit `a71d4b68834cbe874aad06694c4d67db1454ef54` has new CI queued; its result is not yet known.
+- Important boundary: Android SAF is not yet wired into the Rust `GuestModuleFileProvider`; the existing Kotlin preflight separately scans PE files. The Rust loader still maps images into its guest-memory model, does not automatically orchestrate DLL loading/attach, and does not execute the game. No playable APK exists.
