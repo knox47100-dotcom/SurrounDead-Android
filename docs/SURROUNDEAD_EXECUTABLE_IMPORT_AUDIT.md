@@ -104,6 +104,11 @@ The unwind parser now retains the language-handler-data RVA after the handler po
 
 ## MSVC x64 SEH metadata follow-up (2026-12-11)
 
-The guest unwind module now has a bounded parser for the x64 MSVC scope-table records referenced by `__C_specific_handler` language-handler data. It validates the count, byte bounds, protected RVA ranges, filter funclet addresses and continuation targets against the owning `RUNTIME_FUNCTION`, and distinguishes filter, cleanup/finally and catch-all entries. This makes the metadata inspectable without trusting arbitrary RVAs.
+The guest unwind module now has a bounded parser for the x64 MSVC scope-table records referenced by `__C_specific_handler` language-handler data. It validates the count, byte bounds, protected RVA ranges, filter funclet addresses and continuation targets against the owning `RUNTIME_FUNCTION`, and distinguishes filter funclets from termination/finally funclets. Catch-all behavior is determined by a filter's runtime return value and is not inferred from the table. This makes the metadata inspectable without trusting arbitrary RVAs.
 
 This does **not** implement `__C_specific_handler`: there is no exception search/dispatch state machine, guest funclet invocation, filter result handling, continuation, or unwind pass. The import must remain unresolved rather than being mapped to a no-op. C++ `__CxxFrameHandler3/4` and `_CxxThrowException` remain unsupported. The translator's ARM64 output is still not the execution path used by the process dispatcher; current process startup uses the bounded interpreter subset, while the isolated Unicorn x64 experiment is not an Android ARM64 execution integration. Therefore no original EXE/DLL execution claim is made.
+
+
+## Import support audit API (2026-12-11)
+
+`audit_import_support` now reports deterministic, deduplicated supported and unsupported import keys without creating thunks. `audit_image_import_support` combines normal and delay-load import lists, so delay-loaded DLLs are included in the dependency audit rather than being treated as implicitly optional. The strict `Win32ImportRegistry::build` path remains fail-closed for any unsupported symbol. This report is an allowlist comparison only; it does not resolve forwarded exports, API-set contracts not explicitly mapped, or the transitive imports of guest DLLs. The original EXE and shipped DLLs still need to be parsed together to establish the actual runtime closure.
