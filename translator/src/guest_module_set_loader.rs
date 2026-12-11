@@ -172,7 +172,18 @@ pub fn load_dependency_closure(
             .checked_add((module_position as u64).checked_mul(0x1000_0000)
                 .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?)
             .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
-        preflight_module_imports(file.name, &imports, &dll_registry, thunk_base)?;
+        let report = audit_module_imports(
+            file.name, &mapped.imports, &mapped.delay_imports, &dll_registry, thunk_base,
+        )?;
+        if let Some(key) = report.unresolved.first() {
+            if let Some(import) = imports.iter().find(|import| import_key(import) == *key) {
+                dll_registry.resolve_imports(std::slice::from_ref(import)).map_err(|error|
+                    GuestModuleSetLoadError::ImportPreflight {
+                        module: report.module_name.clone(),
+                        error,
+                    })?;
+            }
+        }
     }
 
     // Validate and retain every TLS template before mapping any image. A malformed
