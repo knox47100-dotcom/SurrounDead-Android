@@ -1706,6 +1706,52 @@ mod android_ffi_tests {
             surroundead_runtime_inventory_x64(bytes.as_ptr(), 16 * 1024 * 1024 + 1, 0x1000, &mut output)
         }, 1);
     }
+    #[test]
+    fn c_abi_load_bootstrap_and_start_executable_entry_end_to_end() {
+        let bytes = minimal_import_free_pe64(); // entry bytes are NOP; RET
+        let name = b"root.exe";
+        let input = RuntimeModuleFile {
+            name: name.as_ptr(),
+            name_length: name.len(),
+            data: bytes.as_ptr(),
+            data_length: bytes.len(),
+        };
+        let handle = surroundead_runtime_create();
+        assert!(!handle.is_null());
+
+        let mut module_summary = RuntimeModuleSetSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_module_set(
+                handle, name.as_ptr(), name.len(), &input, 1, &mut module_summary,
+            )
+        }, 0);
+
+        let api_set = minimal_api_set_namespace();
+        let mut bootstrap_summary = RuntimeProcessBootstrapSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_bootstrap_process(
+                handle, 501, 502, 0x3000_0000, 0x3100_0000,
+                api_set.as_ptr(), api_set.len(), 0x3200_0000, 1024 * 1024,
+                &mut bootstrap_summary,
+            )
+        }, 0);
+
+        let mut start_summary = RuntimeProcessStartSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_start_process(handle, 64, &mut start_summary)
+        }, 0);
+        assert_eq!(start_summary.stop_kind, 1, "NOP; RET must return to the private sentinel");
+        assert_eq!(start_summary.steps, 2);
+        assert_eq!(start_summary.guest_rip, 0xFFFF_FFFF_FFFF_FFF0);
+        assert_eq!(start_summary.guest_rsp, bootstrap_summary.stack_base + bootstrap_summary.stack_size - 8);
+
+        // The EXE entry point is one-shot and must never be dispatched twice.
+        assert_eq!(unsafe {
+            surroundead_runtime_start_process(handle, 64, &mut start_summary)
+        }, 1);
+        unsafe { surroundead_runtime_destroy(handle); }
+    }
+
 }
 
 /// Android builds omit Unicorn until its native C backend is cross-built for ARM64.
