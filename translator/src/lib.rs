@@ -1221,6 +1221,7 @@ pub unsafe extern "C" fn surroundead_runtime_start_process(
             dispatcher::DispatchStop::CodeEnd { rip, steps } => (3, rip, steps),
             dispatcher::DispatchStop::InstructionBudgetExhausted { rip, steps } => (4, rip, steps),
         };
+        runtime.process_resume_allowed = stop_kind == 4;
         std::ptr::write(output, RuntimeProcessStartSummary {
             stop_kind,
             reserved: 0,
