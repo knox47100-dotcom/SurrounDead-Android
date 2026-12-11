@@ -963,3 +963,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added the matching JNI C++ declaration/bridge that accepts arrays of module names, file descriptors and sizes, reads bounded file contents, and returns a textual load summary. Declared the matching Kotlin external method. The SAF scanner does not yet discover/collect the recursive DLL closure or call this method; that remains the next Android integration task.
 - Initial CI caught one type mismatch in the root entry-point summary (`u64` vs `Option<u64>`); corrected it by mapping the module result directly. CI for the corrected FFI and JNI integration is running; do not mark this milestone validated until all workflows complete.
 - No guest code is executed and no playable APK/game launch is claimed.
+
+
+## SAF-to-module-set integration (2026-12-11)
+
+- MainActivity now takes the already-discovered reachable PE dependency closure from `RuntimePreflight.scan`, opens each module through the existing read-only SAF API, and passes basenames + file descriptors + exact sizes through the new JNI module-set method. Descriptors are closed in a `finally` block on both success and failure.
+- Added an Android-side safety gate: at most 256 modules, each at least 256 bytes and at most 256 MiB, aggregate file bytes at most 256 MiB. Larger closures are rejected with an explicit message instead of risking an uncontrolled allocation on the low-RAM target. No game files are copied or modified on disk.
+- The native C++ bridge reads the bounded descriptors, constructs the C ABI records, and calls the transactional Rust loader. Root EXE and reachable DLLs are now passed together rather than mapping only the root executable.
+- Rust host/native CI for the FFI + its regression tests completed successfully on the preceding source commit. The Android/JNI workflow for the current Kotlin/C++ wiring is still pending; do not claim the device-side integration validated until it completes.
+- The module set is mapped and retained only. It still does not prepare a full Windows process environment, execute TLS/DllMain or the EXE entry point, translate the complete x64 ISA, or launch Unreal/gameplay.
