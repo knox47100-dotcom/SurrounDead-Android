@@ -762,3 +762,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Hardened process/thread attach failure handling: previously committed modules are now unwound in reverse order on a later attach failure; successful rollback removes the matching lifecycle state.
 - These tests exercise coordinator bookkeeping with modules that have no TLS template or DllMain entrypoint. They do not yet prove callback execution order against real PE DLLs, loader-lock behavior, re-entrancy, or dynamic LoadLibrary integration.
 - Source commits: `3797693a5e265073b0d9bc4b3c32d065ee6841cc`, `3f6fb8300bc78c440c503b644dc3c4c09fda5778`, `39092ae11d6a641180f3eb19a90dbd43fe858eda`, and `b51747a55914c5c2f07fcbe7af3b8558bd08cf13`. CI pending. Stage 1 remains OPEN.
+
+
+## 109. DLL lifecycle batch validation and CI compile correction (2026-12-11)
+
+- The first CI run for the lifecycle coordinator exposed a Rust type-inference defect in the thread-attach rollback list (Vec<str>); the rollback collection is now explicitly Vec<String>.
+- Added whole-batch preflight for process attach, process detach, thread attach, and thread detach. Duplicate module names and missing/duplicate lifecycle states are rejected before any guest callback or TLS allocation occurs, preventing invalid later entries from leaving earlier modules partially changed.
+- Added a regression test proving that a duplicate process-attach batch is rejected without marking any module attached.
+- This is a lifecycle correctness/compile fix, not evidence that the full runtime builds yet. Fresh CI for commit 01e66770ee5e1a5aee0296db5e4108c6adfbea38 has not yet returned. Stage 1 remains OPEN.
