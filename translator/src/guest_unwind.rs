@@ -696,6 +696,164 @@ fn advance_rsp(thread: &mut GuestThreadContext, amount: u64) -> Result<(), Guest
     thread.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)
 }
 
+
+/// One validated MSVC x64 SCOPE_TABLE record used by __C_specific_handler.
+/// All addresses are image-relative RVAs, never host pointers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestSehScope {
+    pub begin_rva: u32,
+    pub end_rva: u32,
+    /// Filter funclet RVA; zero denotes a cleanup/finally or catch-all record.
+    pub filter_rva: u32,
+    /// Continuation/landing-pad RVA; zero denotes a cleanup-only record.
+    pub jump_target_rva: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestSehScopeKind {
+    Filter,
+    Finally,
+    CatchAll,
+}
+
+impl GuestSehScope {
+    pub fn kind(self) -> GuestSehScopeKind {
+        match (self.filter_rva, self.jump_target_rva) {
+            (0, 0) => GuestSehScopeKind::Finally,
+            (0, _) => GuestSehScopeKind::CatchAll,
+            _ => GuestSehScopeKind::Filter,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestSehScopeTableError {
+    MissingHandlerData,
+    Truncated,
+    TooManyScopes,
+    EmptyOrReversedRange,
+    ScopeOutsideFunction,
+    FilterOutsideImage,
+    JumpTargetOutsideFunction,
+    AddressOverflow,
+}
+
+fn read_scope_u32(image: &[u8], offset: usize) -> Result<u32, GuestSehScopeTableError> {
+    let end = offset.checked_add(4).ok_or(GuestSehScopeTableError::AddressOverflow)?;
+    let bytes = image.get(offset..end).ok_or(GuestSehScopeTableError::Truncated)?;
+    Ok(u32::from_le_bytes(bytes.try_into().expect("four-byte slice")))
+}
+
+/// Parse the x64 MSVC SCOPE_TABLE consumed by __C_specific_handler.
+///
+/// The table begins with a u32 count followed by 16-byte records:
+/// BeginAddress, EndAddress, HandlerAddress, JumpTarget. All are RVAs
+/// relative to the image base. The parser is bounded and validates every
+/// scope against the owning RUNTIME_FUNCTION before exposing any record.
+/// This is metadata validation only; filter/finally funclets are not invoked.
+pub fn parse_guest_seh_scope_table(
+    image: &[u8],
+    handler_data_rva: Option<u32>,
+    function: RuntimeFunction,
+    max_scopes: usize,
+) -> Result<Vec<GuestSehScope>, GuestSehScopeTableError> {
+    let table_rva = handler_data_rva.ok_or(GuestSehScopeTableError::MissingHandlerData)?;
+    let table = usize::try_from(table_rva).map_err(|_| GuestSehScopeTableError::AddressOverflow)?;
+    let count = usize::try_from(read_scope_u32(image, table)?)
+        .map_err(|_| GuestSehScopeTableError::AddressOverflow)?;
+    if count > max_scopes {
+        return Err(GuestSehScopeTableError::TooManyScopes);
+    }
+    let records_start = table.checked_add(4).ok_or(GuestSehScopeTableError::AddressOverflow)?;
+    let records_bytes = count.checked_mul(16).ok_or(GuestSehScopeTableError::AddressOverflow)?;
+    let records_end = records_start.checked_add(records_bytes)
+        .ok_or(GuestSehScopeTableError::AddressOverflow)?;
+    if records_end > image.len() {
+        return Err(GuestSehScopeTableError::Truncated);
+    }
+
+    let mut scopes = Vec::with_capacity(count);
+    for index in 0..count {
+        let offset = records_start.checked_add(index.checked_mul(16)
+            .ok_or(GuestSehScopeTableError::AddressOverflow)?)
+            .ok_or(GuestSehScopeTableError::AddressOverflow)?;
+        let scope = GuestSehScope {
+            begin_rva: read_scope_u32(image, offset)?,
+            end_rva: read_scope_u32(image, offset + 4)?,
+            filter_rva: read_scope_u32(image, offset + 8)?,
+            jump_target_rva: read_scope_u32(image, offset + 12)?,
+        };
+        if scope.begin_rva >= scope.end_rva {
+            return Err(GuestSehScopeTableError::EmptyOrReversedRange);
+        }
+        if scope.begin_rva < function.begin_rva || scope.end_rva > function.end_rva {
+            return Err(GuestSehScopeTableError::ScopeOutsideFunction);
+        }
+        if scope.filter_rva != 0 && scope.filter_rva as u64 >= image.len() as u64 {
+            return Err(GuestSehScopeTableError::FilterOutsideImage);
+        }
+        if scope.jump_target_rva != 0
+            && (scope.jump_target_rva < function.begin_rva
+                || scope.jump_target_rva >= function.end_rva)
+        {
+            return Err(GuestSehScopeTableError::JumpTargetOutsideFunction);
+        }
+        scopes.push(scope);
+    }
+    Ok(scopes)
+}
+
+    #[test]
+    fn parses_and_classifies_bounded_msvc_seh_scope_table() {
+        let mut image = vec![0u8; 0x200];
+        // Count=3; filter, finally, and catch-all records.
+        image[0x100..0x104].copy_from_slice(&3u32.to_le_bytes());
+        let records = [
+            (0x20u32, 0x30u32, 0xA0u32, 0x40u32),
+            (0x30, 0x38, 0, 0),
+            (0x38, 0x50, 0, 0x48),
+        ];
+        for (i, (begin, end, filter, jump)) in records.into_iter().enumerate() {
+            let at = 0x104 + i * 16;
+            image[at..at + 4].copy_from_slice(&begin.to_le_bytes());
+            image[at + 4..at + 8].copy_from_slice(&end.to_le_bytes());
+            image[at + 8..at + 12].copy_from_slice(&filter.to_le_bytes());
+            image[at + 12..at + 16].copy_from_slice(&jump.to_le_bytes());
+        }
+        let parsed = parse_guest_seh_scope_table(
+            &image, Some(0x100),
+            RuntimeFunction { begin_rva: 0x20, end_rva: 0x60, unwind_info_rva: 0x80 },
+            8,
+        ).unwrap();
+        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed[0].kind(), GuestSehScopeKind::Filter);
+        assert_eq!(parsed[1].kind(), GuestSehScopeKind::Finally);
+        assert_eq!(parsed[2].kind(), GuestSehScopeKind::CatchAll);
+    }
+
+    #[test]
+    fn seh_scope_table_rejects_truncation_limits_and_out_of_function_targets() {
+        let mut image = vec![0u8; 0x120];
+        image[0x100..0x104].copy_from_slice(&1u32.to_le_bytes());
+        let function = RuntimeFunction { begin_rva: 0x20, end_rva: 0x60, unwind_info_rva: 0x80 };
+        assert_eq!(
+            parse_guest_seh_scope_table(&image, Some(0x100), function, 0),
+            Err(GuestSehScopeTableError::TooManyScopes),
+        );
+        assert_eq!(
+            parse_guest_seh_scope_table(&image, Some(0x11C), function, 8),
+            Err(GuestSehScopeTableError::Truncated),
+        );
+        image[0x104..0x108].copy_from_slice(&0x10u32.to_le_bytes());
+        image[0x108..0x10C].copy_from_slice(&0x30u32.to_le_bytes());
+        image[0x10C..0x110].copy_from_slice(&0u32.to_le_bytes());
+        image[0x110..0x114].copy_from_slice(&0u32.to_le_bytes());
+        assert_eq!(
+            parse_guest_seh_scope_table(&image, Some(0x100), function, 8),
+            Err(GuestSehScopeTableError::ScopeOutsideFunction),
+        );
+    }
+
 #[cfg(test)]
 mod tests {
     use super::*;
