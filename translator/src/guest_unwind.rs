@@ -1,8 +1,9 @@
 //! Guest-side registration and lookup of Windows x64 .pdata / UNWIND_INFO.
 //!
-//! This stores validated unwind metadata for a loaded guest image. It does not
-//! execute prolog unwind operations, restore registers, dispatch SEH handlers,
-//! or implement language-specific exception personalities.
+//! This stores validated unwind metadata and applies the supported Windows x64
+//! frame-unwind operations to guest register/stack state. It is not a complete
+//! Windows unwinder: epilogue handling, all version-2 forms, ContextPointers,
+//! SEH dispatch, and language-specific exception personalities are not implemented.
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{parse_runtime_function_table_report, RuntimeFunction};
