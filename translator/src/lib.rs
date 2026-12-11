@@ -1105,7 +1105,7 @@ mod android_ffi_tests {
         let pe_handle = surroundead_runtime_create();
         assert_eq!(unsafe {
             surroundead_runtime_load_pe(
-                pe_handle, bytes.as_ptr(), bytes.len(), 0x1_5000_0000, &mut pe_summary,
+                pe_handle, bytes.as_ptr(), bytes.len(), 0x1_4000_0000, &mut pe_summary,
             )
         }, 0);
         assert_eq!(unsafe {
