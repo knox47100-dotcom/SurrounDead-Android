@@ -212,3 +212,76 @@ fn normalize(name: &str) -> String {
     if !value.ends_with(".dll") && !value.ends_with(".exe") { value.push_str(".dll"); }
     value
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guest_memory::GuestMemoryAccess;
+    use crate::guest_peb::GuestPebManager;
+    use crate::guest_stack::GuestStack;
+    use crate::guest_thread::ThreadState;
+    use crate::pe_exports::PeExportTable;
+
+    fn thread(id: u32) -> GuestThreadContext {
+        let mut gpr = [0; 16];
+        gpr[4] = 0x8ff8;
+        GuestThreadContext {
+            gpr, rip: 0x2000, rflags: 2, last_error: 0,
+            process_id: 7, thread_id: id,
+            stack: GuestStack::new(0x8000, 0x1000, 0x8ff8).unwrap(),
+            state: ThreadState::Running, exit_code: None,
+        }
+    }
+
+    fn setup() -> (GuestDllRegistry, GuestTebManager, GuestMemory, GuestThreadContext) {
+        let mut memory = GuestMemory::new();
+        memory.map(0x8000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut registry = GuestDllRegistry::new(16);
+        let exports = PeExportTable { ordinal_base: 1, by_name: Default::default(), by_ordinal: Default::default() };
+        registry.register_module("core.dll", 0x1000_0000, 0x1000, exports.clone()).unwrap();
+        registry.register_module("game.dll", 0x1001_0000, 0x1000, exports).unwrap();
+        let mut tebs = GuestTebManager::new(0x7000_0000, 32);
+        tebs.create_thread(3, 7, 0x9000, 0x8000, &mut memory).unwrap();
+        (registry, tebs, memory, thread(3))
+    }
+
+    #[test]
+    fn process_attach_and_detach_track_dependency_order_without_tls_modules() {
+        let (registry, tebs, mut memory, mut cpu) = setup();
+        let mut tls = GuestTlsManager::default();
+        let mut lifecycle = GuestDllLifecycle::new();
+        let program = GuestProgram::new();
+        let modules = vec!["core.dll".to_owned(), "game.dll".to_owned()];
+        lifecycle.process_attach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        assert!(lifecycle.process_is_attached("CORE"));
+        assert!(lifecycle.process_is_attached("game.dll"));
+        lifecycle.process_detach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        assert!(!lifecycle.process_is_attached("core.dll"));
+        assert!(!lifecycle.process_is_attached("game.dll"));
+    }
+
+    #[test]
+    fn thread_attach_requires_process_attach_and_is_reversible() {
+        let (registry, tebs, mut memory, mut cpu) = setup();
+        let mut tls = GuestTlsManager::default();
+        let mut lifecycle = GuestDllLifecycle::new();
+        let program = GuestProgram::new();
+        let modules = vec!["core.dll".to_owned(), "game.dll".to_owned()];
+        assert!(matches!(
+            lifecycle.thread_attach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+                &mut memory, &program, 16),
+            Err(GuestDllLifecycleError::MissingProcessAttach(_))
+        ));
+        lifecycle.process_attach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        lifecycle.thread_attach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        assert!(lifecycle.thread_is_attached("game", 3));
+        lifecycle.thread_detach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        assert!(!lifecycle.thread_is_attached("game.dll", 3));
+    }
+}
