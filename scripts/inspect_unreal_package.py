@@ -16,6 +16,10 @@ from pathlib import Path
 from typing import Any
 
 PAK_MAGIC = 0x5A6F12E1
+UTOC_MAGIC = b"-==--==--==--==-"
+UTOC_HEADER_SIZE = 144
+MAX_UTOC_ENTRIES = 4_000_000
+MAX_UTOC_BLOCKS = 4_000_000
 GAME_EXTENSIONS = {".pak", ".utoc", ".ucas", ".uasset", ".umap", ".ubulk", ".uexp"}
 EXECUTABLE_SUFFIXES = {".exe", ".dll"}
 SOURCE_CODE_SUFFIXES = {".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".inl", ".cs"}
@@ -52,6 +56,81 @@ def has_pak_footer_magic(path: Path) -> bool:
         return struct.pack("<I", PAK_MAGIC) in tail
     except OSError:
         return False
+
+
+
+def inspect_iostore_header(path: Path) -> dict[str, Any]:
+    """Read only the fixed 144-byte IoStore TOC header; never reads UCAS payloads."""
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(UTOC_HEADER_SIZE)
+        size = path.stat().st_size
+    except OSError as exc:
+        return {"path": path.name, "valid_header": False, "error": type(exc).__name__}
+    result: dict[str, Any] = {"path": path.name, "size_bytes": size, "valid_header": False}
+    if len(header) != UTOC_HEADER_SIZE:
+        result["error"] = "truncated_header"
+        return result
+    if header[:16] != UTOC_MAGIC:
+        result["error"] = "bad_magic"
+        return result
+
+    version = header[16]
+    header_size, entries, blocks, block_entry_size, method_count, method_len, block_size, dir_size, partitions = struct.unpack_from("<9I", header, 20)
+    flags = header[80]
+    encryption_method = header[81]
+    perfect_hash_count = struct.unpack_from("<I", header, 84)[0]
+    partition_size = struct.unpack_from("<Q", header, 88)[0]
+    overflow_count = struct.unpack_from("<I", header, 96)[0]
+    problems = []
+    if not 1 <= version <= 10:
+        problems.append("unsupported_version")
+    if header_size != UTOC_HEADER_SIZE:
+        problems.append("invalid_header_size")
+    if block_entry_size != 12:
+        problems.append("invalid_compressed_block_entry_size")
+    if entries > MAX_UTOC_ENTRIES:
+        problems.append("entry_count_exceeds_limit")
+    if blocks > MAX_UTOC_BLOCKS:
+        problems.append("compressed_block_count_exceeds_limit")
+    if method_count > 64 or method_len > 64 or (method_count and method_len == 0):
+        problems.append("invalid_compression_method_table")
+    if block_size == 0:
+        problems.append("invalid_compression_block_size")
+    if flags & ~0x1F:
+        problems.append("unknown_container_flags")
+    if dir_size > 256 * 1024 * 1024:
+        problems.append("directory_index_exceeds_limit")
+    if version >= 3 and (partitions == 0 or partition_size == 0):
+        problems.append("invalid_partition_metadata")
+    if version < 4 and perfect_hash_count:
+        problems.append("unexpected_perfect_hash_count")
+    if version < 5 and overflow_count:
+        problems.append("unexpected_hash_overflow_count")
+    if version < 10 and encryption_method:
+        problems.append("unexpected_encryption_method")
+    if version >= 10 and encryption_method > 2:
+        problems.append("unknown_encryption_method")
+
+    result.update({
+        "valid_header": not problems,
+        "version": version,
+        "entry_count": entries,
+        "compressed_block_count": blocks,
+        "compression_block_size": block_size,
+        "compression_method_name_count": method_count,
+        "directory_index_size": dir_size,
+        "partition_count": partitions if version >= 3 else 1,
+        "partition_size": partition_size if version >= 3 else None,
+        "container_flags": flags,
+        "encrypted": bool(flags & 0x02),
+        "signed": bool(flags & 0x04),
+        "indexed": bool(flags & 0x08),
+        "encryption_method": encryption_method if version >= 10 else 0,
+        "problems": problems,
+        "inspection_scope": "fixed_header_only",
+    })
+    return result
 
 
 def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
@@ -106,6 +185,8 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
     executables = [p for p in files if p.suffix.lower() == ".exe"]
     pak_files = [p for p in files if p.suffix.lower() == ".pak"]
     containers = [p for p in files if p.suffix.lower() in {".utoc", ".ucas"}]
+    utoc_files = [p for p in files if p.suffix.lower() == ".utoc"]
+    ucas_files = [p for p in files if p.suffix.lower() == ".ucas"]
     loose_assets = [p for p in files if p.suffix.lower() in {".uasset", ".umap", ".ubulk", ".uexp"}]
     android_libraries = [p for p in files if p.suffix.lower() == ".so"]
 
@@ -144,6 +225,21 @@ def inspect(root: Path, include_hashes: bool = False) -> dict[str, Any]:
         "io_store_containers": [
             {"path": rel(p), "size_bytes": p.stat().st_size}
             for p in containers
+        ],
+        "io_store_toc_headers": [
+            {**inspect_iostore_header(p), "path": rel(p)}
+            for p in utoc_files[:200]
+        ],
+        "io_store_pairs": [
+            {
+                "utoc": rel(toc),
+                "ucas_candidates": [
+                    rel(data) for data in ucas_files
+                    if data.parent == toc.parent
+                    and (data.stem == toc.stem or data.stem.startswith(toc.stem + "_s"))
+                ],
+            }
+            for toc in utoc_files[:200]
         ],
         "loose_unreal_assets": [
             {"path": rel(p), "size_bytes": p.stat().st_size}
