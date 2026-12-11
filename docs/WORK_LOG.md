@@ -1397,3 +1397,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Después se añadió `_strdup`/`strdup` y `_wcsdup`/`wcsdup` como duplicación de cadenas invitadas en el heap del proceso, con liberación del bloque si falla la escritura. Commits `bc579ef94fd92dbcdd966279315efa14688bd722`, `132ac007a6c46e6cd707ac9ced4de225959a8d6f` y `9d91fc0a866ad20ad4e7ec7e2da68658fc6e9e89`.
 - La verificación de la revisión más reciente que incluye duplicación de cadenas está pendiente: push runs `48809699493` (Android/JNI + tests Rust), `48809699357` (decoder/tests) y `48809699511` (native research).
 - El PASS 362/362 anterior valida la revisión previa al añadido strdup, no debe extrapolarse a los commits posteriores hasta que termine la nueva CI.
+
+
+### Bloque 4 — runtime matemático UCRT mediante XMM (2026-12-11)
+
+- Se amplió el dispatcher para las funciones escalares observadas de CRT matemático: variantes f32/f64 de `sin`, `cos`, `sqrt`, `fabs`, `log`, `exp`, `pow`, `acos`, `asin`, `tan`, `atan`, más `_finite`.
+- Los argumentos y retornos de punto flotante se leen/escriben en el estado XMM invitado (almacenado en los registros YMM), respetando la convención Windows x64 para estos casos. No se convierten punteros ni registros invitados en punteros del host.
+- Se añadieron bindings y tests de dispatch para sin f64, powf, _finite y acosf. Los servicios implementan un subconjunto escalar de libm; no equivalen a la UCRT completa ni a su comportamiento de locale/errno/excepciones.
+- Commits: `bb6bf52610195cd2b3ec021ea2f2828c28e86e36`, `90d59c50eb6e4abffbc81c099ef3c041c0741760`, `a7d7536a0a578abf851c95aa7891b2463c7fcbd0`, `b6fd4343e6a9a6790202b76c1c91efb1edaef26a`, `bca6a198682ce8db7e6f47286243b96b01576363`, `f3fbe67565153ef20b9a15150fe593512177023a`.
+- CI de esta ampliación sigue pendiente; el último PASS 362/362 corresponde al commit anterior `9570ae2...` y no cubre este código nuevo.
