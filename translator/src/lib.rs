@@ -1275,6 +1275,8 @@ pub unsafe extern "C" fn surroundead_runtime_resume_process(
             &module_set.dll_registry, gs_base,
         ) { Ok(value) => value, Err(_) => return 2 };
         let (stop_kind, stop_target, steps) = match stop {
+            dispatcher::DispatchStop::ExternalTarget { target, steps } if target == 0xFFFF_FFFF_FFFF_FFF0 =>
+                (1, target, steps),
             dispatcher::DispatchStop::ExternalTarget { target, steps } => (2, target, steps),
             dispatcher::DispatchStop::CodeEnd { rip, steps } => (3, rip, steps),
             dispatcher::DispatchStop::InstructionBudgetExhausted { rip, steps } => (4, rip, steps),
