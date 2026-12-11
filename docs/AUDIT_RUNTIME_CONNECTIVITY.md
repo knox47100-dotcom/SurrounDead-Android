@@ -29,3 +29,34 @@ Este chat no modificó `win32_services.rs` porque el archivo está dentro del tr
 
 ## Estado de validación
 Auditoría estática únicamente. No se ejecutaron tests Rust, build ARM64, JNI ni CI en esta continuación; no se declara el hallazgo corregido ni validado.
+
+
+## Segundo hallazgo: API Set v6 no llega al cargador general de PE
+
+Archivos auditados:
+- `translator/src/guest_dll_registry.rs`: existen `resolve_imports_with_api_set` y `resolve_imports_from_peb`.
+- `translator/src/guest_pe_loader.rs`: `load_pe_image_with_dlls_at` resuelve importaciones no cubiertas por el allowlist usando `dlls.resolve_imports(...)`.
+- `translator/src/guest_module_set_loader.rs`: registra exportaciones y llama al cargador sin suministrar un namespace API Set.
+
+### Consecuencia
+El cargador de PE no usa las rutas de resolución API Set disponibles. Para una importación no interceptada por `Win32ImportRegistry::build_supported_at`, un contrato `api-ms-win-*` o `ext-ms-win-*` se trata como nombre literal de DLL y se busca directamente en el registro. Si el contrato no fue registrado como módulo, la carga falla aunque el namespace del PEB pudiera traducirlo a un host DLL ya cargado.
+
+La allowlist CRT puede ocultar el problema para los nombres concretos que intercepta, pero no resuelve contratos generales ni los contratos futuros/no contemplados.
+
+### Corrección arquitectónica propuesta
+1. Hacer que la fase de carga reciba una referencia explícita y validada a `ApiSetNamespaceV6` (o una abstracción de resolución equivalente).
+2. Para cada importación no resuelta por un servicio Win32, traducir contratos API Set antes de buscar exportaciones en `GuestDllRegistry`.
+3. Mantener la resolución de forwarders usando el mismo namespace y el módulo importador correcto.
+4. No resolver contratos a DLLs host del sistema Android; solo a módulos invitados que ya estén registrados/cargados.
+5. Si no existe namespace o el host DLL invitado no está disponible, fallar de forma explícita y atómica; no fingir que la importación quedó satisfecha.
+
+### Pruebas necesarias
+1. Importación normal por nombre desde un contrato API Set se resuelve a un módulo host invitado registrado.
+2. Importación por ordinal desde un contrato API Set se resuelve correctamente.
+3. Contrato desconocido falla antes de mapear o deja rollback completo.
+4. Forwarder que apunta a un contrato API Set se resuelve con el namespace suministrado.
+5. Un contrato API Set que traduce a un host DLL no registrado falla cerrado.
+6. Las importaciones CRT interceptadas por servicios mantienen su comportamiento y no duplican bindings.
+
+### Estado
+Hallazgo estático confirmado por el camino de llamadas. No se modificó código del bloque 4/5. Requiere integración por el propietario del cargador y pruebas Rust/CI.
