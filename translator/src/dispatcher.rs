@@ -478,7 +478,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = entry_point;
-        let result = match self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, dll_registry) {
+        let result = match self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, dll_registry, None) {
             Ok(result) => result,
             Err(error) => { *thread = original; return Err(error); }
         };
@@ -585,6 +585,7 @@ impl GuestProgram {
         mut heaps: Option<&mut GuestHeapManager>,
         gs_base: Option<u64>,
         dll_registry: Option<&crate::guest_dll_registry::GuestDllRegistry>,
+        unwind_registry: Option<&crate::guest_unwind::GuestUnwindRegistry>,
     ) -> Result<DispatchStop, DispatchError> {
         let mut steps = 0u64;
         while steps < instruction_budget {
