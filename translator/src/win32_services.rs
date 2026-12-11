@@ -1755,14 +1755,13 @@ mod tests {
 
         let mut memory = stack_memory();
         memory.map(0x8000, 0x100, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
-        memory.map(0x9000, 0x100, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.map(0xA000, 0x4d0, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
-        memory.write_u64(0x9000, 0xFEED_BEEF).unwrap();
+        memory.write_u64(0x7800, 0xFEED_BEEF).unwrap();
 
         let mut context = vec![0u8; X64_CONTEXT_SIZE];
         put_context_u64(&mut context, 0x78, 0x1111); // RAX
         put_context_u64(&mut context, 0x80, 0x2222); // RCX
-        put_context_u64(&mut context, X64_CONTEXT_RSP, 0x9000);
+        put_context_u64(&mut context, X64_CONTEXT_RSP, 0x7800);
         put_context_u64(&mut context, X64_CONTEXT_RIP, 0x100012);
         context[X64_CONTEXT_EFLAGS..X64_CONTEXT_EFLAGS + 4].copy_from_slice(&2u32.to_le_bytes());
         context[X64_CONTEXT_MXCSR..X64_CONTEXT_MXCSR + 4].copy_from_slice(&0x1F80u32.to_le_bytes());
@@ -1779,10 +1778,10 @@ mod tests {
 
         let updated = memory.read(0xA000, X64_CONTEXT_SIZE).unwrap();
         assert_eq!(context_u64(&updated, X64_CONTEXT_RIP), 0xFEED_BEEF);
-        assert_eq!(context_u64(&updated, X64_CONTEXT_RSP), 0x9008);
+        assert_eq!(context_u64(&updated, X64_CONTEXT_RSP), 0x7808);
         assert_eq!(context_u64(&updated, 0x78), 0x1111);
         assert_eq!(context_u64(&updated, 0x80), 0x2222);
-        assert_eq!(memory.read_u64(0x9800), Ok(0x9000));
+        assert_eq!(memory.read_u64(0x9800), Ok(0x7800));
         assert_eq!(cpu.gpr[0], 0); // no language handler requested
         assert_eq!(cpu.rip, 0x1234); // bridge returns to the guest caller
     }
