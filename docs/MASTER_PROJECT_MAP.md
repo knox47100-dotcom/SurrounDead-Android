@@ -1049,3 +1049,12 @@ The runtime now rejects mixed standalone/module-set loads and duplicate module-s
 **Not yet integrated:** loaded PE executable sections are not yet converted into a dispatcher GuestProgram; there is no complete process-session owner for PEB/TEB/TLS, thread stack/context and Win32 services; TLS callbacks, DllMain and the EXE entry point remain intentionally uncalled. Therefore this is a validated source/JNI loading milestone, not a runnable Windows process and not a playable SurrounDead port. APK packaging and device launch remain future gates.
 
 **Next engineering task:** derive executable-only code regions from validated PE section metadata and map them into the dispatcher without copying data sections as code. Add fixture tests for section permissions, bounds and entry-point containment before wiring process initialization.
+
+
+### Executable code-map integration checkpoint — 2026-12-11
+
+A bounded dispatcher code map can now be derived from already mapped PE images. It includes only read+execute and non-writable regions, validates mapped-region ownership/ranges, checks that nonzero entry points reside in executable code, and enforces a 128 MiB aggregate copy budget. Header/data regions are excluded. The persistent module-set runtime retains this map together with its DLL registry and guest memory; a failed map build rolls back the module set.
+
+This is a code-map integration milestone only. The interpreter remains a limited x64 subset. The session still lacks a fully initialized Windows process environment and scheduler. PEB/TEB population, dynamic TLS lifecycle, callbacks, DllMain, exception startup path and the EXE entry point remain gated; no game code is being started. The code map duplicates executable bytes, so actual memory feasibility must be profiled against the device before increasing its cap.
+
+Commits: `5807553` (mapped region size API), `6379851` (validated executable-only GuestProgram builder), `114d1ce` (persistent module-set session owns the map). CI for `114d1ce` is pending. Next block: process/thread bootstrap composition—bounded guest stack reservation, TEB/PEB structures and per-thread TLS vector wiring—without invoking guest startup callbacks until all required invariants and import services are implemented.
