@@ -1738,16 +1738,27 @@ mod android_ffi_tests {
 
         let mut start_summary = RuntimeProcessStartSummary::default();
         assert_eq!(unsafe {
-            surroundead_runtime_start_process(handle, 64, &mut start_summary)
+            surroundead_runtime_start_process(handle, 1, &mut start_summary)
         }, 0);
-        assert_eq!(start_summary.stop_kind, 1, "NOP; RET must return to the private sentinel");
-        assert_eq!(start_summary.steps, 2);
+        assert_eq!(start_summary.stop_kind, 4, "one instruction must stop between NOP and RET");
+        assert_eq!(start_summary.steps, 1);
+        assert_eq!(start_summary.guest_rip, module_summary.root_entry_point + 1);
+
+        // Resume continues the retained initial thread and consumes RET exactly once.
+        assert_eq!(unsafe {
+            surroundead_runtime_resume_process(handle, 8, &mut start_summary)
+        }, 0);
+        assert_eq!(start_summary.stop_kind, 1, "RET must return to the private sentinel");
+        assert_eq!(start_summary.steps, 1);
         assert_eq!(start_summary.guest_rip, 0xFFFF_FFFF_FFFF_FFF0);
         assert_eq!(start_summary.guest_rsp, bootstrap_summary.stack_base + bootstrap_summary.stack_size - 0x20);
 
-        // The EXE entry point is one-shot and must never be dispatched twice.
+        // A returned entry point cannot be resumed or dispatched a second time.
         assert_eq!(unsafe {
-            surroundead_runtime_start_process(handle, 64, &mut start_summary)
+            surroundead_runtime_resume_process(handle, 8, &mut start_summary)
+        }, 1);
+        assert_eq!(unsafe {
+            surroundead_runtime_start_process(handle, 8, &mut start_summary)
         }, 1);
         unsafe { surroundead_runtime_destroy(handle); }
     }
