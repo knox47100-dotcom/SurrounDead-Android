@@ -901,3 +901,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - This completes only the persistent root-image session boundary. It does not yet load recursive DLLs, expose guest-memory reads/dispatch, run TLS/DllMain, execute the entry point, or start SurrounDead. No APK is claimed.
 - Next single task: replace root-only preflight mapping with a bounded SAF-backed recursive DLL provider feeding the same persistent runtime handle, while keeping file-size and aggregate memory ceilings explicit.
 - CI status at log time: queued; no result claimed until workflows finish.
+
+
+### 2026-12-11 — bounded x64 NOT register translation
+
+- Added a narrow NOT register-only form to the bounded x64-to-AArch64 function translator. It emits AArch64 ORN with the destination register as the inverted source and zero register as the other source, for both 64-bit and 32-bit GPRs.
+- This lowering preserves the x86 requirement that NOT leaves arithmetic flags unchanged; the emitted ORN does not modify AArch64 NZCV. The translator rejects memory NOT and unsupported register widths.
+- Added exact-word regression coverage for NOT RAX, NOT R9D, the instruction count, and rejection of memory NOT. This is a source-level implementation; the CI run for commit ee18e732b87ff4fb94e89247adf61e018c0d981a is queued (run 48689527041) and has not passed yet.
+- This does not provide complete x64 execution, memory-write fault handling, SIMD, atomics, Windows/Unreal APIs, Pak/VFS, rendering, or game startup. Do not count this isolated opcode as a playable-port milestone.
+- Next single task after CI: inspect the next unsupported-opcode evidence and choose one semantics-preserving bounded lowering; do not expand NOT to memory operands until translated memory writes use the guest-memory/protection runtime.
