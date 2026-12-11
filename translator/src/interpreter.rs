@@ -354,6 +354,31 @@ fn step_inner(
             _ => return Err(InterpreterError::UnsupportedInstruction),
         }
         thread.rip = next_ip;
+    } else if ins.mnemonic() == Mnemonic::Neg && ins.op_count() == 1 {
+        match ins.op0_kind() {
+            OpKind::Register => {
+                let (dst, width, operand) = read_register(thread, ins.op0_register())?;
+                let mut flags = X64Flags::from_bits(thread.rflags);
+                let result = flags.neg(operand, width)?;
+                write_register(thread, dst, width, result)?;
+                thread.rflags = flags.bits();
+            }
+            OpKind::Memory => {
+                let width = memory_width(ins.memory_size())
+                    .ok_or(InterpreterError::UnsupportedInstruction)?;
+                let address = effective_address(thread, &ins, gs_base)?;
+                let memory = memory.as_deref_mut()
+                    .ok_or(InterpreterError::UnsupportedInstruction)?;
+                let operand = read_memory_value(memory, address, width)?;
+                let mut flags = X64Flags::from_bits(thread.rflags);
+                let result = flags.neg(operand, width)?;
+                // Commit flags only after the checked guest-memory write succeeds.
+                write_memory_value(memory, address, width, result)?;
+                thread.rflags = flags.bits();
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        }
+        thread.rip = next_ip;
     } else if matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub)
         && ins.op_count() == 2
     {
@@ -721,6 +746,58 @@ mod tests {
         assert_eq!(cpu.gpr[0], 0xFFFF_FFFF_FFFF_FFFF); // CDQE sign-extends.
         assert_eq!(step(&mut cpu, &code, 0x3000), Ok(StepOutcome::CodeRangeEnd));
         assert_eq!(cpu.gpr[2], 0xFFFF_FFFF_FFFF_FFFF);
+    }
+
+    #[test]
+    fn executes_register_neg_with_width_correct_results_and_x86_flags() {
+        // neg rax; neg r9d; neg al
+        let mut cpu = thread(0x3800);
+        cpu.gpr[0] = 5;
+        let neg_rax = [0x48, 0xF7, 0xD8];
+        assert_eq!(step(&mut cpu, &neg_rax, 0x3800), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], u64::MAX - 4);
+        assert_ne!(cpu.rflags & 1, 0); // NEG of nonzero sets CF.
+        assert_ne!(cpu.rflags & (1 << 7), 0); // Negative result sets SF.
+
+        cpu.rip = 0x3810;
+        cpu.gpr[9] = 0x8000_0000;
+        let neg_r9d = [0x41, 0xF7, 0xD9];
+        assert_eq!(step(&mut cpu, &neg_r9d, 0x3810), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[9], 0x8000_0000); // 32-bit write zero-extends the same bit pattern.
+        assert_ne!(cpu.rflags & (1 << 11), 0); // Signed minimum overflows.
+
+        cpu.rip = 0x3820;
+        cpu.gpr[0] = 0x1234_0000_0000_0000;
+        let neg_al = [0xF6, 0xD8];
+        assert_eq!(step(&mut cpu, &neg_al, 0x3820), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x1234_0000_0000_0000); // AL was zero; upper bits preserved.
+        assert_eq!(cpu.rflags & 1, 0);
+        assert_ne!(cpu.rflags & (1 << 6), 0); // ZF set for zero.
+    }
+
+    #[test]
+    fn executes_checked_memory_neg_and_preserves_state_on_write_fault() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xB100, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE,
+            &7u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x3900);
+        cpu.gpr[3] = 0xB100;
+        let neg_qword_ptr_rbx = [0x48, 0xF7, 0x1B];
+        assert_eq!(step_with_memory(&mut cpu, &neg_qword_ptr_rbx, 0x3900, &mut memory),
+            Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB100), Ok(u64::MAX - 6));
+        assert_ne!(cpu.rflags & 1, 0);
+
+        let mut read_only = GuestMemory::new();
+        read_only.map(0xB200, 8, crate::guest_memory::GuestMemoryAccess::READ_ONLY,
+            &9u64.to_le_bytes()).unwrap();
+        cpu.rip = 0x3910;
+        cpu.gpr[3] = 0xB200;
+        let before = cpu.clone();
+        assert_eq!(step_with_memory(&mut cpu, &neg_qword_ptr_rbx, 0x3910, &mut read_only),
+            Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
+        assert_eq!(cpu, before);
+        assert_eq!(read_only.read_u64(0xB200), Ok(9));
     }
 
     #[test]
