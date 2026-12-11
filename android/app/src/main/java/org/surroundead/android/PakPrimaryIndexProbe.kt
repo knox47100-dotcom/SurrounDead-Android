@@ -24,6 +24,7 @@ object PakPrimaryIndexProbe {
         val fullDirectoryIndexSize: Long?,
         val fullDirectoryIndexSha1: ByteArray?,
         val encodedEntriesSize: Int,
+        val encodedEntries: ByteArray,
         val nonEncodedFiles: Int,
         val bytesConsumed: Int
     )
@@ -76,6 +77,11 @@ object PakPrimaryIndexProbe {
             return bytes[position++]
         }
 
+        fun bytes(length: Int): ByteArray {
+            requireRemaining(length)
+            return bytes.copyOfRange(position, position + length).also { position += length }
+        }
+
         fun remaining(): Int = bytes.size - position
 
         private fun requireRemaining(length: Int) {
@@ -118,13 +124,14 @@ object PakPrimaryIndexProbe {
 
             val encodedSize = reader.int32()
             require(encodedSize >= 0 && encodedSize <= reader.remaining() - 4)
-            reader.skip(encodedSize)
+            val encodedEntries = reader.bytes(encodedSize)
             val nonEncodedFiles = reader.int32()
             require(nonEncodedFiles == 0) { "Non-encoded file table is not supported yet." }
             require(reader.remaining() == 0) { "Trailing bytes in primary index." }
 
             Result(mountPoint, entryCount, seed, pathOffset, pathSize,
-                directoryOffset, directorySize, directoryHash, encodedSize, nonEncodedFiles, indexBytes.size)
+                directoryOffset, directorySize, directoryHash, encodedSize, encodedEntries,
+                nonEncodedFiles, indexBytes.size)
         } catch (_: Exception) {
             null
         }
@@ -171,9 +178,19 @@ object PakPrimaryIndexProbe {
             appendLine("Encoded entries: " + parsed.encodedEntriesSize + " bytes")
             appendLine("Non-encoded files: " + parsed.nonEncodedFiles)
             appendLine("Bytes consumidos: " + parsed.bytesConsumed + "/" + bytes.size)
-            appendLine("Índice secundario de rutas: no se decodificó.")
-            append(PakDirectoryIndexProbe.inspect(resolver, uri, footer,
-                parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1))
+            appendLine("Bytes de registros codificados: ${parsed.encodedEntries.size}")
+            val directory = PakDirectoryIndexProbe.parseSecondary(resolver, uri, footer,
+                parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1)
+            if (directory == null) {
+                appendLine("Índice secundario: no validado.")
+            } else {
+                appendLine("Índice secundario SHA-1: válido; rutas: ${directory.locations.size}")
+                val decoded = PakEncodedEntryProbe.decode(parsed.encodedEntries, directory.locations, footer.compressionMethods)
+                appendLine("FPakEntry codificados decodificados: ${decoded.entries.size}/${directory.locations.size}")
+                appendLine("Entradas no compatibles o malformadas: ${decoded.rejected}")
+                decoded.samples.forEach { appendLine(" - ${it.path}: ${it.uncompressedSize} bytes, ${it.compressionMethod}") }
+                append("No se han descomprimido ni extraído los payloads.")
+            }
         }
     }
 
