@@ -114,6 +114,20 @@ impl X64Flags {
         Ok(result)
     }
 
+    /// Update architectural status flags for x86 NEG (0 - operand).
+    /// CF is set iff the original operand was nonzero; OF is set only for
+    /// the most-negative signed value. Other RFLAGS bits are preserved.
+    pub fn neg(&mut self, operand: u64, width: u32) -> Result<u64, FlagError> {
+        let (mask, sign_bit) = Self::width_mask(width)?;
+        let value = operand & mask;
+        let result = value.wrapping_neg() & mask;
+        self.set(CF, value != 0);
+        self.set(AF, ((value ^ result) & 0x10) != 0);
+        self.set(OF, value == sign_bit);
+        self.set_common_result_flags(result, sign_bit);
+        Ok(result)
+    }
+
     /// Update flags for AND/OR/XOR/TEST. AF is architecturally undefined for
     /// these operations, so its previous value is preserved rather than
     /// pretending that x86 defines it.
@@ -188,6 +202,36 @@ mod tests {
         assert_eq!(flags.sub(0x80, 1, 8), Ok(0x7f));
         assert_ne!(flags.bits() & OF, 0);
         assert_eq!(flags.bits() & SF, 0);
+    }
+
+    #[test]
+    fn neg_sets_x86_carry_auxiliary_and_overflow_flags() {
+        let mut flags = X64Flags::from_bits(IF | DF);
+        assert_eq!(flags.neg(0, 8), Ok(0));
+        let zero = flags.bits();
+        assert_eq!(zero & CF, 0);
+        assert_eq!(zero & OF, 0);
+        assert_ne!(zero & ZF, 0);
+        assert_eq!(zero & (IF | DF), IF | DF);
+
+        assert_eq!(flags.neg(1, 8), Ok(0xff));
+        let negative_one = flags.bits();
+        assert_ne!(negative_one & CF, 0);
+        assert_ne!(negative_one & SF, 0);
+        assert_ne!(negative_one & AF, 0);
+        assert_eq!(negative_one & OF, 0);
+        assert_ne!(negative_one & PF, 0);
+
+        assert_eq!(flags.neg(0x80, 8), Ok(0x80));
+        let signed_minimum = flags.bits();
+        assert_ne!(signed_minimum & CF, 0);
+        assert_ne!(signed_minimum & OF, 0);
+        assert_ne!(signed_minimum & SF, 0);
+        assert_eq!(signed_minimum & ZF, 0);
+
+        assert_eq!(flags.neg(0x1_0000_0000, 32), Ok(0));
+        assert_eq!(flags.neg(1, 64), Ok(u64::MAX));
+        assert_eq!(flags.neg(1, 24), Err(FlagError::InvalidOperandWidth));
     }
 
     #[test]
