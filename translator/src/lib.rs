@@ -717,6 +717,97 @@ mod tests {
 }
 
 
+
+/// Stable summary returned when a PE image is mapped into the Rust guest address
+/// space. Guest addresses remain integers; no guest pointer is exposed to C++.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RuntimePeLoadSummary {
+    pub guest_base: u64,
+    pub entry_point: u64,
+    pub image_size: u64,
+    pub mapped_region_count: u64,
+    pub normal_import_count: u64,
+    pub delay_import_count: u64,
+    pub imports_bound: u32,
+    pub reserved: u32,
+}
+
+struct RuntimePeHandle {
+    memory: guest_memory::GuestMemory,
+    loaded: Vec<guest_pe_loader::GuestLoadedPeRuntime>,
+}
+
+/// Create an isolated guest address space for the JNI bridge.
+/// Returns null if allocation panics.
+#[no_mangle]
+pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
+    match std::panic::catch_unwind(|| {
+        Box::into_raw(Box::new(RuntimePeHandle {
+            memory: guest_memory::GuestMemory::new(),
+            loaded: Vec::new(),
+        })) as *mut std::ffi::c_void
+    }) {
+        Ok(handle) => handle,
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+/// Map one AMD64 PE through the Rust PE loader and checked Win32 import
+/// allowlist. This maps/relocates pages and binds only explicitly implemented
+/// imports; it never calls the PE entry point or executes guest instructions.
+/// Status: 0 success, 1 invalid arguments/limits, 2 loader rejected image,
+/// 3 caught panic.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_load_pe(
+    handle: *mut std::ffi::c_void,
+    data: *const u8,
+    length: usize,
+    guest_base: u64,
+    output: *mut RuntimePeLoadSummary,
+) -> i32 {
+    const MAX_PE_FILE_BYTES: usize = 256 * 1024 * 1024;
+    if handle.is_null() || data.is_null() || output.is_null()
+        || length < 256 || length > MAX_PE_FILE_BYTES
+    {
+        return 1;
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        let bytes = std::slice::from_raw_parts(data, length);
+        let loaded = match guest_pe_loader::load_pe_into_guest_with_win32_imports(
+            bytes, guest_base, &mut runtime.memory,
+        ) {
+            Ok(loaded) => loaded,
+            Err(_) => return 2,
+        };
+        let summary = RuntimePeLoadSummary {
+            guest_base: loaded.image.guest_base,
+            entry_point: loaded.image.entry_point,
+            image_size: loaded.image.image_size as u64,
+            mapped_region_count: loaded.image.mapped_regions.len() as u64,
+            normal_import_count: loaded.image.normal_import_count as u64,
+            delay_import_count: loaded.image.delay_import_count as u64,
+            imports_bound: u32::from(loaded.image.imports_bound),
+            reserved: 0,
+        };
+        runtime.loaded.push(loaded);
+        std::ptr::write(output, summary);
+        0
+    }));
+    result.unwrap_or(3)
+}
+
+/// Destroy the isolated guest address space and its retained import registries.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_destroy(handle: *mut std::ffi::c_void) {
+    if !handle.is_null() {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            drop(Box::from_raw(handle as *mut RuntimePeHandle));
+        }));
+    }
+}
+
 /// Stable C ABI summary for the Android JNI bridge. This only reports decoder
 /// metadata; it does not execute guest instructions or imply full ISA coverage.
 #[repr(C)]
