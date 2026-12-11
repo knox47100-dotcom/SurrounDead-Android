@@ -978,3 +978,9 @@ The Android home action now invokes a read-only SAF-backed scanner that recursiv
 ## Rust translator / Android JNI connection (2026-12-11; CI pending)
 
 The Rust crate now exports a bounded C ABI for x64 instruction inventory and is configured as an Android ARM64 static library. Android CMake builds that library with the NDK clang linker and links it into the JNI shared library. The native device report invokes a small decoder smoke sequence to verify the link. CI was updated to build the JNI library without packaging an APK. This verifies only a narrow decoder call path; it does not make the interpreter a complete x64 CPU or execute the game. See [WORK_LOG.md](WORK_LOG.md) for exact commits and CI status.
+
+
+
+## Guest module address planner and automatic module-set load
+
+The Rust module-set loader now includes deterministic preferred-base/fallback address planning and an auto-load entry point that uses the plan to map a supplied dependency closure. The planner prevents overlap and aligns PE image reservations to 64 KiB. Synthetic tests cover collisions and map/unmap lifecycle; CI for the corrected tests is pending. This still requires the caller to provide the graph and PE bytes, and it is not a process launcher or game executor.
