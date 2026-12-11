@@ -3,7 +3,7 @@
 //! This stores validated unwind metadata for a loaded guest image. It does not
 //! execute prolog unwind operations, restore registers, dispatch SEH handlers,
 //! or implement language-specific exception personalities.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{parse_runtime_function_table_report, RuntimeFunction};
 use crate::unwind_info::{parse_unwind_info, UnwindError, UnwindInfo};
@@ -26,6 +26,8 @@ pub enum GuestUnwindError {
     UnsupportedUnwindOperation(u8),
     InvalidSavedRegister(u8),
     ChainedUnwindUnsupported,
+    ChainedUnwindCycle,
+    ChainedUnwindDepthExceeded,
     XmmContextRequired,
     InvalidXmmRegister(u8),
     Memory(GuestMemoryError),
@@ -184,76 +186,48 @@ impl GuestUnwindRegistry {
         mut simd: Option<&mut GuestXmmContext>,
         memory: &GuestMemory,
     ) -> Result<u64, GuestUnwindError> {
-        let (module, entry) = self.lookup(thread.rip).ok_or(GuestUnwindError::NoFunctionForIp(thread.rip))?;
-        if entry.info.chained_function.is_some() {
-            return Err(GuestUnwindError::ChainedUnwindUnsupported);
-        }
+        const MAX_CHAIN_DEPTH: usize = 32;
+        let (module, initial) = self.lookup(thread.rip)
+            .ok_or(GuestUnwindError::NoFunctionForIp(thread.rip))?;
+        let module_id = module.module_id;
+        let image_base = module.image_base;
         let mut next = thread.clone();
         let mut next_simd = simd.as_deref().cloned();
         let mut machine_frame_return = None;
-        let offset = u32::try_from(thread.rip - module.image_base)
+        let mut current = initial;
+        let mut control_offset = u32::try_from(thread.rip - image_base)
             .map_err(|_| GuestUnwindError::AddressOverflow)?
-            .saturating_sub(entry.function.begin_rva);
-        for code in &entry.info.codes {
-            if offset < u32::from(code.code_offset) { continue; }
-            match code.operation {
-                0 => {
-                    validate_nonvolatile_register(code.info)?;
-                    let value = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
-                    next.gpr[usize::from(code.info)] = value;
-                    advance_rsp(&mut next, 8)?;
-                }
-                1 => {
-                    let size = if code.info == 0 {
-                        u64::from(code.extra) * 8
-                    } else if code.info == 1 {
-                        u64::from(code.extra)
-                    } else {
-                        return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation));
-                    };
-                    advance_rsp(&mut next, size)?;
-                }
-                2 => advance_rsp(&mut next, u64::from(code.info) * 8 + 8)?,
-                3 => {
-                    validate_nonvolatile_register(entry.info.frame_register)?;
-                    let reg = usize::from(entry.info.frame_register);
-                    let frame = *next.gpr.get(reg).ok_or(GuestUnwindError::InvalidSavedRegister(entry.info.frame_register))?;
-                    let displacement = u64::from(entry.info.frame_offset) * 16;
-                    let rsp = frame.checked_sub(displacement).ok_or(GuestUnwindError::AddressOverflow)?;
-                    next.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)?;
-                }
-                4 | 5 => {
-                    validate_nonvolatile_register(code.info)?;
-                    let displacement = if code.operation == 4 { u64::from(code.extra) * 8 } else { u64::from(code.extra) };
-                    let address = next.gpr[4].checked_add(displacement).ok_or(GuestUnwindError::AddressOverflow)?;
-                    next.gpr[usize::from(code.info)] = memory.read_u64(address).map_err(GuestUnwindError::Memory)?;
-                }
-                8 | 9 => {
-                    if !(6..=15).contains(&code.info) {
-                        return Err(GuestUnwindError::InvalidXmmRegister(code.info));
-                    }
-                    let xmm = next_simd.as_mut().ok_or(GuestUnwindError::XmmContextRequired)?;
-                    let displacement = if code.operation == 8 {
-                        u64::from(code.extra).checked_mul(16).ok_or(GuestUnwindError::AddressOverflow)?
-                    } else { u64::from(code.extra) };
-                    let address = next.gpr[4].checked_add(displacement).ok_or(GuestUnwindError::AddressOverflow)?;
-                    let bytes = memory.read(address, 16).map_err(GuestUnwindError::Memory)?;
-                    let mut value = [0u8; 16];
-                    value.copy_from_slice(&bytes);
-                    xmm.xmm[usize::from(code.info)] = u128::from_le_bytes(value);
-                }
-                10 => {
-                    let offset = match code.info { 0 => 0u64, 1 => 8u64, _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)) };
-                    let rip_address = next.gpr[4].checked_add(offset).ok_or(GuestUnwindError::AddressOverflow)?;
-                    let rsp_address = rip_address.checked_add(24).ok_or(GuestUnwindError::AddressOverflow)?;
-                    let machine_rip = memory.read_u64(rip_address).map_err(GuestUnwindError::Memory)?;
-                    let machine_rsp = memory.read_u64(rsp_address).map_err(GuestUnwindError::Memory)?;
-                    next.write_gpr_value(4, machine_rsp, 64).map_err(GuestUnwindError::Thread)?;
-                    machine_frame_return = Some(machine_rip);
-                }
-                _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)),
+            .saturating_sub(current.function.begin_rva);
+        let mut visited = BTreeSet::new();
+
+        for depth in 0..MAX_CHAIN_DEPTH {
+            let identity = (current.function.begin_rva, current.function.end_rva,
+                current.function.unwind_info_rva);
+            if !visited.insert(identity) {
+                return Err(GuestUnwindError::ChainedUnwindCycle);
             }
+            apply_unwind_codes(
+                &current.info, control_offset, &mut next, &mut next_simd,
+                &mut machine_frame_return, memory,
+            )?;
+
+            let Some(chain) = current.info.chained_function else { break; };
+            if depth + 1 == MAX_CHAIN_DEPTH {
+                return Err(GuestUnwindError::ChainedUnwindDepthExceeded);
+            }
+            let module = self.modules.get(&module_id)
+                .ok_or(GuestUnwindError::UnknownModule(module_id))?;
+            current = module.functions.iter().find(|candidate| {
+                candidate.function.begin_rva == chain.begin_rva
+                    && candidate.function.end_rva == chain.end_rva
+                    && candidate.function.unwind_info_rva == chain.unwind_info_rva
+            }).ok_or(GuestUnwindError::InvalidChainTarget { rva: chain.unwind_info_rva })?;
+            // A chained record describes the parent function's unwind state.
+            // Its prolog is assumed complete once execution has reached the
+            // chained fragment; apply every parent unwind operation.
+            control_offset = u32::from(current.info.prolog_size);
         }
+
         let return_address = if let Some(machine_rip) = machine_frame_return {
             machine_rip
         } else {
@@ -296,6 +270,88 @@ impl GuestUnwindRegistry {
     pub fn unregister_module(&mut self, module_id: u64) -> Result<GuestUnwindModule, GuestUnwindError> {
         self.modules.remove(&module_id).ok_or(GuestUnwindError::UnknownModule(module_id))
     }
+}
+
+fn apply_unwind_codes(
+    info: &UnwindInfo,
+    control_offset: u32,
+    next: &mut GuestThreadContext,
+    next_simd: &mut Option<GuestXmmContext>,
+    machine_frame_return: &mut Option<u64>,
+    memory: &GuestMemory,
+) -> Result<(), GuestUnwindError> {
+    for code in &info.codes {
+        if control_offset < u32::from(code.code_offset) { continue; }
+        match code.operation {
+            0 => {
+                validate_nonvolatile_register(code.info)?;
+                let value = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
+                next.gpr[usize::from(code.info)] = value;
+                advance_rsp(next, 8)?;
+            }
+            1 => {
+                let size = if code.info == 0 {
+                    u64::from(code.extra) * 8
+                } else if code.info == 1 {
+                    u64::from(code.extra)
+                } else {
+                    return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation));
+                };
+                advance_rsp(next, size)?;
+            }
+            2 => advance_rsp(next, u64::from(code.info) * 8 + 8)?,
+            3 => {
+                validate_nonvolatile_register(info.frame_register)?;
+                let reg = usize::from(info.frame_register);
+                let frame = *next.gpr.get(reg)
+                    .ok_or(GuestUnwindError::InvalidSavedRegister(info.frame_register))?;
+                let displacement = u64::from(info.frame_offset) * 16;
+                let rsp = frame.checked_sub(displacement).ok_or(GuestUnwindError::AddressOverflow)?;
+                next.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)?;
+            }
+            4 | 5 => {
+                validate_nonvolatile_register(code.info)?;
+                let displacement = if code.operation == 4 {
+                    u64::from(code.extra) * 8
+                } else { u64::from(code.extra) };
+                let address = next.gpr[4].checked_add(displacement)
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                next.gpr[usize::from(code.info)] =
+                    memory.read_u64(address).map_err(GuestUnwindError::Memory)?;
+            }
+            8 | 9 => {
+                if !(6..=15).contains(&code.info) {
+                    return Err(GuestUnwindError::InvalidXmmRegister(code.info));
+                }
+                let xmm = next_simd.as_mut().ok_or(GuestUnwindError::XmmContextRequired)?;
+                let displacement = if code.operation == 8 {
+                    u64::from(code.extra).checked_mul(16).ok_or(GuestUnwindError::AddressOverflow)?
+                } else { u64::from(code.extra) };
+                let address = next.gpr[4].checked_add(displacement)
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                let bytes = memory.read(address, 16).map_err(GuestUnwindError::Memory)?;
+                let mut value = [0u8; 16];
+                value.copy_from_slice(&bytes);
+                xmm.xmm[usize::from(code.info)] = u128::from_le_bytes(value);
+            }
+            10 => {
+                let offset = match code.info {
+                    0 => 0u64, 1 => 8u64,
+                    _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)),
+                };
+                let rip_address = next.gpr[4].checked_add(offset)
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                let rsp_address = rip_address.checked_add(24)
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                let machine_rip = memory.read_u64(rip_address).map_err(GuestUnwindError::Memory)?;
+                let machine_rsp = memory.read_u64(rsp_address).map_err(GuestUnwindError::Memory)?;
+                next.write_gpr_value(4, machine_rsp, 64).map_err(GuestUnwindError::Thread)?;
+                *machine_frame_return = Some(machine_rip);
+            }
+            _ => return Err(GuestUnwindError::UnsupportedUnwindOperation(code.operation)),
+        }
+    }
+    Ok(())
 }
 
 fn validate_nonvolatile_register(register: u8) -> Result<(), GuestUnwindError> {
