@@ -336,7 +336,13 @@ fn step_inner(
     if ins.is_invalid() {
         return Err(InterpreterError::InvalidInstruction);
     }
-    if ins.has_lock_prefix() {
+    let locked = ins.has_lock_prefix();
+    // LOCK is accepted only for supported memory read-modify-write operations.
+    // The mutable GuestMemory borrow serializes the operation within this
+    // single-threaded interpreter; a parallel guest scheduler still needs a
+    // shared atomic-memory backend before concurrent guest threads are enabled.
+    if locked && !(matches!(ins.mnemonic(), Mnemonic::Add | Mnemonic::Sub | Mnemonic::And | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Xchg | Mnemonic::Cmpxchg)
+        && ins.op0_kind() == OpKind::Memory) {
         return Err(InterpreterError::UnsupportedInstruction);
     }
     let next_ip = ins.next_ip();
@@ -458,6 +464,70 @@ fn step_inner(
             thread.rflags = flags.bits();
         }
         thread.rip = next_ip;
+    } else if ins.mnemonic() == Mnemonic::Xchg && ins.op_count() == 2 {
+        let (width, old_destination, destination_register, destination_address) = match ins.op0_kind() {
+            OpKind::Register => {
+                let (index, width, value) = read_register(thread, ins.op0_register())?;
+                (width, value, Some(index), None)
+            }
+            OpKind::Memory => {
+                let width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                let address = effective_address(thread, &ins, gs_base)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (width, read_memory_value(memory, address, width)?, None, Some(address))
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
+        let (source_index, source_width, source_value) = read_register(thread, ins.op1_register())?;
+        if source_width != width { return Err(InterpreterError::UnsupportedInstruction); }
+        let mut updated = thread.clone();
+        write_register(&mut updated, source_index, width, old_destination)?;
+        if let Some(destination_index) = destination_register {
+            write_register(&mut updated, destination_index, width, source_value)?;
+        } else if let Some(address) = destination_address {
+            let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+            write_memory_value(memory, address, width, source_value)?;
+        }
+        updated.rip = next_ip;
+        *thread = updated;
+    } else if ins.mnemonic() == Mnemonic::Cmpxchg && ins.op_count() == 2 {
+        let (width, old_destination, destination_register, destination_address) = match ins.op0_kind() {
+            OpKind::Register => {
+                let (index, width, value) = read_register(thread, ins.op0_register())?;
+                (width, value, Some(index), None)
+            }
+            OpKind::Memory => {
+                let width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                let address = effective_address(thread, &ins, gs_base)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (width, read_memory_value(memory, address, width)?, None, Some(address))
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
+        let (source_index, source_width, source_value) = read_register(thread, ins.op1_register())?;
+        if source_width != width { return Err(InterpreterError::UnsupportedInstruction); }
+        let accumulator = match width { 8 => Register::AL, 16 => Register::AX, 32 => Register::EAX, 64 => Register::RAX, _ => return Err(InterpreterError::UnsupportedInstruction) };
+        let (_, _, accumulator_value) = read_register(thread, accumulator)?;
+        let mut updated = thread.clone();
+        let mut flags = X64Flags::from_bits(thread.rflags);
+        flags.sub(accumulator_value, old_destination, width)?;
+        if accumulator_value & ((1u64 << (width - 1)) | ((1u64 << (width - 1)) - 1))
+            == old_destination & ((1u64 << (width - 1)) | ((1u64 << (width - 1)) - 1)) {
+            if let Some(destination_index) = destination_register {
+                write_register(&mut updated, destination_index, width, source_value)?;
+            } else if let Some(address) = destination_address {
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                write_memory_value(memory, address, width, source_value)?;
+            }
+        } else {
+            write_register(&mut updated, 0, width, old_destination)?;
+        }
+        // The source register is read-only for CMPXCHG; keep it referenced
+        // only to validate its architectural width above.
+        let _ = source_index;
+        updated.rflags = flags.bits();
+        updated.rip = next_ip;
+        *thread = updated;
     } else if ins.mnemonic() == Mnemonic::Neg && ins.op_count() == 1 {
         match ins.op0_kind() {
             OpKind::Register => {
@@ -915,6 +985,54 @@ mod tests {
         assert_eq!(cpu.gpr[0], 0x1234_0000_0000_0000); // AL was zero; upper bits preserved.
         assert_eq!(cpu.rflags & 1, 0);
         assert_ne!(cpu.rflags & (1 << 6), 0); // ZF set for zero.
+    }
+
+    #[test]
+    fn executes_xchg_and_cmpxchg_with_width_correct_accumulator_semantics() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xB280, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &7u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x3680);
+        cpu.gpr[3] = 0xB280;
+        cpu.gpr[1] = 0x1122;
+        let xchg = [0x48, 0x87, 0x0B]; // xchg qword ptr [rbx], rcx
+        assert_eq!(step_with_memory(&mut cpu, &xchg, 0x3680, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB280), Ok(0x1122));
+        assert_eq!(cpu.gpr[1], 7);
+
+        cpu.rip = 0x3690;
+        cpu.gpr[0] = 0x1122;
+        cpu.gpr[1] = 0x3344;
+        let cmpxchg = [0x48, 0x0F, 0xB1, 0x0B]; // cmpxchg [rbx], rcx
+        assert_eq!(step_with_memory(&mut cpu, &cmpxchg, 0x3690, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB280), Ok(0x3344));
+        assert_eq!(cpu.gpr[0], 0x1122);
+        assert_ne!(cpu.rflags & (1 << 6), 0); // accumulator equalled destination
+
+        cpu.rip = 0x36A0;
+        cpu.gpr[0] = 9;
+        cpu.gpr[1] = 0x5566;
+        assert_eq!(step_with_memory(&mut cpu, &cmpxchg, 0x36A0, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB280), Ok(0x3344));
+        assert_eq!(cpu.gpr[0], 0x3344); // failed compare loads destination into RAX
+        assert_ne!(cpu.rflags & 1, 0); // unsigned borrow
+    }
+
+    #[test]
+    fn lock_prefix_is_allowed_only_for_supported_memory_rmw_forms() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xB2C0, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &1u64.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x36B0);
+        cpu.gpr[3] = 0xB2C0;
+        cpu.gpr[0] = 2;
+        let lock_add = [0xF0, 0x48, 0x01, 0x03];
+        assert_eq!(step_with_memory(&mut cpu, &lock_add, 0x36B0, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read_u64(0xB2C0), Ok(3));
+
+        cpu.rip = 0x36C0;
+        let invalid_lock_register = [0xF0, 0x48, 0x01, 0xC8];
+        let before = cpu.clone();
+        assert_eq!(step_with_memory(&mut cpu, &invalid_lock_register, 0x36C0, &mut memory), Err(InterpreterError::UnsupportedInstruction));
+        assert_eq!(cpu, before);
     }
 
     #[test]
