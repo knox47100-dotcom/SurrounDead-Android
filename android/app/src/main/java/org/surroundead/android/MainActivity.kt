@@ -306,11 +306,11 @@ class MainActivity : Activity() {
     }
 
     private fun startRuntimePreflight(folder: GameFolderAccess) {
-        launchReport = "PREPARACIÓN DEL RUNTIME EN CURSO\\n\\nInventariando el ejecutable y sus DLL desde la carpeta original, sin copiar ni modificar archivos..."
+        launchReport = "PREPARACIÓN DEL RUNTIME EN CURSO\n\nInventariando el ejecutable y sus DLL desde la carpeta original, sin copiar ni modificar archivos..."
         showHome()
         scanExecutor.execute {
             val result = try {
-                RuntimePreflight.inspect(folder) + "\\n\\n" +
+                RuntimePreflight.inspect(folder) + "\n\n" +
                     GamePackageInspector.inspect(contentResolver, folder.selectedTreeUri())
             } catch (error: Exception) {
                 "ERROR EN LA PREPARACIÓN: ${error.javaClass.simpleName}: ${error.message}"
