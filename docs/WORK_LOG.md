@@ -1588,3 +1588,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 
 - La continuación de este chat queda en work/audit-runtime-connectivity, derivada de audit/runtime-connectivity-isolated. Esta rama coincide con el filtro work/** de CI y permanece separada de main y de las ramas de los bloques 4 y 5.
 - El commit incluye únicamente el registro de alcance y las verificaciones de cableado JNI; no modifica archivos del bloque 4 ni del bloque 5.
+
+
+### 2026-12-11 — auditoría Win32: semántica CRT de búsquedas vacías
+
+- Se detectó en `translator/src/win32_services.rs` que `strstr(haystack, "")` y `wcsstr(haystack, L"")` devuelven cero en vez de la dirección invitada de `haystack`. Es un defecto semántico reproducible por inspección del dispatch.
+- Se documentó la corrección y cuatro pruebas necesarias en `docs/AUDIT_RUNTIME_CONNECTIVITY.md`.
+- No se modificó `win32_services.rs` para no interferir con el chat que trabaja el bloque 4. No se ejecutó CI ni se declara validación.
+- Commit del informe: 957e9b9419440c9057564b8cc09d27b53b1198e3.
