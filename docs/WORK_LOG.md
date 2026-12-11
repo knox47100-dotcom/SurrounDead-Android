@@ -1689,3 +1689,14 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - The workflows triggered by the first decoder commit were still in progress at last inspection (Android/JNI run `48863135575`, IoStore focused run `48863135233`, plus native/inspector workflows). Those runs predate the subsequent test and integration commits; they are not evidence that the final Task 4 revision passed. Final validation remains pending.
 - Format evidence: the v11 encoded-entry flag/field order is based on the byte-level v11 specification in go-unrealpak, cross-checked against UE Pak entry field documentation. This parser intentionally does not decode classic inline local-file headers or any payload.
 - Next: connect the decoder to the existing directory-index entry offsets and bounded primary-index encoded-entry bytes, then validate against real v11 archive metadata before any payload reader is attempted.
+
+
+
+### 2026-12-11 — bounded x64 register PUSH/POP translation (Block 4)
+
+- Commit `b49298c2a3576812666f2cc13175dc7fd3d5e36b` adds function-subset lowering for register-only 64-bit `PUSH` and `POP` to AArch64 guest-stack loads/stores.
+- Handles the x64 `PUSH RSP` rule (stores the decremented stack pointer) and `POP RSP` rule (the popped value replaces RSP, with no post-load increment).
+- Adds exact AArch64 encoding tests for RAX/RSP/R9 forms and fail-closed tests for memory operands, immediate PUSH and 16-bit PUSH.
+- This does not implement PUSH/POP memory/immediate forms, the complete x64 stack instruction family, a translated-code executor, or a working process runtime. It is a bounded translator increment only.
+- Validation: source/tests were added; no workflow run was returned for this push at the time of recording. Do not mark CI passed until a run executes successfully.
+- Next: extend bounded stack/control-flow lowering only where the guest stack mapping and ABI semantics are explicit, then run host tests and Android ARM64 compilation.
