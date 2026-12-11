@@ -1072,3 +1072,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The JNI bridge is now connected in source, but the API-set dump is an external prerequisite. Until a real compatible namespace dump is supplied and tested, successful Android process bootstrap is **not verified**. The new C++/Kotlin commits still require fresh CI.
 - Prior baseline validation on `987f9b1d18903dfeac2478f4b6f7859fa4aa99c2`: Android source/unit workflow `48708658704` **PASS**; x64 inspector `48708658737` **PASS**; native research ARM64 compilation + host tests job in `48708658701` **PASS**. The separate Unreal package-inspector job in that native workflow remained in progress at last poll. These checks predate the new JNI bootstrap bridge.
 - No APK has been assembled or installed. This increment completes the code connection for block A but does not close the real-input validation gate or make the game executable.
+
+
+### Diagnostic APK packaging gate added — 2026-12-11
+
+- Commit `dcd04db373bdef5cd330fa31909edc7c14c7cd20` changes the Android CI workflow from source/JNI/unit-only validation to also run `:android:app:assembleDebug` and upload `app-debug.apk` as a 14-day workflow artifact.
+- This is a diagnostic/preflight APK only. It does not execute the Windows game, translate DirectX, or establish playability. The workflow run created before this workflow-file revision does not include the packaging step; a fresh run on the updated workflow is required.
