@@ -112,3 +112,7 @@ This does **not** implement `__C_specific_handler`: there is no exception search
 ## Import support audit API (2026-12-11)
 
 `audit_import_support` now reports deterministic, deduplicated supported and unsupported import keys without creating thunks. `audit_image_import_support` combines normal and delay-load import lists, so delay-loaded DLLs are included in the dependency audit rather than being treated as implicitly optional. The strict `Win32ImportRegistry::build` path remains fail-closed for any unsupported symbol. This report is an allowlist comparison only; it does not resolve forwarded exports, API-set contracts not explicitly mapped, or the transitive imports of guest DLLs. The original EXE and shipped DLLs still need to be parsed together to establish the actual runtime closure.
+
+### PE-loader audit entry point (2026-12-11)
+
+The guest PE loader now exposes `audit_pe_image_import_support(&PeImage)`, returning the normal-import count, delay-import count, and the combined built-in Win32 allowlist report. This connects the import audit to the parsed PE image model without mapping pages, rewriting IAT entries, or manufacturing thunks. Unsupported entries may still be resolved by a separately registered guest DLL export; the report intentionally describes only built-in bridge coverage. A parser-level regression test verifies both import tables are included and that the source IAT bytes remain unchanged. This is not yet an audit of the original SurrounDead executable and its full shipped-DLL dependency graph.
