@@ -1023,3 +1023,8 @@ The checked guest interpreter now handles x64 NEG for GPR and memory operands us
 ## NEG follow-up — low-byte register views (2026-12-11)
 
 CI for the first interpreter NEG integration found that AL was not represented in the common register-view layer. The NEG register/memory tests otherwise passed; the host suite reported 316 passed and one failed. Commit 948386f50ba80dd7899237362e0ecf50f94ac466 adds low-byte GPR aliases (including R8L–R15L) and width-8 reads/writes. High-byte legacy aliases remain unsupported. CI runs 48704742197 and 48704742212 were in progress at the time of this update. This is not a full byte-register or x64 implementation.
+
+
+## Integration checkpoint — persistent runtime boundary (2026-12-11)
+
+The NEG/low-byte register correction at 948386f50ba80dd7899237362e0ecf50f94ac466 passed all three push workflows (native research 48704742197, x64 inspector 48704742325, Android/translator 48704742212). The current Android JNI handle still owns GuestMemory plus individually loaded root PE images; it does not yet own the dependency-closure LoadedGuestModuleSet, GuestProgram, GuestThreadContext/stack, GuestTebManager, or Win32 service managers as a single process session. The SAF bridge supplies only the root executable descriptor. This is the next architectural integration boundary, not a reason to jump directly to the PE entry point. Stage 1 remains OPEN and there is no playable APK or verified game launch.
