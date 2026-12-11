@@ -995,7 +995,7 @@ mod tests {
         services.dispatch_call_with_runtime(BRIDGE, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
         let copy = cpu.gpr[0];
         assert_ne!(copy, 0);
-        assert_eq!(memory.read(copy, 12), Ok(b"SurrounDead\\0".to_vec()));
+        assert_eq!(memory.read(copy, 12), Ok(b"SurrounDead\0".to_vec()));
         cpu.stack.set_rsp(0x7ff8).unwrap();
         cpu.gpr[4] = 0x7ff8;
         memory.write_u64(0x7ff8, 0x2345).unwrap();
