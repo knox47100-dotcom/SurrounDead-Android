@@ -873,3 +873,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - CI checkpoint at recording time: x64 instruction inspector run 48687539511 passed; Android/translator run 48687539534, native research run 48687539538, C++ JNI Android run 48687506023, and SAF activity Android run 48687594522 were still in progress. Do not claim the Android build or Rust FFI tests passed until their jobs finish.
 - Limitations: the runtime handle is currently created and destroyed within the PE-load probe, so the mapped image is not retained for a later dispatcher call. This path loads only the root executable; it does not yet provide recursive SAF-backed DLL bytes to GuestModuleFileProvider, invoke DLL TLS/DllMain lifecycle, or execute the PE entry point. It is a real Rust loader integration milestone, not game startup or a playable port.
 - Next task: implement a bounded SAF-backed recursive module provider that supplies dependency files to discover_and_load_guest_modules without copying the entire game folder or exceeding the POCO C71 memory budget. Keep unresolved system DLL imports fail-closed until their services are implemented.
+
+
+## CI checkpoint update for section 120 (2026-12-11)
+
+- Commit 77c59bdc2846ebd5d42075d3c7d9d20512243703 passed all three source workflows: x64 instruction inspector run 48687539511, native port research run 48687539538 (including host tests and Android ARM64 Rust compilation), and Android/translator run 48687539534 (including JNI library build and Android unit tests).
+- The intermediate Android run for C++ bridge commit f6a5eba9dc028182274608a47ff2f105848d0c73 failed only while resolving junit:junit:4.13.2 because Maven Central returned HTTP 429. The subsequent full Android run for 77c59 passed, so this was a transient dependency-rate-limit failure rather than a source compile/test failure.
+- Latest SAF activity integration commit 1ed06c5931a16d31eede446ce2c5aa2c0fa51480 has passed the Android JNI library build step (including Kotlin compilation). Its Android unit-test step was still in progress at the last check; no final result claimed yet.
