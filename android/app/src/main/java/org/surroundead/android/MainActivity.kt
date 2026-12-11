@@ -556,6 +556,7 @@ class MainActivity : Activity() {
     private external fun nativeBootstrapProcess(runtimeHandle: Long, apiSetData: ByteArray): String
     // Explicit bounded startup entry; not invoked by process bootstrap.
     private external fun nativeStartProcess(runtimeHandle: Long, instructionBudget: Long): String
+    private external fun nativeResumeProcess(runtimeHandle: Long, instructionBudget: Long): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
