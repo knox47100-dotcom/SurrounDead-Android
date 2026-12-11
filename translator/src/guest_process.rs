@@ -208,6 +208,28 @@ impl GuestProcessRuntime {
         Ok(true)
     }
 
+    /// Register every retained TLS template from a loaded module set as one
+    /// prevalidated transaction. Modules without a TLS directory are skipped.
+    /// The returned count is the number of modules with static TLS.
+    pub fn register_loaded_module_set_tls(
+        &mut self,
+        module_set: &crate::guest_module_set_loader::LoadedGuestModuleSet,
+        memory: &mut GuestMemory,
+    ) -> Result<usize, GuestProcessError> {
+        let batch: Vec<(u64, u64, crate::tls_runtime::TlsThreadTemplate)> =
+            module_set.modules.iter().filter_map(|module| {
+                module.tls_template.clone().map(|template| (
+                    module.module_id,
+                    module.loaded.image.guest_base,
+                    template,
+                ))
+            }).collect();
+        let count = batch.len();
+        self.tls.register_modules_batch(&batch, memory)
+            .map_err(GuestProcessError::Tls)?;
+        Ok(count)
+    }
+
     /// Attach one module's static TLS block and publish it in the thread TEB.
     pub fn attach_module_tls(
         &mut self,
