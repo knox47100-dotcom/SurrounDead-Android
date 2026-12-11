@@ -37,6 +37,22 @@ fn read_partitioned<S:IoStorePartitionSource>(s:&S,size:u64,count:u32,offset:u64
  }
  Ok(())
 }
+/// Finds a TOC chunk by its complete 12-byte identity.
+pub fn find_iostore_chunk_index(toc: &IoStoreToc, id: &crate::iostore_toc::IoStoreChunkId) -> Option<usize> {
+    toc.chunks.iter().position(|candidate| candidate == id)
+}
+
+/// Identity-based variant for callers that have an Unreal FIoChunkId rather
+/// than an array index. Unknown IDs fail closed.
+pub fn read_iostore_chunk_by_id<S: IoStorePartitionSource>(
+    toc: &IoStoreToc,
+    source: &S,
+    id: &crate::iostore_toc::IoStoreChunkId,
+) -> Result<IoStoreChunkPayload, IoStoreReadError> {
+    let index = find_iostore_chunk_index(toc, id).ok_or(IoStoreReadError::ChunkIndexOutOfRange)?;
+    read_iostore_chunk(toc, source, index)
+}
+
 /// Reads full compressed blocks intersecting a chunk. Returned overlap metadata
 /// is used by task 2 to decompress blocks and assemble the chunk's byte range.
 pub fn read_iostore_chunk<S:IoStorePartitionSource>(toc:&IoStoreToc,source:&S,chunk_index:usize)->Result<IoStoreChunkPayload,IoStoreReadError>{
@@ -77,6 +93,7 @@ pub fn read_iostore_chunk<S:IoStorePartitionSource>(toc:&IoStoreToc,source:&S,ch
   IoStoreToc{header:IoStoreTocHeader{version:3,entry_count:r.len()as u32,compressed_block_count:b.len()as u32,compressed_block_entry_size:12,compression_method_name_count:0,compression_method_name_length:0,compression_block_size:65536,directory_index_size:0,partition_count:pc,container_id:0,encryption_key_guid:[0;16],container_flags:0,encryption_method:0,perfect_hash_seed_count:0,partition_size:ps,chunks_without_perfect_hash_count:0},chunks:(0..r.len()).map(|i|IoStoreChunkId{id:i as u64,index:0,chunk_type:0}).collect(),chunk_ranges:r,perfect_hash_seeds:vec![],chunks_without_perfect_hash:vec![],compression_blocks:b,compression_method_names:vec![],directory_index:vec![],parsed_bytes:0}
  }
  fn b(o:u64,c:u32,u:u32)->IoStoreCompressedBlock{IoStoreCompressedBlock{offset:o,compressed_size:c,uncompressed_size:u,compression_method_index:0}}
+ #[test]fn resolves_chunk_identity_and_reads_by_id(){let t=toc(1,u64::MAX,vec![IoStoreChunkRange{offset:0,length:4}],vec![b(0,4,4)]);let d=Mem(vec![b"data".to_vec()]);let id=t.chunks[0].clone();assert_eq!(find_iostore_chunk_index(&t,&id),Some(0));assert_eq!(read_iostore_chunk_by_id(&t,&d,&id).unwrap().blocks[0].compressed,b"data");let unknown=crate::iostore_toc::IoStoreChunkId{id:99,index:0,chunk_type:0};assert_eq!(read_iostore_chunk_by_id(&t,&d,&unknown),Err(IoStoreReadError::ChunkIndexOutOfRange))}
  #[test]fn reads_chunk_across_multiple_blocks(){let t=toc(1,u64::MAX,vec![IoStoreChunkRange{offset:2,length:6}],vec![b(0,4,4),b(4,3,4)]);let d=Mem(vec![b"ABCDxyz".to_vec()]);let x=read_iostore_chunk(&t,&d,0).unwrap();assert_eq!(x.blocks.len(),2);assert_eq!(x.blocks[0].chunk_length,2);assert_eq!(x.blocks[1].chunk_offset,2);assert_eq!(x.compressed_bytes_read,7)}
  #[test]fn reads_across_partition_boundary(){let t=toc(2,4,vec![IoStoreChunkRange{offset:0,length:4}],vec![b(2,4,4)]);let d=Mem(vec![b"abCD".to_vec(),b"EFgh".to_vec()]);assert_eq!(read_iostore_chunk(&t,&d,0).unwrap().blocks[0].compressed,b"CDEF")}
  #[test]fn rejects_missing_and_truncated_partitions(){let t=toc(2,4,vec![IoStoreChunkRange{offset:0,length:4}],vec![b(2,4,4)]);assert_eq!(read_iostore_chunk(&t,&Mem(vec![b"abcd".to_vec()]),0),Err(IoStoreReadError::InvalidPartitionLayout));assert_eq!(read_iostore_chunk(&t,&Mem(vec![b"abcd".to_vec(),b"E".to_vec()]),0),Err(IoStoreReadError::BlockOutsidePartitions))}
