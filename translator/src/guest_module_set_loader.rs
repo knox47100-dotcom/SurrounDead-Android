@@ -13,9 +13,11 @@ use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError};
 use crate::tls_runtime::{build_tls_thread_template, TlsRuntimeError, TlsThreadTemplate};
 use crate::guest_pe_loader::{
-    load_pe_into_guest_with_dlls, unload_pe_from_guest, GuestLoadedPeWithDlls,
+    load_pe_into_guest_with_dlls_at, unload_pe_from_guest, GuestLoadedPeWithDlls,
     GuestPeLoadError,
 };
+use crate::win32_services::{ServiceError, Win32MemoryServices};
+use crate::win32_imports::DEFAULT_GUEST_THUNK_BASE;
 
 #[derive(Debug, Clone, Copy)]
 pub struct GuestModuleFile<'a> {
@@ -40,6 +42,7 @@ pub enum GuestModuleSetLoadError {
     NoGuestAddressSpace,
     PeImage(PeImageError),
     Tls(TlsRuntimeError),
+    Win32Services(ServiceError),
 }
 
 impl From<DependencyGraphError> for GuestModuleSetLoadError {
@@ -52,6 +55,9 @@ impl From<GuestDllError> for GuestModuleSetLoadError {
 }
 impl From<GuestPeLoadError> for GuestModuleSetLoadError {
     fn from(value: GuestPeLoadError) -> Self { Self::GuestPe(value) }
+}
+impl From<ServiceError> for GuestModuleSetLoadError {
+    fn from(value: ServiceError) -> Self { Self::Win32Services(value) }
 }
 
 #[derive(Debug)]
@@ -73,6 +79,9 @@ pub struct LoadedGuestModuleSet {
     pub modules: Vec<LoadedGuestModule>,
     /// Must remain alive while guest code can call the registered DLL exports.
     pub dll_registry: GuestDllRegistry,
+    /// One process-wide dispatcher table containing collision-free per-module
+    /// Win32 thunk addresses. It must live as long as guest execution.
+    pub win32_services: Win32MemoryServices,
 }
 
 /// Load a complete supplied dependency closure as one rollback-capable
@@ -144,16 +153,28 @@ pub fn load_dependency_closure(
     }
 
     let mut loaded_modules: Vec<LoadedGuestModule> = Vec::with_capacity(ordered_files.len());
+    let mut win32_services = Win32MemoryServices::new();
     for (module_position, (file, tls_template)) in
         ordered_files.into_iter().zip(tls_templates.into_iter()).enumerate()
     {
-        match load_pe_into_guest_with_dlls(file.bytes, file.guest_base, memory, &dll_registry) {
-            Ok(loaded) => loaded_modules.push(LoadedGuestModule {
-                name: normalize_module_name(file.name)?,
-                loaded,
-                module_id: (module_position as u64) + 1,
-                tls_template,
-            }),
+        // Reserve a separate 256 MiB thunk-address window per module. This
+        // prevents identical import names in different DLLs from aliasing.
+        let thunk_base = DEFAULT_GUEST_THUNK_BASE
+            .checked_add((module_position as u64).checked_mul(0x1000_0000)
+                .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?)
+            .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
+        match load_pe_into_guest_with_dlls_at(
+            file.bytes, file.guest_base, memory, &dll_registry, thunk_base,
+        ) {
+            Ok(loaded) => {
+                win32_services.merge_from(loaded.win32_imports.services())?;
+                loaded_modules.push(LoadedGuestModule {
+                    name: normalize_module_name(file.name)?,
+                    loaded,
+                    module_id: (module_position as u64) + 1,
+                    tls_template,
+                });
+            },
             Err(error) => {
                 let mut rollback_failure = None;
                 for module in loaded_modules.iter().rev() {
@@ -176,6 +197,7 @@ pub fn load_dependency_closure(
         cycle_edges: plan.cycle_edges,
         modules: loaded_modules,
         dll_registry,
+        win32_services,
     })
 }
 
