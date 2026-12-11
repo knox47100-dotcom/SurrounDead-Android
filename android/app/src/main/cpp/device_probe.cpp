@@ -61,6 +61,25 @@ extern "C" int32_t surroundead_runtime_load_module_set(
     const RuntimeModuleFile* files, size_t file_count,
     RuntimeModuleSetSummary* output);
 
+struct RuntimeProcessBootstrapSummary {
+    uint32_t process_id;
+    uint32_t thread_id;
+    uint64_t peb_base;
+    uint64_t api_set_base;
+    uint64_t teb_base;
+    uint64_t tls_vector_base;
+    uint64_t stack_base;
+    uint64_t stack_size;
+    uint64_t static_tls_module_count;
+    uint64_t attached_tls_block_count;
+};
+extern "C" int32_t surroundead_runtime_bootstrap_process(
+    void* handle, uint32_t process_id, uint32_t thread_id,
+    uint64_t peb_base, uint64_t api_set_base,
+    const uint8_t* api_set_data, size_t api_set_length,
+    uint64_t stack_base, uint64_t stack_size,
+    RuntimeProcessBootstrapSummary* output);
+
 namespace {
 std::string versionString(uint32_t version) {
     std::ostringstream out;
@@ -557,4 +576,47 @@ Java_org_surroundead_android_probe_MainActivity_nativeLoadModuleSet(
     void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
     const std::string result = attemptModuleSetLoad(runtime, root, names, fds, sizes);
     return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
+    JNIEnv* env, jobject, jlong runtimeHandle, jint apiSetFd, jlong suppliedSize) {
+    void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
+    if (runtime == nullptr || apiSetFd < 0)
+        return env->NewStringUTF("ERROR: sesión o descriptor API-set inválido.");
+    struct stat st{};
+    if (fstat(apiSetFd, &st) != 0)
+        return env->NewStringUTF("ERROR: no se pudo consultar el volcado API-set.");
+    const uint64_t size = suppliedSize > 0
+        ? static_cast<uint64_t>(suppliedSize) : static_cast<uint64_t>(st.st_size);
+    constexpr uint64_t kMaxApiSetBytes = 16ULL * 1024 * 1024;
+    if (size < 16 || size > kMaxApiSetBytes ||
+        size > static_cast<uint64_t>(std::numeric_limits<size_t>::max()))
+        return env->NewStringUTF("ERROR: el volcado API-set debe medir entre 16 bytes y 16 MiB.");
+    std::vector<uint8_t> bytes(static_cast<size_t>(size));
+    if (!readExactAt(apiSetFd, bytes.data(), bytes.size(), 0))
+        return env->NewStringUTF("ERROR: lectura completa del volcado API-set fallida.");
+
+    RuntimeProcessBootstrapSummary summary{};
+    const int32_t status = surroundead_runtime_bootstrap_process(
+        runtime, 1, 1, 0x0000000050000000ULL, 0x0000000051000000ULL,
+        bytes.data(), bytes.size(), 0x0000000052000000ULL, 1024ULL * 1024ULL,
+        &summary);
+    if (status != 0) {
+        std::ostringstream error;
+        error << "BOOTSTRAP RECHAZADO (estado " << status << "). "
+              << "Comprueba que el archivo sea un volcado binario real de ApiSetNamespace "
+              << "compatible con el parser; no sirve seleccionar apisetschema.dll sin extraer su mapa.";
+        return env->NewStringUTF(error.str().c_str());
+    }
+    std::ostringstream out;
+    out << "BOOTSTRAP DEL PROCESO INVITADO COMPLETADO\\n"
+        << "PEB: 0x" << std::hex << summary.peb_base << "\\n"
+        << "TEB: 0x" << summary.teb_base << "\\n"
+        << "Vector TLS: 0x" << summary.tls_vector_base << "\\n"
+        << std::dec << "Módulos TLS estático: " << summary.static_tls_module_count << "\\n"
+        << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\\n"
+        << "Pila invitada: " << summary.stack_size << " bytes\\n"
+        << "IMPORTANTE: no se ejecutaron TLS callbacks, DllMain ni entry point.";
+    return env->NewStringUTF(out.str().c_str());
 }
