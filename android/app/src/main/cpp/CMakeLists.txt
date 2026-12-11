@@ -38,9 +38,8 @@ add_custom_target(surroundead_rust_runtime_build DEPENDS "${RUST_STATIC_LIBRARY}
 add_library(surroundead_rust_runtime STATIC IMPORTED GLOBAL)
 set_target_properties(surroundead_rust_runtime PROPERTIES
     IMPORTED_LOCATION "${RUST_STATIC_LIBRARY}")
-add_dependencies(surroundead_rust_runtime surroundead_rust_runtime_build)
-
 add_library(deviceprobe SHARED device_probe.cpp)
+add_dependencies(deviceprobe surroundead_rust_runtime_build)
 find_library(VULKAN_LIB vulkan REQUIRED)
 find_library(EGL_LIB EGL REQUIRED)
 find_library(GLESV3_LIB GLESv3 REQUIRED)
