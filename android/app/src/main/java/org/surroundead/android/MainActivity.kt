@@ -310,7 +310,8 @@ class MainActivity : Activity() {
         showHome()
         scanExecutor.execute {
             val result = try {
-                RuntimePreflight.inspect(folder)
+                RuntimePreflight.inspect(folder) + "\\n\\n" +
+                    GamePackageInspector.inspect(contentResolver, folder.selectedTreeUri())
             } catch (error: Exception) {
                 "ERROR EN LA PREPARACIÓN: ${error.javaClass.simpleName}: ${error.message}"
             }
