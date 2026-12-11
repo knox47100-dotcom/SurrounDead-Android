@@ -121,3 +121,8 @@ The code extension for `wcscat_s`, `strncpy`, `wcsncpy`, and `strncpy_s` was tes
 - Native port research run `48814223746`: **success**, Android ARM64 compilation and host translator tests passed; Unreal package inspector check passed.
 
 These are host/CI compilation and unit-test results. They do not constitute a real game EXE boot, full dependency closure, graphics/audio integration, or device playability.
+
+
+### Resolver snapshot after additional CRT string services
+
+After adding `strncat`, `strcspn`, `strspn`, `strpbrk`, and `_wcsnicmp`, the source allowlist contains five more exact mappings from the main EXE's import list. The prior snapshot (69 matched / 927 unmatched) is superseded by **74 matched / 922 unmatched normal imports**. The new total is a static name-to-service match only; CI for the newest commit `006d658092fc1a62a5cfe0fa22d4f5dc192ac81a` is pending (Android/JNI run `48815686875`, with x64/native runs for the immediately preceding code revision queued). The 112 delay imports remain separately unresolved/classification-pending.
