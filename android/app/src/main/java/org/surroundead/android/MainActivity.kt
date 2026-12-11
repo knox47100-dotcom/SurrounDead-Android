@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     companion object {
         private const val REQUEST_GAME_FOLDER = 7412
+        private const val REQUEST_API_SET_DUMP = 7413
         private const val BG = 0xFF101411.toInt()
         private const val SURFACE = 0xFF1A211C.toInt()
         private const val SURFACE_ALT = 0xFF232D25.toInt()
@@ -160,6 +161,20 @@ class MainActivity : Activity() {
                 background = rounded(SURFACE, 16)
             }
             pageHost.addView(launchDetails, spaced(0, 12))
+            if (result.contains("CARGA TRANSACCIONAL DEL CONJUNTO PE/DLL")) {
+                pageHost.addView(actionButton("Seleccionar volcado binario ApiSetNamespace") {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivityForResult(intent, REQUEST_API_SET_DUMP)
+                }, spaced(0, 8))
+                pageHost.addView(label(
+                    "Este paso exige un volcado binario real de ApiSetNamespace extraído de un entorno Windows compatible. No selecciones apisetschema.dll: el DLL no es, por sí solo, el bloque de datos que espera el PEB.",
+                    12f, MUTED, false
+                ), spaced(0, 4))
+            }
             pageHost.addView(actionButton("Copiar registro de arranque") {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead experimental launch", result))
@@ -291,6 +306,11 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API; retained for broad device compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_API_SET_DUMP && resultCode == RESULT_OK) {
+            val uri: Uri = data?.data ?: return
+            startApiSetBootstrap(uri)
+            return
+        }
         if (requestCode == REQUEST_GAME_FOLDER && resultCode == RESULT_OK) {
             val uri: Uri = data?.data ?: return
             try {
@@ -373,6 +393,36 @@ class MainActivity : Activity() {
                     GamePackageInspector.inspect(contentResolver, folder.selectedTreeUri())
             } catch (error: Exception) {
                 "ERROR EN LA PREPARACIÓN: ${error.javaClass.simpleName}: ${error.message}"
+            }
+            runOnUiThread {
+                if (!isFinishing) {
+                    launchReport = result
+                    showHome()
+                }
+            }
+        }
+    }
+
+    private fun startApiSetBootstrap(uri: Uri) {
+        launchReport = "VALIDANDO VOLCADO API-SET...\\n\\nSe comprobará el formato y se intentará crear el PEB/TEB, la pila y el TLS del hilo inicial. No se ejecutará el juego."
+        showHome()
+        scanExecutor.execute {
+            val result = try {
+                contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                    val size = descriptor.statSize
+                    if (size < 16L || size > 16L * 1024L * 1024L) {
+                        error("El volcado debe medir entre 16 bytes y 16 MiB.")
+                    }
+                    synchronized(runtimeLock) {
+                        if (runtimeHandle == 0L) {
+                            "ERROR: la sesión PE ya no está disponible. Vuelve a preparar el runtime."
+                        } else {
+                            nativeBootstrapProcess(runtimeHandle, descriptor.fd, size)
+                        }
+                    }
+                } ?: "ERROR: no se pudo abrir el archivo seleccionado."
+            } catch (error: Exception) {
+                "ERROR AL CREAR EL PROCESO INVITADO: ${error.javaClass.simpleName}: ${error.message}"
             }
             runOnUiThread {
                 if (!isFinishing) {
@@ -482,6 +532,7 @@ class MainActivity : Activity() {
     private external fun nativeDestroyRuntime(runtimeHandle: Long)
     private external fun nativeAttemptLoadPe(runtimeHandle: Long, fd: Int, fileSize: Long): String
     private external fun nativeLoadModuleSet(runtimeHandle: Long, rootName: String, moduleNames: Array<String>, fileDescriptors: IntArray, fileSizes: LongArray): String
+    private external fun nativeBootstrapProcess(runtimeHandle: Long, apiSetFd: Int, fileSize: Long): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
