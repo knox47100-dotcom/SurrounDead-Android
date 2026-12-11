@@ -72,7 +72,7 @@ mod tests {
                 PeSection{name:".text".into(),virtual_address:0x1000,virtual_size:0x1800,raw_offset:0,raw_size:0x1800,characteristics:0x60000000},
                 PeSection{name:".rdata".into(),virtual_address:0x3000,virtual_size:0x1000,raw_offset:0,raw_size:0x1000,characteristics:0x40000040},
                 PeSection{name:".data".into(),virtual_address:0x4000,virtual_size:0x1000,raw_offset:0,raw_size:0x1000,characteristics:0xC0000040},
-            ],image:vec![0;0x5000],imports:vec![],delay_imports:vec![],relocation_report:BaseRelocationReport::default() }
+            ],image:vec![0;0x5000],imports:vec![],delay_imports:vec![],runtime_functions:vec![],relocation_report:BaseRelocationReport::default() }
     }
     #[test] fn derives_page_access_from_headers_and_sections() {
         let p=build_page_protection_plan(&sample(),0x1000).unwrap();
