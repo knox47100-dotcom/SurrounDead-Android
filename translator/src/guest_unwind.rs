@@ -880,6 +880,7 @@ mod tests {
         let mut registry = GuestUnwindRegistry::new();
         registry.register_module(42, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
         let mut memory = GuestMemory::new();
+        memory.map(0x1400_0000, image.len(), GuestMemoryAccess::READ_EXECUTE, &image).unwrap();
         memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write(0x8010, &0x1122_3344_5566_7788_99AA_BBCC_DDEE_FF00u128.to_le_bytes()).unwrap();
         memory.write_u64(0x8000, 0x1400_9000).unwrap();
