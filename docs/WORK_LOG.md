@@ -1440,3 +1440,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Native port research run `48814223746`: **success**; compilación ARM64 y pruebas host del traductor correctas, además del chequeo del inspector Unreal.
 - Se comparó el inventario completo de 996 imports normales y 112 diferidos contra el allowlist actual. Solo 69 imports normales están actualmente enlazados por `resolve_import`; 927 quedan fuera de ese allowlist y deben clasificarse entre servicios Windows faltantes, exports de DLL invitadas y dependencias opcionales/desktop-only. Los 112 delay imports requieren resolución y clasificación separada.
 - La validación CI no prueba el arranque del ejecutable original ni la jugabilidad. Bloque 4 continúa abierto.
+
+
+### Bloque 4 — ampliación de búsqueda y concatenación CRT (2026-12-11)
+
+- Se añadieron servicios acotados para `strncat`, `strcspn`, `strspn`, `strpbrk` y `_wcsnicmp`, con bindings para los imports exactos del API-set CRT string.
+- `strncat` limita tanto la lectura de entrada como el tamaño combinado escrito en memoria invitada; las funciones de búsqueda devuelven offsets/punteros invitados, nunca punteros host.
+- Se añadieron pruebas sintéticas de dispatch para concatenación, búsqueda de caracteres y comparación wide case-insensitive.
+- Commits: `78557f2b07f882b091d51fc058d824c6f6897bd6`, `2b80321a814d895cd01202eb809212e89ed17b68`, `6473bbb734dd491e48b7c1440f3efa8ffed2770b`, `132c17990b6f8a010efbe1f4eb95535f8f54e577`, `75b84be1a8c55b9079c64bc2eb85d1eb2dd7b329`, `006d658092fc1a62a5cfe0fa22d4f5dc192ac81a`.
+- CI del código ampliado: Android/JNI run `48815686875` en cola al registrar esta nota. No extrapolar los 366 PASS del commit anterior a esta revisión hasta que finalice esta CI.
