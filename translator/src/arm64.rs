@@ -616,19 +616,17 @@ pub fn translate_x64_function_subset(
                 }
             }
         } else if ins.mnemonic() == Mnemonic::Not
-            && ins.op_count() == 2
+            && ins.op_count() == 1
             && ins.op0_kind() == OpKind::Register
-            && ins.op1_kind() == OpKind::Register
         {
             // NOT changes every destination bit but leaves all x86 flags unchanged.
             // AArch64 ORN with XZR/WZR as the first source is the exact bitwise
             // complement operation and does not modify NZCV.
             let dst = ins.op0_register();
-            let src = ins.op1_register();
-            if let (Some(rd), Some(rm)) = (gpr64(dst), gpr64(src)) {
-                emit_word(&mut out, 0xAA2003E0 | (rm << 16) | rd); // ORN Xd, XZR, Xm
-            } else if let (Some(rd), Some(rm)) = (gpr32(dst), gpr32(src)) {
-                emit_word(&mut out, 0x2A2003E0 | (rm << 16) | rd); // ORN Wd, WZR, Wm
+            if let Some(rd) = gpr64(dst) {
+                emit_word(&mut out, 0xAA2003E0 | (rd << 16) | rd); // ORN Xd, XZR, Xd
+            } else if let Some(rd) = gpr32(dst) {
+                emit_word(&mut out, 0x2A2003E0 | (rd << 16) | rd); // ORN Wd, WZR, Wd
             } else {
                 return Err(TranslationError {
                     offset: source_offset,
@@ -924,8 +922,8 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words, [
-            0xAA3003E0, // ORN X0, XZR, X16? (register mapping is checked below)
-            0x2A3103E9,
+            0xAA2003E0, // ORN X0, XZR, X0
+            0x2A2903E9,
             0xD65F03C0,
         ]);
         assert_eq!(translated.instruction_count, 3);
