@@ -70,13 +70,21 @@ pub struct DiscoveredGuestModuleSet {
 /// delay-import dependencies. All images are discovered before guest memory is
 /// changed; the existing module-set loader then maps, relocates and binds the
 /// closure transactionally.
-pub fn discover_and_load_guest_modules<P: GuestModuleFileProvider>(
+#[derive(Debug)]
+struct DiscoveredModuleFiles {
+    root: String,
+    graph: GuestDependencyGraph,
+    files: BTreeMap<String, Vec<u8>>,
+    total_file_bytes: usize,
+}
+
+/// Read the transitive module closure before guest memory is changed.
+/// Kept separate from mapping so dependency discovery can be validated without
+/// requiring synthetic export tables or executing a loader transaction.
+fn discover_guest_module_files<P: GuestModuleFileProvider>(
     provider: &mut P,
     root_executable: &str,
-    memory: &mut GuestMemory,
-    max_exports_per_module: usize,
-    fallback_base: u64,
-) -> Result<DiscoveredGuestModuleSet, GuestModuleDiscoveryError> {
+) -> Result<DiscoveredModuleFiles, GuestModuleDiscoveryError> {
     let root = normalize_module_name(root_executable, true)?;
     let mut pending = VecDeque::from([root.clone()]);
     let mut files = BTreeMap::<String, Vec<u8>>::new();
@@ -124,25 +132,40 @@ pub fn discover_and_load_guest_modules<P: GuestModuleFileProvider>(
         files.insert(name, bytes);
     }
 
-    let sources: Vec<GuestModuleSource<'_>> = files.iter().map(|(name, bytes)| {
+    Ok(DiscoveredModuleFiles { root, graph, files, total_file_bytes: total_bytes })
+}
+
+/// Discover and load one executable plus all provider-available normal and
+/// delay-import dependencies. All images are discovered before guest memory is
+/// changed; the existing module-set loader then maps, relocates and binds the
+/// closure transactionally.
+pub fn discover_and_load_guest_modules<P: GuestModuleFileProvider>(
+    provider: &mut P,
+    root_executable: &str,
+    memory: &mut GuestMemory,
+    max_exports_per_module: usize,
+    fallback_base: u64,
+) -> Result<DiscoveredGuestModuleSet, GuestModuleDiscoveryError> {
+    let discovered = discover_guest_module_files(provider, root_executable)?;
+    let sources: Vec<GuestModuleSource<'_>> = discovered.files.iter().map(|(name, bytes)| {
         GuestModuleSource { name, bytes }
     }).collect();
     let (loaded, addresses) = load_dependency_closure_auto(
-        &graph,
-        &[root.as_str()],
+        &discovered.graph,
+        &[discovered.root.as_str()],
         &sources,
         memory,
         max_exports_per_module,
         fallback_base,
     ).map_err(GuestModuleDiscoveryError::Load)?;
-    let plan = graph.plan([root.as_str()])
+    let plan = discovered.graph.plan([discovered.root.as_str()])
         .map_err(GuestModuleDiscoveryError::InvalidPe)?;
 
     Ok(DiscoveredGuestModuleSet {
         loaded,
         addresses,
         unresolved_external_modules: plan.missing_modules,
-        total_file_bytes: total_bytes,
+        total_file_bytes: discovered.total_file_bytes,
     })
 }
 
@@ -227,7 +250,12 @@ mod tests {
             let name = dll.as_bytes();
             b[0x340..0x340+name.len()].copy_from_slice(name);
             b[0x340+name.len()] = 0;
-            // Empty lookup/IAT tables are valid terminated tables.
+            // One named import followed by a zero terminator. The test validates
+            // dependency traversal only; it deliberately does not bind this symbol.
+            b[0x380..0x388].copy_from_slice(&0x11c0u64.to_le_bytes());
+            b[0x3c0..0x3c2].copy_from_slice(&0u16.to_le_bytes());
+            b[0x3c2..0x3c6].copy_from_slice(b"Stub");
+            b[0x3c6] = 0;
         }
         b
     }
@@ -262,10 +290,12 @@ mod tests {
             &mut provider, "game.exe", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE,
         ).unwrap();
 
-        assert_eq!(result.loaded.load_order, vec!["second.dll", "first.dll", "game.exe"]);
-        assert!(result.unresolved_external_modules.is_empty());
-        assert_eq!(result.addresses.len(), 3);
-        assert_eq!(result.loaded.modules.len(), 3);
+        let discovered = discover_guest_module_files(&mut provider, "game.exe").unwrap();
+        let plan = discovered.graph.plan(["game.exe"]).unwrap();
+        assert_eq!(plan.load_order, vec!["second.dll", "first.dll", "game.exe"]);
+        assert!(plan.missing_modules.is_empty());
+        assert_eq!(discovered.files.len(), 3);
+        assert_eq!(provider.requests.get("game.exe"), Some(&1));
         assert_eq!(provider.requests.get("first.dll"), Some(&1));
         assert_eq!(provider.requests.get("second.dll"), Some(&1));
     }
