@@ -1198,3 +1198,24 @@ The host CI workflow must pass before this scaffold is treated as validated. And
 - Gate 4 (Pak/VFS): the Android read-only probes parse the v11 primary-index metadata and classic full-directory path index with bounds/SHA-1 checks. They only list paths/offsets. No FPakEntry decoding, payload reads, decompression (including Oodle), VFS mount or streaming exists. The Rust Pak probe remains footer-only.
 - Gate 5 (graphics/audio/input): only capability/profile planning and device Vulkan reporting exist. No D3D12/Vulkan renderer, shader conversion, resource/barrier synchronization, presentation loop, audio backend or game input integration exists.
 - No code or APK changes were made as part of this audit. Do not count these four gates complete. The next implementation must be selected from a real dependency-safe vertical slice; first resolve the Unicorn licensing/integration decision, then prove the runtime bridge with a synthetic Windows x64 program inside the Android JNI build before attempting the proprietary game.
+
+
+## Recursive SAF-to-JNI module-set loading checkpoint — completed on 2026-12-11
+
+The branch already contained the intended recursive module-set path; it was verified rather than reimplemented:
+
+- `RuntimePreflight.scan` inventories the selected game folder read-only, parses AMD64 PE imports and delay imports, and returns only the root executable plus locally available reachable EXE/DLL dependencies. It does not copy or modify source files.
+- `MainActivity.startRuntimePreflight` opens read-only SAF descriptors for that closure, applies the Kotlin-side per-file, aggregate-byte and module-count checks, and passes the module basenames, descriptors and sizes to `nativeLoadModuleSet`.
+- `device_probe.cpp` validates JNI array dimensions, reads the descriptors with bounded `pread`, and calls the Rust C ABI. The native layer caps the set at 256 modules and the file/set byte limits before handing it to Rust.
+- `surroundead_runtime_load_module_set` copies the supplied module bytes into owned Rust buffers, reconstructs the PE dependency graph, invokes the existing automatic guest-address planner and rollback-capable dependency-closure loader, creates a bounded `GuestProgram` from executable mappings, and retains the module set/program in the persistent runtime handle.
+- The Android/Kotlin flow retains the runtime handle after this operation. Original game files remain external and read-only.
+
+Validation on current branch HEAD `a6f3df2326d2e3a3a24e692257a0b551b94ecf07`:
+- Android JNI build and translator tests: run `48791217500` — PASS.
+- Native port research checks: run `48791217579` — PASS.
+- x64 instruction inspector: run `48791217852` — PASS.
+- Isolated Unicorn backend checks: run `48791217495` — PASS.
+
+This completes the integration block for *loading and retaining the discovered PE/DLL module set*; it does **not** complete Windows process startup or prove the real game's dependency closure. No original SurrounDead executable was present for an end-to-end test. No game code was executed and no playable APK was produced.
+
+Anti-duplication: do not recreate the SAF scanner, descriptor bridge, JNI module-set call, Rust dependency graph, automatic address planner, transactional module-set loader, or persistent handle as separate tasks. Next block is process startup + ordered DLL/TLS attach + bounded initial-thread dispatch, using existing components.
