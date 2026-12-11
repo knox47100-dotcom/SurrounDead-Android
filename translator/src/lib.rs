@@ -876,7 +876,11 @@ pub unsafe extern "C" fn surroundead_runtime_execute_x64(
             Err(_) => return 2,
         };
         if cpu.write_context(&context).is_err() { return 2; }
-        let execution = cpu.run(input.rip, u64::MAX, timeout_micros, max_instructions);
+        let instruction_limit = match usize::try_from(max_instructions) {
+            Ok(limit) => limit,
+            Err(_) => return 1,
+        };
+        let execution = cpu.run(input.rip, u64::MAX, timeout_micros, instruction_limit);
         let output = match cpu.read_context() {
             Ok(output) => output,
             Err(_) => return 2,
