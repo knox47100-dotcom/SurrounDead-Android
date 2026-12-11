@@ -635,7 +635,7 @@ Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
         << std::dec << "Módulos TLS estático: " << summary.static_tls_module_count << "\n"
         << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\n"
         << "Pila invitada: " << summary.stack_size << " bytes\n"
-        << "IMPORTANTE: no se ejecutaron TLS callbacks, DllMain ni entry point.";
+        << "Se procesó el ciclo de carga de DLL (TLS callbacks/DllMain); el entry point del EXE todavía no se ejecutó.";
     return env->NewStringUTF(out.str().c_str());
 }
 
