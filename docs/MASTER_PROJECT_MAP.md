@@ -984,3 +984,10 @@ The Rust crate now exports a bounded C ABI for x64 instruction inventory and is 
 ## Guest module address planner and automatic module-set load
 
 The Rust module-set loader now includes deterministic preferred-base/fallback address planning and an auto-load entry point that uses the plan to map a supplied dependency closure. The planner prevents overlap and aligns PE image reservations to 64 KiB. Synthetic tests cover collisions and map/unmap lifecycle; CI for the corrected tests is pending. This still requires the caller to provide the graph and PE bytes, and it is not a process launcher or game executor.
+
+
+## SAF-to-JNI-to-Rust PE loader connection (2026-12-11; CI pending)
+
+The Android runtime-preflight action now passes the discovered root executable's existing read-only SAF file descriptor through JNI into the Rust PE loader. The Rust static library exposes an opaque guest-memory handle and a bounded PE-load C ABI. The JNI bridge reads at most 256 MiB, invokes the Rust loader's relocation, page-protection, and explicit Win32 import-binding path, then reports the mapped guest image metadata. Synthetic FFI tests cover an import-free PE32+ image and invalid input. The C ABI does not expose guest virtual addresses as host pointers.
+
+This is the first actual SAF → JNI → Rust PE-loader call path; it replaces the earlier C++ section-copy simulation. The handle is currently destroyed at the end of the probe, so this does not yet retain the image for the dispatcher. Only the root executable is loaded; recursive DLL retrieval from SAF, process startup, TLS/DllMain attach, guest instruction execution, Unreal services, Pak/VFS, graphics/audio/input, and game startup remain unimplemented. CI for the integrated source was pending at the last check. Stage 1 remains OPEN; no playable APK or gameplay has been demonstrated. See WORK_LOG.md section 120 for commits and exact CI run IDs.
