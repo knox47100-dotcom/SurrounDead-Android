@@ -584,6 +584,49 @@ mod tests {
     }
 
     #[test]
+    fn module_import_audit_classifies_normal_delay_guest_and_missing_symbols() {
+        use crate::pe_exports::{ExportTarget, PeExportTable};
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let mut dlls = GuestDllRegistry::new(8);
+        let mut exports = PeExportTable {
+            ordinal_base: 1,
+            by_name: BTreeMap::new(),
+            by_ordinal: BTreeMap::new(),
+        };
+        exports.by_name.insert("RuntimeReady".into(), ExportTarget::ImageRva(0x1234));
+        exports.by_ordinal.insert(1, ExportTarget::ImageRva(0x1234));
+        dlls.register_module("runtime.dll", 0x1_4000_0000, 0x2000, exports).unwrap();
+
+        let normal = [
+            PeImport {
+                dll: "KERNEL32.dll".into(),
+                symbol: ImportedSymbol::Name { hint: 0, name: "VirtualAlloc".into() },
+                iat_rva: 0x1200,
+            },
+            PeImport {
+                dll: "runtime.dll".into(),
+                symbol: ImportedSymbol::Name { hint: 0, name: "RuntimeReady".into() },
+                iat_rva: 0x1208,
+            },
+        ];
+        let delay = [PeImport {
+            dll: "vcruntime140.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "__CxxFrameHandler4".into() },
+            iat_rva: 0x1210,
+        }];
+        let report = audit_module_imports(
+            "game.exe", &normal, &delay, &dlls, DEFAULT_GUEST_THUNK_BASE,
+        ).unwrap();
+        assert_eq!(report.normal_import_count, 2);
+        assert_eq!(report.delay_import_count, 1);
+        assert_eq!(report.total_imports(), 3);
+        assert_eq!(report.win32_supported, vec!["kernel32.dll!VirtualAlloc"]);
+        assert_eq!(report.guest_dll_resolved, vec!["runtime.dll!RuntimeReady"]);
+        assert_eq!(report.unresolved, vec!["vcruntime140.dll!__CxxFrameHandler4"]);
+        assert!(!report.is_complete());
+    }
+
+    #[test]
     fn import_preflight_accepts_implemented_win32_services_without_guest_dlls() {
         use crate::pe_image::{ImportedSymbol, PeImport};
         let imports = [PeImport {
