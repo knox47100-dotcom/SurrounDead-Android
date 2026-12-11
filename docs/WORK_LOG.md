@@ -1677,3 +1677,15 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - This improves visibility of the module import surface, but it does not reduce the underlying missing API count or implement C++ exceptions. Next: complete CI and then use this report against the actual EXE/DLL set when those binaries are available to the runtime loader.
 
 - Follow-up commit `e16579a04aed58e0e7013fa19577fb2e2634201f` wires the loader's pre-map validation through the full per-module report, preserving the separate normal/delay counts and classifying every import before the first mapping. Its CI runs (Android JNI/translator, native ARM64 research, x64 inspector) were queued at last check.
+
+
+### Block 5 — Task 4: bounded Pak v11 encoded FPakEntry decoder (2026-12-11)
+
+- Added `PakEncodedEntryProbe.kt` to decode one bit-packed v11 encoded-entry record at a checked directory-index offset. It interprets the 32-bit flag word, optional explicit compression-block size, 32/64-bit offset and sizes, implicit stored-size rule for method 0, encrypted state, block count, and optional per-block compressed lengths.
+- The parser validates method indexes against the footer method count, record and archive bounds, positive sizes, block-count consistency, compressed-block length totals when serialized, and arithmetic overflow. It reads metadata only; it does not read payload bytes, decrypt, decompress, or extract assets.
+- Added six synthetic Kotlin tests covering stored entries, compressed single/multi-block records, encrypted block lengths, explicit block-size encoding, unsupported codec indexes, truncation, and archive bounds.
+- Fixed Task 3's Android inspection connection: the directory-index inspector now receives the primary index's encoded-entry byte size and declared entry count, and the primary-index caller passes both values. Previously those values were referenced without being parameters, leaving the integration incomplete.
+- Commits: `52e9348fbb9cd56a9cd3356ab0aaf70734c58c80` (decoder), `e1f7d8d629e1e61bbc06fe50811d20d023894dbe` (tests), `81b7e6d000208e492b6f1e608f1d599c0df1f2f7` (directory inspector bounds), `38a09166e41b990a87f4a3993df84bc5fa4790c3` (primary-index call site), `ac9550d8f8797cce58a20d399bf05accef795eae` (overflow guard).
+- The workflows triggered by the first decoder commit were still in progress at last inspection (Android/JNI run `48863135575`, IoStore focused run `48863135233`, plus native/inspector workflows). Those runs predate the subsequent test and integration commits; they are not evidence that the final Task 4 revision passed. Final validation remains pending.
+- Format evidence: the v11 encoded-entry flag/field order is based on the byte-level v11 specification in go-unrealpak, cross-checked against UE Pak entry field documentation. This parser intentionally does not decode classic inline local-file headers or any payload.
+- Next: connect the decoder to the existing directory-index entry offsets and bounded primary-index encoded-entry bytes, then validate against real v11 archive metadata before any payload reader is attempted.
