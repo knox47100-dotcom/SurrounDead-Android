@@ -547,7 +547,9 @@ fn read_guest_wide_string_prefix(memory: &GuestMemory, address: u64, limit: usiz
         if unit == 0 { return Ok(units); }
         units.push(unit);
     }
-    Err(ServiceError::LengthLimitExceeded)
+    // A bounded wide-string read may legitimately end at its caller-supplied
+    // limit without encountering NUL (wcsnlen/wcsncmp semantics).
+    Ok(units)
 }
 
 fn windows_page_access(protection: u32) -> Result<GuestMemoryAccess, ServiceError> {
