@@ -1700,3 +1700,12 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - This does not implement PUSH/POP memory/immediate forms, the complete x64 stack instruction family, a translated-code executor, or a working process runtime. It is a bounded translator increment only.
 - Validation: source/tests were added; no workflow run was returned for this push at the time of recording. Do not mark CI passed until a run executes successfully.
 - Next: extend bounded stack/control-flow lowering only where the guest stack mapping and ABI semantics are explicit, then run host tests and Android ARM64 compilation.
+
+
+### 2026-12-11 — bounded x64 epilogue stack forms (Block 4)
+
+- Commit `e2c0434c586539fc812af83498a0a02d26f746c0` adds `LEAVE` lowering and bounded `RET imm16` lowering.
+- `LEAVE` is lowered as MOV RSP,RBP; POP RBP. `RET imm16` loads the return target, applies the exact 8-byte return plus immediate stack discard, and branches through reserved X16. Immediate adjustments beyond AArch64 imm12 are rejected.
+- Added exact-word tests for `LEAVE; RET 16` and a rejection test for an oversized stack adjustment. These extend the prior register PUSH/POP cases; they do not establish general x64 stack execution.
+- Validation remains pending: no CI success is claimed. The repository branch was concurrently advanced by another project task; changes were rebased by refetching the latest file and writing only the Block 4 translator file.
+- Next: inspect and verify emitted instruction semantics and obtain host/Android ARM64 CI results before expanding coverage.
