@@ -780,3 +780,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added regression coverage for chained register restoration, cyclic chains, and partial-prolog unwinding. These are synthetic metadata/stack tests, not evidence of compatibility with SurrounDead's actual `.pdata`/`.xdata`.
 - CI for commit 60b15c67753fb302d1856606e1c2bff2fa5820c0 passed the x64 inspector checks; full Android/translator checks were still running when this entry was written. Newer commit 8627a088e66e0af07385ae3e1e1552f9ea6b1a6a adds the partial-prolog regression test and awaits CI.
 - Stage 1 remains OPEN. SEH/VEH dispatch, full dynamic loader APIs, real file-backed recursive DLL loading, and validation against original game binaries remain incomplete.
+
+
+## 111. Chained unwind registration hardening and fixture correction (2026-12-11)
+
+- Registration now verifies that every CHAININFO target is an exact runtime-function record, that chained frame-register/frame-offset state matches the parent record, and that chains terminate within the configured 32-record bound without cycles.
+- Runtime traversal retains independent cycle/depth guards as defense in depth. Chained parent records are processed after the fragment's unwind-code array, consistent with the documented Windows x64 unwind sequence.
+- Added a partial-prolog test; its first CI attempt exposed a test-only unmapped stack fixture, which was corrected by extending the mapped guest stack. No runtime behavior was changed for that fixture correction.
+- Microsoft reference used for the chain ordering and frame-state requirements: https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170
+- Latest commit 6d36aacb1884f0e417314c2b82621b304c7ed128 has CI queued/in progress. Do not count these tests as passing until the corresponding run completes.
