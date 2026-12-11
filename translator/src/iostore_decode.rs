@@ -12,6 +12,7 @@ pub enum IoStoreDecodeError {
     UnknownCompressionMethodIndex(u8),
     UnsupportedCompressionMethod(String),
     BlockSizeMismatch,
+    CompressedSizeMismatch,
     InvalidBlockCoverage,
     ChunkTooLarge,
     AllocationFailed,
@@ -54,6 +55,7 @@ pub fn decode_iostore_chunk(
     output.resize(output_len, 0);
 
     let mut covered = 0u64;
+    let mut compressed_total = 0u64;
     for block in &payload.blocks {
         let method = compression_method_name(toc, block.descriptor.compression_method_index)?;
         if method != "None" {
@@ -61,9 +63,16 @@ pub fn decode_iostore_chunk(
         }
         let expected = usize::try_from(block.descriptor.uncompressed_size)
             .map_err(|_| IoStoreDecodeError::BlockSizeMismatch)?;
+        let compressed_expected = usize::try_from(block.descriptor.compressed_size)
+            .map_err(|_| IoStoreDecodeError::CompressedSizeMismatch)?;
+        if block.compressed.len() != compressed_expected {
+            return Err(IoStoreDecodeError::CompressedSizeMismatch);
+        }
         if block.compressed.len() != expected {
             return Err(IoStoreDecodeError::BlockSizeMismatch);
         }
+        compressed_total = compressed_total.checked_add(block.compressed.len() as u64)
+            .ok_or(IoStoreDecodeError::CompressedSizeMismatch)?;
         if block.chunk_offset != covered {
             return Err(IoStoreDecodeError::InvalidBlockCoverage);
         }
@@ -87,6 +96,9 @@ pub fn decode_iostore_chunk(
     }
     if covered != payload.uncompressed_length {
         return Err(IoStoreDecodeError::InvalidBlockCoverage);
+    }
+    if compressed_total != payload.compressed_bytes_read {
+        return Err(IoStoreDecodeError::CompressedSizeMismatch);
     }
     Ok(output)
 }
@@ -150,7 +162,12 @@ mod tests {
         let t = toc(false, vec![]);
         let mismatch = IoStoreChunkPayload { chunk_index: 0, uncompressed_length: 4,
             blocks: vec![block(b"abc", 0, 0, 4, 0)], compressed_bytes_read: 3 };
-        assert_eq!(decode_iostore_chunk(&t, &mismatch, 16), Err(IoStoreDecodeError::BlockSizeMismatch));
+        assert_eq!(decode_iostore_chunk(&t, &mismatch, 16), Err(IoStoreDecodeError::CompressedSizeMismatch));
+        let mut uncompressed_mismatch = mismatch.clone();
+        uncompressed_mismatch.blocks[0].compressed = b"abcd".to_vec();
+        uncompressed_mismatch.blocks[0].descriptor.compressed_size = 4;
+        uncompressed_mismatch.compressed_bytes_read = 4;
+        assert_eq!(decode_iostore_chunk(&t, &uncompressed_mismatch, 16), Err(IoStoreDecodeError::BlockSizeMismatch));
         let gap = IoStoreChunkPayload { chunk_index: 0, uncompressed_length: 4,
             blocks: vec![block(b"abcd", 0, 1, 3, 0)], compressed_bytes_read: 4 };
         assert_eq!(decode_iostore_chunk(&t, &gap, 16), Err(IoStoreDecodeError::InvalidBlockCoverage));
