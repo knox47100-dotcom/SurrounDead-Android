@@ -1720,3 +1720,12 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - Commits: 89d464d96cf4bc072854d3a5900c00072c24af1a (retain encoded blob), 404bf3124d446a8e5c125ae3764955a6de596e67 (directory offset audit), 6d1e2fd070539c47a073fd3f6bde5352a1345f33 (integration tests), 1c0b9949e9745fe7f73e7005c72557a1b0e56c4c (primary-index assertion).
 - CI for the final commits has not yet returned a run at the time of this log entry. The work is source-complete but not test-validated; real SurrounDead PAK validation is also still outstanding.
 - Next: execute the focused Android unit tests, resolve any compile/test failures, then check real PAK index metadata before moving toward a bounded payload reader. Oodle, encrypted PAK support, extraction and VFS mounting remain out of scope.
+
+
+### 2026-12-11 — sign-extended immediate PUSH lowering (Block 4)
+
+- Commits `195ea76da4d02dd5ab619ac68486d7372153e78f` and `6aa85dee4aef86a287f036b5801dfc3ac1e4f2d2` add lowering for x64 `PUSH imm8` and `PUSH imm32` forms.
+- Both forms sign-extend to the architectural 64-bit stack slot, materialize the full value in reserved X16, decrement guest RSP (X4), and store the slot.
+- Regression tests cover negative imm8 (-1) and positive imm32 (0x12345678), including exact emitted instruction words.
+- This extends the previously implemented register PUSH/POP and LEAVE/RET forms. It does not yet implement memory PUSH/POP, a full x64 ABI, or execution of generated ARM64 code.
+- Validation: source changes and tests are committed; CI status must be checked independently. No test pass is claimed here.
