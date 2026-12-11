@@ -1018,3 +1018,8 @@ Added X64Flags::neg for 8/16/32/64-bit operands. It computes the result and x86-
 ## Interpreter integration — x64 NEG (2026-12-11)
 
 The checked guest interpreter now handles x64 NEG for GPR and memory operands using the shared x64 flag semantics helper. It applies architectural register-width behavior and checked guest-memory writes; memory faults leave guest flags/RIP unchanged. Tests cover register and memory forms, signed-minimum overflow, zero, upper-bit preservation, and write-fault rollback. Commit 8e87e57e685cd1bddc3b975b5edc9d9191c6a7a4; CI was not yet visible at documentation time. This does not make the interpreter a complete CPU or permit SurrounDead startup. Stage 1 remains OPEN.
+
+
+## NEG follow-up — low-byte register views (2026-12-11)
+
+CI for the first interpreter NEG integration found that AL was not represented in the common register-view layer. The NEG register/memory tests otherwise passed; the host suite reported 316 passed and one failed. Commit 948386f50ba80dd7899237362e0ecf50f94ac466 adds low-byte GPR aliases (including R8L–R15L) and width-8 reads/writes. High-byte legacy aliases remain unsupported. CI runs 48704742197 and 48704742212 were in progress at the time of this update. This is not a full byte-register or x64 implementation.
