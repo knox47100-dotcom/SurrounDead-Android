@@ -1761,3 +1761,13 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - The isolated Unicorn backend CI completed successfully after enabling `arch_aarch64`: both Android ARM64 cross-compilation and backend tests passed on commit `10d44c5a62a71b2d9158045d8153aa2f009225d8`. Translator integration tests and the latest full build remain pending; the earlier inspector run failed on the TLS-wrapper compile error described above.
 
 - Added a translated conditional-branch integration test for `CMP/JE` and x64 ZF/CF restoration (`c8f6a9c`), plus a stable C ABI fallback returning backend-unavailable when the optional CPU feature is disabled (`be77d25`).
+
+
+### 2026-12-11 — opt-in ARM64 translated-function execution through GuestProgram (Block 4)
+
+- Commit `3e89e56451de77470a9b587eb52b83056beb1473` adds `GuestProgram::run_translated_function_arm64` behind the existing `unicorn-backend` feature.
+- The dispatcher now offers a real execution entry that validates the current RIP against its registered executable region, bounds the caller-supplied function length to that region, copies the active guest CPU state into the translated executor, and commits registers/RIP/flags/vector state only after successful translated execution.
+- The path returns the actual guest RET target and translated instruction count. It does not silently fall back to the interpreter.
+- Added a dispatcher-level integration test for `mov eax,42; ret`, checking RAX, RSP, RIP and the external return target.
+- This is still a caller-bounded single-function opt-in, not automatic dispatch of arbitrary basic blocks: callers must provide the exact function length, functions must end in a plain RET, and unsupported x64 instructions fail closed. Calls/import bridges, conditional cross-block chaining, SEH/C++ exception delivery, and original EXE startup remain unresolved.
+- Validation: source/test committed; no workflow run was returned for this commit at first inspection. Do not claim the dispatcher integration test or full translator CI passed until a corresponding run completes.
