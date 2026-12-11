@@ -1756,6 +1756,7 @@ mod tests {
         unwind.register_module_at(2, 0x100000, &image, 0x80, &pdata, 8, 8).unwrap();
 
         let mut memory = stack_memory();
+        memory.map(0x100000, image.len(), GuestMemoryAccess::READ_EXECUTE, &image).unwrap();
         memory.map(0x8000, 0x100, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.map(0x9800, 8, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.map(0xA000, 0x4d0, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
