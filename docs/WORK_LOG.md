@@ -708,3 +708,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commits: `3203a7e1126be0d141f4821960ab39407d3d2693` (crate types), `734a545bd39cefe2f4f6b70fe76a86bf1d772bf5` (C ABI), `c30afa6ef6bf59999c42c4ca5e7596b3eebbf16e` / `1603eaa8e475f35f5c91d32c04988a16a3aefcbe` (CMake integration), `48116753c2bc4d5c3ae374d3489ea3b1d310016b` / `fd87afb7570f6681afb00180b4e3cd89d1d3585c` (JNI bridge), `e60dbaba92743631689304d7559f3d088ef67e2b` (CI native build step), `fb8df3802b0190805d1f66c7a87315fa9bbf95fe` (Cargo.lock dependency), `515e075b32f8a303eaffc32a6b60d9eef025adb0` (Cargo.toml newline correction).
 - Initial CI failures were caused by literal backslash-n characters accidentally written into Cargo.toml; that manifest defect was corrected. A new CI run for `515e075b32f8a303eaffc32a6b60d9eef025adb0` was in progress at the last check. Do not claim the Rust/NDK/JNI link is validated until its CMake step passes.
 - This bridge only proves that a small x64 decoder function is linked and callable from JNI. It is not a full CPU emulator, a Windows ABI, or game execution. The current decoder still rejects most instructions; Windows services, guest process/thread scheduling, exception dispatch, PAK asset streaming, DirectX 12 translation, audio, and game startup remain incomplete.
+
+
+
+### 2026-12-11 — PE import symbols and Rust JNI ABI tests
+
+- Extended the SAF scanner to extract imported symbol names and ordinal imports, including delay imports, so the real game DLL closure can be compared against the Rust Win32 service allowlist. Added per-module symbol-count limits and report truncation to keep hostile/malformed packages bounded.
+- Added Rust unit tests for the exported C ABI using a known two-instruction x64 sequence and invalid/null/oversized input cases.
+- Commits: `b50d5514c2c040f84c2b6764f47cd157f0501589` (symbol extraction), `f475bd822ceb24769887094731b4ccfdd6d095d4` (memory/report bounds), `93b9258b1e75ed6780373202de892e41b9e5b3ad` (C ABI tests), `01a3c05a211022bfd07da6c4ab438083a7da089f` (import lookup-table fallback).
+- At the time of this entry, earlier host Rust and Android ARM64 compile checks had passed for commit `93b9258b1e75ed6780373202de892e41b9e5b3ad`; the Android CMake JNI static-library link step was still running in workflow `48678643704` on the preceding commit. The latest scanner change has a new workflow run pending. Do not report the JNI link as green until that step completes.
