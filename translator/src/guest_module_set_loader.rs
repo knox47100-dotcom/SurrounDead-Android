@@ -314,6 +314,34 @@ fn overlaps_any(start: u64, end: u64, reserved: &[(u64, u64)]) -> bool {
 mod tests {
     use super::*;
 
+    fn fixture_pe(preferred_base: u64) -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x400];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        bytes[0x80..0x84].copy_from_slice(b"PE\\0\\0");
+        bytes[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        bytes[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+        bytes[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+        let optional = 0x98;
+        bytes[optional..optional + 2].copy_from_slice(&0x20bu16.to_le_bytes());
+        bytes[optional + 16..optional + 20].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[optional + 24..optional + 32].copy_from_slice(&preferred_base.to_le_bytes());
+        bytes[optional + 32..optional + 36].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[optional + 36..optional + 40].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[optional + 56..optional + 60].copy_from_slice(&0x2000u32.to_le_bytes());
+        bytes[optional + 60..optional + 64].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[optional + 108..optional + 112].copy_from_slice(&16u32.to_le_bytes());
+        let section = optional + 240;
+        bytes[section..section + 5].copy_from_slice(b".text");
+        bytes[section + 8..section + 12].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[section + 12..section + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[section + 16..section + 20].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[section + 20..section + 24].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[section + 36..section + 40].copy_from_slice(&0x6000_0020u32.to_le_bytes());
+        bytes[0x200..0x202].copy_from_slice(&[0x90, 0xC3]);
+        bytes
+    }
+
     #[test]
     fn rejects_unknown_root_before_touching_guest_memory() {
         let graph = GuestDependencyGraph::new();
@@ -372,5 +400,60 @@ mod tests {
         assert_eq!(align_module_address(u64::MAX), Err(GuestModuleSetLoadError::AddressRangeOverflow));
         assert!(overlaps_any(0x18000, 0x28000, &[(0x20000, 0x30000)]));
         assert!(!overlaps_any(0x10000, 0x20000, &[(0x20000, 0x30000)]));
+    }
+
+    #[test]
+    fn deterministic_address_plan_resolves_preferred_base_collisions() {
+        let mut graph = GuestDependencyGraph::new();
+        graph.insert("game.exe", ["a.dll", "b.dll"]).unwrap();
+        graph.insert("a.dll", std::iter::empty::<&str>()).unwrap();
+        graph.insert("b.dll", std::iter::empty::<&str>()).unwrap();
+        let a = fixture_pe(0x1_4000_0000);
+        let b = fixture_pe(0x1_4000_0000);
+        let game = fixture_pe(0x1_4000_0000);
+        let files = [
+            GuestModuleSource { name: "game.exe", bytes: &game },
+            GuestModuleSource { name: "a.dll", bytes: &a },
+            GuestModuleSource { name: "b.dll", bytes: &b },
+        ];
+        let plan = plan_guest_module_addresses(
+            &graph, &["game.exe"], &files, DEFAULT_GUEST_MODULE_BASE,
+        ).unwrap();
+        assert_eq!(plan.len(), 3);
+        assert_eq!(plan[0].name, "a.dll");
+        assert!(plan[0].used_preferred_base);
+        assert!(plan.iter().filter(|entry| entry.used_preferred_base).count() == 1);
+        for left in &plan {
+            for right in &plan {
+                if left.name != right.name {
+                    let left_end = left.base + left.reserved_size;
+                    let right_end = right.base + right.reserved_size;
+                    assert!(left_end <= right.base || right_end <= left.base);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn automatic_module_set_load_maps_and_unloads_all_synthetic_pe_images() {
+        let mut graph = GuestDependencyGraph::new();
+        graph.insert("game.exe", ["engine.dll"]).unwrap();
+        graph.insert("engine.dll", std::iter::empty::<&str>()).unwrap();
+        let game = fixture_pe(0x1_4000_0000);
+        let engine = fixture_pe(0x1_4000_0000);
+        let files = [
+            GuestModuleSource { name: "game.exe", bytes: &game },
+            GuestModuleSource { name: "engine.dll", bytes: &engine },
+        ];
+        let mut memory = GuestMemory::new();
+        let (loaded, addresses) = load_dependency_closure_auto(
+            &graph, &["game.exe"], &files, &mut memory, 1024,
+            DEFAULT_GUEST_MODULE_BASE,
+        ).unwrap();
+        assert_eq!(loaded.modules.len(), 2);
+        assert_eq!(addresses.len(), 2);
+        assert!(memory.region_count() > 0);
+        unload_dependency_closure(loaded, &mut memory).unwrap();
+        assert_eq!(memory.region_count(), 0);
     }
 }
