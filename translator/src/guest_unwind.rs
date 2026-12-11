@@ -864,6 +864,7 @@ mod tests {
         assert_eq!(thread.gpr[4], 0x7830);
         assert_eq!(thread.rip, 0x1500_0000);
         assert_eq!(result.language_handler, None);
+        assert_eq!(result.establisher_frame, None);
     }
 
     #[test]
