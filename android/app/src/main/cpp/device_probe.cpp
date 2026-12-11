@@ -277,7 +277,7 @@ std::string collectVulkanReport() {
             << " (core 1.3=" << (dynamicRenderingCore ? "yes" : "no")
             << ", KHR extension=" << (hasDynamicRenderingExtension ? "yes" : "no")
             << ", query entry point="
-            << (getPhysicalDeviceFeatures2 != nullptr ? "yes" : "no") << ")\\n";
+            << (getPhysicalDeviceFeatures2 != nullptr ? "yes" : "no") << ")\n";
         out << "  Fragment stores and atomics: " << (deviceFeatures.fragmentStoresAndAtomics ? "yes" : "no") << "\n";
         out << "  Shader storage image extended formats: " << (deviceFeatures.shaderStorageImageExtendedFormats ? "yes" : "no") << "\n";
         out << "  Shader image gather extended: " << (deviceFeatures.shaderImageGatherExtended ? "yes" : "no") << "\n";
@@ -331,14 +331,14 @@ Java_org_surroundead_android_probe_MainActivity_nativeVulkanReport(JNIEnv* env, 
     const int32_t decodeStatus = surroundead_runtime_inventory_x64(
         smokeCode, sizeof(smokeCode), 0x1000, &summary);
     std::ostringstream bridge;
-    bridge << "RUST TRANSLATOR / JNI BRIDGE\\n"
-           << "ABI version: " << surroundead_runtime_abi_version() << "\\n"
-           << "Decoder smoke status: " << decodeStatus << "\\n"
-           << "Decoded instructions: " << summary.instruction_count << "\\n"
-           << "Invalid instructions: " << summary.invalid_count << "\\n"
-           << "Scope: decoder library linked; this is not full x64 execution.\\n";
-    const std::string report = collectOpenGlReport() + "\\n\\n" +
-        collectVulkanReport() + "\\n\\n" + bridge.str();
+    bridge << "RUST TRANSLATOR / JNI BRIDGE\n"
+           << "ABI version: " << surroundead_runtime_abi_version() << "\n"
+           << "Decoder smoke status: " << decodeStatus << "\n"
+           << "Decoded instructions: " << summary.instruction_count << "\n"
+           << "Invalid instructions: " << summary.invalid_count << "\n"
+           << "Scope: decoder library linked; this is not full x64 execution.\n";
+    const std::string report = collectOpenGlReport() + "\n\n" +
+        collectVulkanReport() + "\n\n" + bridge.str();
     return env->NewStringUTF(report.c_str());
 }
 
@@ -422,11 +422,11 @@ std::string attemptPeImageLoad(int fd, jlong suppliedSize) {
         ++mappedSections;
     }
     std::ostringstream out;
-    out << "INTENTO DE CARGA EXPERIMENTAL PE\\n"
-        << "Resultado: imagen PE32+ AMD64 preparada en memoria de análisis.\\n"
-        << "SizeOfImage: " << imageSize << " bytes\\n"
-        << "Secciones copiadas: " << mappedSections << " / " << sectionCount << "\\n"
-        << "Estado: DETENIDO ANTES DE EJECUTAR.\\n"
+    out << "INTENTO DE CARGA EXPERIMENTAL PE\n"
+        << "Resultado: imagen PE32+ AMD64 preparada en memoria de análisis.\n"
+        << "SizeOfImage: " << imageSize << " bytes\n"
+        << "Secciones copiadas: " << mappedSections << " / " << sectionCount << "\n"
+        << "Estado: DETENIDO ANTES DE EJECUTAR.\n"
         << "Bloqueo real: falta el traductor x64->ARM64 integrado y el runtime Windows/Unreal. "
         << "No se ha ejecutado código del juego.";
     return out.str();
