@@ -511,8 +511,8 @@ fn step_inner(
         let mut updated = thread.clone();
         let mut flags = X64Flags::from_bits(thread.rflags);
         flags.sub(accumulator_value, old_destination, width)?;
-        if accumulator_value & ((1u64 << (width - 1)) | ((1u64 << (width - 1)) - 1))
-            == old_destination & ((1u64 << (width - 1)) | ((1u64 << (width - 1)) - 1)) {
+        let operand_mask = if width == 64 { u64::MAX } else { (1u64 << width) - 1 };
+        if (accumulator_value & operand_mask) == (old_destination & operand_mask) {
             if let Some(destination_index) = destination_register {
                 write_register(&mut updated, destination_index, width, source_value)?;
             } else if let Some(address) = destination_address {
