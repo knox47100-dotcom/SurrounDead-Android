@@ -1182,3 +1182,19 @@ The host CI workflow must pass before this scaffold is treated as validated. And
 - Corrected the architecture rather than restoring an unconditional dependency: `surroundead-unicorn-backend` is now optional behind the `unicorn-backend` Cargo feature. The feature remains enabled by default for host development/tests, preserving the existing Unicorn integration and tests there.
 - Android CMake explicitly builds with `--no-default-features`, preventing Unicorn native C objects from entering the ARM64 JNI archive. The guest-memory adapter and backend-specific test are feature-gated. The exported x64 execution C ABI remains present on Android and returns status 4 (backend unavailable), rather than falsely reporting execution.
 - This fixes the build boundary, **not** Android x64 execution support. A native ARM64-compatible CPU backend or correctly cross-compiled Unicorn backend is still required before executing the Windows game. Host tests and Android JNI CI must both pass before validation is complete.
+
+
+### 2026-12-11 — verified continuation baseline and gates 2–5 audit
+
+- Branch head at audit: `0181d520afb102f32d120c06d1f00f2e6eed7985`. `main` was not changed.
+- The diagnostic APK is confirmed by the user as working on the POCO C71. This closes the diagnostic-app check only; it is not a SurrounDead launch.
+- GitHub Actions at this revision:
+  - Android diagnostic/JNI build + translator tests: run `48783629741` **PASS**. JNI library build, Android unit tests, diagnostic APK assembly and artifact upload all succeeded.
+  - Native research: run `48783629571` **PASS**. Android ARM64 Rust compilation and host translator tests succeeded.
+  - Isolated Unicorn x64 backend: run `48783629560` **PASS**. Host tests and Android ARM64 cross-compilation succeeded.
+  - x64 inspector checks: run `48783629580` **PASS**.
+- Gate 2 (x64 CPU on ARM64): the isolated Unicorn backend is an x86-64 *guest* CPU and its crate cross-compiles for Android ARM64. The translator already contains an optional runtime execution bridge and guest-memory provider. **It is not linked into the Android app**: `android/app/src/main/cpp/CMakeLists.txt` deliberately invokes Cargo with `--no-default-features`, so the Android JNI library returns backend-unavailable status for guest execution. The isolated backend is marked GPL-2.0-only; do not link/package it into the app until distribution and license obligations are reviewed. Passing a cross-compile is not proof that the game can execute.
+- Gate 3 (Windows startup/runtime): partial foundations exist—PE image/module-set mapping, selected import bridges, process/PEB/TEB structures, static TLS planning/lifecycle and a bounded interpreter/dispatcher. Still missing complete DLL loader semantics, real Windows x64 ABI coverage, full TLS callback/thread lifecycle, SEH/unwind execution, synchronization and the APIs/dynamic loads actually required by the game's startup trace. No original game entry point has been run.
+- Gate 4 (Pak/VFS): the Android read-only probes parse the v11 primary-index metadata and classic full-directory path index with bounds/SHA-1 checks. They only list paths/offsets. No FPakEntry decoding, payload reads, decompression (including Oodle), VFS mount or streaming exists. The Rust Pak probe remains footer-only.
+- Gate 5 (graphics/audio/input): only capability/profile planning and device Vulkan reporting exist. No D3D12/Vulkan renderer, shader conversion, resource/barrier synchronization, presentation loop, audio backend or game input integration exists.
+- No code or APK changes were made as part of this audit. Do not count these four gates complete. The next implementation must be selected from a real dependency-safe vertical slice; first resolve the Unicorn licensing/integration decision, then prove the runtime bridge with a synthetic Windows x64 program inside the Android JNI build before attempting the proprietary game.
