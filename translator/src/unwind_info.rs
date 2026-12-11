@@ -28,6 +28,8 @@ pub struct UnwindInfo {
     pub codes: Vec<UnwindCode>,
     /// Handler RVA for EHANDLER/UHANDLER, retained under the legacy field name.
     pub handler_or_chain_rva: Option<u32>,
+    /// RVA of the language-specific handler data immediately after its handler RVA.
+    pub handler_data_rva: Option<u32>,
     /// Present only when UNW_FLAG_CHAININFO is set.
     pub chained_function: Option<ChainedRuntimeFunction>,
 }
@@ -162,6 +164,7 @@ pub fn parse_unwind_info(
         .ok_or(UnwindError::Truncated)?;
 
     let mut handler_or_chain_rva = None;
+    let mut handler_data_rva = None;
     let mut chained_function = None;
     if flags & 4 != 0 {
         let begin_rva = read_u32(image, trailer)?;
@@ -186,6 +189,9 @@ pub fn parse_unwind_info(
             return Err(UnwindError::InvalidHandlerRva);
         }
         handler_or_chain_rva = Some(handler_rva);
+        let data_rva = trailer.checked_add(4).ok_or(UnwindError::Truncated)?;
+        if data_rva > image.len() { return Err(UnwindError::Truncated); }
+        handler_data_rva = Some(u32::try_from(data_rva).map_err(|_| UnwindError::Truncated)?);
     }
 
     Ok(UnwindInfo {
@@ -197,6 +203,7 @@ pub fn parse_unwind_info(
         frame_offset,
         codes,
         handler_or_chain_rva,
+        handler_data_rva,
         chained_function,
     })
 }
