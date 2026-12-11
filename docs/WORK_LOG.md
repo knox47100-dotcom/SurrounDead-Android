@@ -1413,3 +1413,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - El run decoder `48809699357` del commit `9d91fc0...` compiló y ejecutó 363 pruebas: 362 PASS, 1 FAIL. El único fallo fue que el lado esperado del test contenía los dos caracteres `\\0` en vez de un terminador NUL; el resultado real del servicio era correcto.
 - Commit `57a7f946d6cc8c0c073830220c9ca2f96b810c5c`: corregido el fixture esperado.
 - La revisión más reciente que incluye este arreglo y el puente matemático XMM necesita nueva CI antes de validarse.
+
+
+### Bloque 4 — más imports matemáticos observados (2026-12-11)
+
+- Se añadieron `logb`, `logbf` y `modff` al bridge CRT usando XMM0 y, para `modff`, el puntero de salida invitado en RDX. `logb` calcula exponentes normales/subnormales por descomposición de bits y distingue cero, infinito y NaN; `modff` separa parte integral/fraccionaria y contempla infinito/NaN.
+- Se añadieron bindings y una prueba que comprueba `logbf(8)=3` y `modff(3.25)` devuelve 0.25 y escribe 3.0 en el puntero invitado.
+- Commits: `623198c0c0f468f00531f89aa0fd8fa4976d8b17`, `a8aaa83b64b3a6dd8cac0320786a5fb144d4057b`, `cc977076e03d97d0cf42b1c024a67ae7f8221c9a`.
+- CI para esta ampliación sigue pendiente. Este bridge cubre solo las funciones listadas; aún no se han implementado todas las 56 importaciones matemáticas ni los detalles completos de errno/fenv/locale de la UCRT.
