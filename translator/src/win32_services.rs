@@ -1110,4 +1110,21 @@ mod tests {
         assert_eq!(cpu.last_error, 127);
     }
 
+
+    #[test]
+    fn process_service_merge_rejects_collision_without_partial_extension() {
+        let mut process = Win32MemoryServices::new();
+        process.register(BRIDGE, Win32MemoryService::Memset).unwrap();
+
+        let mut module = Win32MemoryServices::new();
+        module.register(BRIDGE + 1, Win32MemoryService::Memchr).unwrap();
+        module.register(BRIDGE, Win32MemoryService::Memmove).unwrap();
+
+        assert_eq!(
+            process.merge_from(&module),
+            Err(ServiceError::DuplicateBridgeAddress)
+        );
+        assert!(process.contains(BRIDGE));
+        assert!(!process.contains(BRIDGE + 1));
+    }
 }
