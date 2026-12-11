@@ -229,6 +229,20 @@ impl GuestUnwindRegistry {
         Some((address, module.image_base))
     }
 
+    /// Compute the x64 establisher-frame value for a supplied guest register set.
+    /// For a body PC this is RSP when no frame register is declared, otherwise
+    /// the frame register minus the encoded 16-byte-scaled frame offset.
+    pub fn establisher_frame_for_ip(&self, control_pc: u64, gpr: &[u64; 16]) -> Option<u64> {
+        let (_, entry) = self.lookup(control_pc)?;
+        let register = usize::from(entry.info.frame_register);
+        if register == 0 {
+            Some(gpr[4])
+        } else {
+            let displacement = u64::from(entry.info.frame_offset).checked_mul(16)?;
+            gpr.get(register)?.checked_sub(displacement)
+        }
+    }
+
     /// Supervisor-side RtlVirtualUnwind equivalent for the supported x64 unwind
     /// operations. Restores integer and nonvolatile XMM state transactionally and
     /// returns the validated language-handler address, if this frame declares one.
