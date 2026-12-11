@@ -937,6 +937,25 @@ pub unsafe extern "C" fn surroundead_runtime_load_module_set(
     result.unwrap_or(3)
 }
 
+/// Validate a caller-supplied Windows API-set v6 namespace without mutating a runtime.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_validate_api_set_namespace(
+    api_set_data: *const u8,
+    api_set_length: usize,
+) -> i32 {
+    const MAX_API_SET_BYTES: usize = 16 * 1024 * 1024;
+    if api_set_data.is_null() || api_set_length < api_set_v6::API_SET_V6_HEADER_SIZE
+        || api_set_length > MAX_API_SET_BYTES || api_set_length % 2 != 0
+    {
+        return 1;
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let bytes = std::slice::from_raw_parts(api_set_data, api_set_length);
+        if api_set_v6::ApiSetNamespaceV6::parse(bytes).is_ok() { 0 } else { 1 }
+    }));
+    result.unwrap_or(1)
+}
+
 /// Result of creating guest PEB/TEB/stack structures. No guest startup code ran.
 #[repr(C)]
 #[derive(Debug, Default, Clone, Copy)]
@@ -1189,6 +1208,21 @@ mod android_ffi_tests {
         assert_eq!(runtime.module_sets[0].modules.len(), 1);
         assert!(runtime.memory.region_count() > 0);
         unsafe { surroundead_runtime_destroy(handle); }
+    }
+
+    #[test]
+    fn c_abi_api_set_validation_does_not_require_or_mutate_runtime() {
+        let valid = minimal_api_set_namespace();
+        assert_eq!(unsafe {
+            surroundead_runtime_validate_api_set_namespace(valid.as_ptr(), valid.len())
+        }, 0);
+        let malformed = [0u8; 32];
+        assert_eq!(unsafe {
+            surroundead_runtime_validate_api_set_namespace(malformed.as_ptr(), malformed.len())
+        }, 1);
+        assert_eq!(unsafe {
+            surroundead_runtime_validate_api_set_namespace(std::ptr::null(), 32)
+        }, 1);
     }
 
     fn minimal_api_set_namespace() -> Vec<u8> {
