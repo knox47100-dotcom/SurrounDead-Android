@@ -53,7 +53,7 @@ The Win32 import bridge now recognizes the observed Universal CRT API-set contra
 - `strcpy_s`, `wcscpy_s`, `strcat_s`
 - `_stricmp`, `_wcsicmp`, `_strnicmp`
 - `_strdup`/`strdup` and `_wcsdup`/`wcsdup`, allocated from the process guest heap
-- XMM-register-aware scalar math subset: `sin/sinf`, `cos/cosf`, `sqrt/sqrtf`, `fabs/fabsf`, `log/logf`, `exp/expf`, `pow/powf`, `acos/acosf`, `asin/asinf`, `tan/tanf`, `atan/atanf`, and `_finite`
+- XMM-register-aware scalar math subset: `sin/sinf`, `cos/cosf`, `sqrt/sqrtf`, `fabs/fabsf`, `log/logf`, `exp/expf`, `pow/powf`, `acos/acosf`, `asin/asinf`, `tan/tanf`, `atan/atanf`, `logb/logbf`, `modff`, and `_finite`
 
 These are deliberately limited implementations, not a claim of complete MSVC/UCRT compatibility. Unsupported symbols still fail closed; do not silently bind unimplemented APIs to dummy stubs.
 
