@@ -548,6 +548,23 @@ pub fn translate_x64_function_subset(
             ));
         } else if ins.mnemonic() == Mnemonic::Push
             && ins.op_count() == 1
+            && matches!(
+                ins.op0_kind(),
+                OpKind::Immediate8to64 | OpKind::Immediate32to64
+            )
+        {
+            // PUSH imm8/imm32 sign-extends the encoded immediate to 64 bits.
+            // X16 is reserved as a translator scratch register.
+            let value = match ins.op0_kind() {
+                OpKind::Immediate8to64 => ins.immediate8() as i8 as i64 as u64,
+                OpKind::Immediate32to64 => ins.immediate32() as i32 as i64 as u64,
+                _ => unreachable!(),
+            };
+            emit_mov_imm64(&mut out, 16, value);
+            emit_word(&mut out, 0xD1002084); // SUB X4, X4, #8
+            emit_word(&mut out, 0xF9000090); // STR X16, [X4]
+        } else if ins.mnemonic() == Mnemonic::Push
+            && ins.op_count() == 1
             && ins.op0_kind() == OpKind::Register
         {
             // PUSH RSP stores the decremented value, not the old value.
@@ -976,6 +993,36 @@ mod tests {
             0xF9400089, 0x91002084, 0xF9400084, 0xD65F03C0,
         ]);
         assert_eq!(translated.instruction_count, 5);
+    }
+
+    #[test]
+    fn translates_sign_extended_immediate_push_forms() {
+        // push -1 (imm8); push 0x12345678 (imm32); ret
+        let short = translate_x64_function_subset(
+            &[0x6A, 0xFF, 0xC3], 0x19400,
+        ).unwrap();
+        let short_words: Vec<u32> = short.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(short_words, [
+            0x92800010, // MOVN X16, #0
+            0xD1002084, // SUB X4, X4, #8
+            0xF9000090, // STR X16, [X4]
+            0xD65F03C0,
+        ]);
+
+        let full = translate_x64_function_subset(
+            &[0x68, 0x78, 0x56, 0x34, 0x12, 0xC3], 0x19500,
+        ).unwrap();
+        let words: Vec<u32> = full.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0xD2800CF0, // MOVZ X16, #0x67
+            0xF2A68ACF, // MOVK X16, #0x3456, LSL #16
+            0xF2C0024F, // MOVK X16, #0x12, LSL #32
+            0xD1002084, 0xF9000090, 0xD65F03C0,
+        ]);
     }
 
     #[test]
