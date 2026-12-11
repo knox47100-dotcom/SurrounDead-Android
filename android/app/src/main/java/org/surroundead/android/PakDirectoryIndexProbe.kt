@@ -24,6 +24,8 @@ object PakDirectoryIndexProbe {
     data class Result(
         val directoryCount: Int,
         val fileCount: Int,
+        val encodedEntryCount: Int,
+        val deletedEntryCount: Int,
         val samplePaths: List<String>,
         val bytesConsumed: Int
     )
@@ -63,7 +65,12 @@ object PakDirectoryIndexProbe {
     }
 
     /** Parses the classic v11 directory map: directory -> (filename, encoded-entry offset). */
-    fun parse(bytes: ByteArray, expectedSha1: ByteArray): Result? {
+    fun parse(
+        bytes: ByteArray,
+        expectedSha1: ByteArray,
+        expectedEncodedEntriesSize: Int? = null,
+        expectedEntryCount: Int? = null
+    ): Result? {
         if (bytes.isEmpty() || bytes.size > MAX_DIRECTORY_INDEX_BYTES || expectedSha1.size != 20) return null
         if (!MessageDigest.getInstance("SHA-1").digest(bytes).contentEquals(expectedSha1)) return null
         return try {
@@ -71,6 +78,8 @@ object PakDirectoryIndexProbe {
             val directories = reader.int32()
             require(directories in 0..MAX_DIRECTORIES)
             var totalFiles = 0L
+            var encodedEntryCount = 0
+            var deletedEntryCount = 0
             val samples = ArrayList<String>(MAX_SAMPLE_PATHS)
             repeat(directories) {
                 val directory = reader.fString()
@@ -84,14 +93,23 @@ object PakDirectoryIndexProbe {
                     // Int.MIN_VALUE is Unreal's deleted-entry sentinel. Other negative
                     // offsets refer to non-encoded records, which this reader does not support.
                     require(entryOffset >= 0 || entryOffset == Int.MIN_VALUE)
-                    if (samples.size < MAX_SAMPLE_PATHS && entryOffset != Int.MIN_VALUE) {
-                        val path = if (directory.isEmpty()) filename else "$directory/$filename"
-                        samples.add(path)
+                    if (entryOffset == Int.MIN_VALUE) {
+                        deletedEntryCount++
+                    } else {
+                        if (expectedEncodedEntriesSize != null) {
+                            require(expectedEncodedEntriesSize >= 0 && entryOffset < expectedEncodedEntriesSize)
+                        }
+                        encodedEntryCount++
+                        if (samples.size < MAX_SAMPLE_PATHS) {
+                            val path = if (directory.isEmpty()) filename else "$directory/$filename"
+                            samples.add(path)
+                        }
                     }
                 }
             }
             require(reader.remaining() == 0)
-            Result(directories, totalFiles.toInt(), samples, bytes.size)
+            if (expectedEntryCount != null) require(encodedEntryCount == expectedEntryCount)
+            Result(directories, totalFiles.toInt(), encodedEntryCount, deletedEntryCount, samples, bytes.size)
         } catch (_: Exception) {
             null
         }
@@ -128,13 +146,16 @@ object PakDirectoryIndexProbe {
         } catch (error: Exception) {
             return "Índice de directorios: error de lectura ${error.javaClass.simpleName}: ${error.message ?: "sin detalle"}"
         }
-        val parsed = parse(bytes, indexSha1)
-            ?: return "Índice de directorios: SHA-1 incorrecto o estructura clásica no reconocida; no se listaron rutas."
+        val parsed = parse(bytes, indexSha1, expectedEncodedEntriesSize = encodedEntriesSize,
+            expectedEntryCount = entryCount)
+            ?: return "Índice de directorios: SHA-1, offsets de entradas o cantidad de registros no coinciden; no se listaron rutas."
         return buildString {
             appendLine("ÍNDICE DE DIRECTORIOS PAK (SOLO METADATOS)")
             appendLine("SHA-1: válido")
             appendLine("Directorios: ${parsed.directoryCount}")
             appendLine("Registros de archivo: ${parsed.fileCount}")
+            appendLine("Entradas codificadas válidas: ${parsed.encodedEntryCount}")
+            appendLine("Registros eliminados: ${parsed.deletedEntryCount}")
             appendLine("Bytes consumidos: ${parsed.bytesConsumed}/${bytes.size}")
             appendLine("Muestra de rutas:")
             parsed.samplePaths.forEach { appendLine(" - $it") }
