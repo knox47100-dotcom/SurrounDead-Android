@@ -1166,3 +1166,11 @@ The host CI workflow must pass before this scaffold is treated as validated. And
 
 - Commit `0b214b6a1b5420b29eccc47daea57175aa45d8c2` changes the Android CMake Rust invocation from default `cargo build` (all auto-discovered targets) to `cargo build --lib`. The translator crate contains both the Android-consumed `staticlib` and a host CLI at `src/main.rs`; the failing Android job explicitly attempted to link the CLI executable and failed on `-lpthread`. Android only needs `libsurroundead_x64_inspector.a`, so excluding the CLI is the narrow correction. It does not remove pthread support from the Rust runtime library or change host CLI builds.
 - This is a source-level diagnosis and fix. Fresh Android JNI CI is required to confirm the static library builds and links; do not mark fixed until the workflow passes. The prior 347 Rust tests passed before the JNI link failure.
+
+
+### Android ARM64 JNI link failure — dependency boundary correction (2026-12-11)
+
+- Commit `b3755cde34a1a61e3c02b32b26fdd98f3343512c` removes the `surroundead-unicorn-backend` path dependency from `translator/Cargo.toml`.
+- The Android JNI linker log showed `uc.c.o`, `vl.c.o`, `cpu.c.o`, `list.c.o`, `glib_compat.c.o`, and `gtestutils.c.o` inside `libsurroundead_x64_inspector.a`, all rejected as incompatible with the Android AArch64 target. These objects came from Unicorn's native C dependency, pulled into the translator static library through the accidental Cargo dependency edge.
+- The translator source does not use the Unicorn adapter; the Unicorn crate is intentionally maintained and tested as a separate GPL-2.0-only experiment. Removing the unused dependency restores that boundary and prevents its C objects from entering the MIT translator/JNI archive. It does not delete or modify the Unicorn backend or its dedicated workflow.
+- This is the narrow architectural fix for the observed linker error. It is **not yet verified**: the next Android CI run must confirm that Cargo rebuilds the translator archive without Unicorn objects, JNI links, and Android unit tests execute. Do not mark the Android build as passing until then.
