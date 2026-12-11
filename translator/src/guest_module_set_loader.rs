@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::guest_dependency_graph::{DependencyGraphError, GuestDependencyGraph};
 use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
+use crate::guest_unwind::{GuestUnwindError, GuestUnwindRegistry};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError};
 use crate::tls_runtime::{build_tls_thread_template, TlsRuntimeError, TlsThreadTemplate};
 use crate::guest_pe_loader::{
@@ -43,6 +44,7 @@ pub enum GuestModuleSetLoadError {
     PeImage(PeImageError),
     Tls(TlsRuntimeError),
     Win32Services(ServiceError),
+    Unwind(GuestUnwindError),
 }
 
 impl From<DependencyGraphError> for GuestModuleSetLoadError {
@@ -55,6 +57,9 @@ impl From<GuestDllError> for GuestModuleSetLoadError {
 }
 impl From<GuestPeLoadError> for GuestModuleSetLoadError {
     fn from(value: GuestPeLoadError) -> Self { Self::GuestPe(value) }
+}
+impl From<GuestUnwindError> for GuestModuleSetLoadError {
+    fn from(value: GuestUnwindError) -> Self { Self::Unwind(value) }
 }
 impl From<ServiceError> for GuestModuleSetLoadError {
     fn from(value: ServiceError) -> Self { Self::Win32Services(value) }
@@ -82,6 +87,8 @@ pub struct LoadedGuestModuleSet {
     /// One process-wide dispatcher table containing collision-free per-module
     /// Win32 thunk addresses. It must live as long as guest execution.
     pub win32_services: Win32MemoryServices,
+    /// Validated .pdata/.xdata metadata retained for process exception dispatch.
+    pub unwind_registry: GuestUnwindRegistry,
 }
 
 /// Load a complete supplied dependency closure as one rollback-capable
@@ -133,7 +140,11 @@ pub fn load_dependency_closure(
     // Validate and retain every TLS template before mapping any image. A malformed
     // TLS directory therefore cannot leak a partially mapped dependency closure.
     let mut tls_templates = Vec::with_capacity(ordered_files.len());
+    let mut unwind_registry = GuestUnwindRegistry::new();
     for (module_position, file) in ordered_files.iter().enumerate() {
+        // Map once during preflight so both TLS and x64 exception metadata are
+        // validated before the first guest page is committed.
+        let mapped = map_pe64_image(file.bytes, file.guest_base)?;
         let (tls_rva, tls_size) = read_pe_data_directory(file.bytes, 9)?;
         let template = if tls_rva == 0 && tls_size == 0 {
             None
@@ -141,15 +152,33 @@ pub fn load_dependency_closure(
             if tls_rva == 0 || tls_size < 40 {
                 return Err(GuestModuleSetLoadError::Tls(TlsRuntimeError::InvalidRawDataRange));
             }
-            let mapped = map_pe64_image(file.bytes, file.guest_base)?;
-            build_tls_thread_template(
+            Some(build_tls_thread_template(
                 &mapped.image, file.guest_base, tls_rva,
                 u32::try_from(module_position + 1)
                     .map_err(|_| GuestModuleSetLoadError::AddressRangeOverflow)?,
                 128, 1024 * 1024,
-            )?
+            )?)
         };
         tls_templates.push(template);
+
+        // Register every module's x64 runtime-function table before mapping any
+        // module. Empty .pdata is valid for leaf-only/no-unwind images.
+        if !mapped.runtime_functions.is_empty() {
+            let mut pdata = Vec::with_capacity(mapped.runtime_functions.len() * 12);
+            for function in &mapped.runtime_functions {
+                pdata.extend_from_slice(&function.begin_rva.to_le_bytes());
+                pdata.extend_from_slice(&function.end_rva.to_le_bytes());
+                pdata.extend_from_slice(&function.unwind_info_rva.to_le_bytes());
+            }
+            unwind_registry.register_module(
+                (module_position as u64) + 1,
+                file.guest_base,
+                &mapped.image,
+                &pdata,
+                mapped.runtime_functions.len(),
+                256,
+            )?;
+        }
     }
 
     let mut loaded_modules: Vec<LoadedGuestModule> = Vec::with_capacity(ordered_files.len());
@@ -216,6 +245,7 @@ pub fn load_dependency_closure(
         modules: loaded_modules,
         dll_registry,
         win32_services,
+        unwind_registry,
     })
 }
 
