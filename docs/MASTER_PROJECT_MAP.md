@@ -1068,3 +1068,8 @@ This is not a Windows process scheduler or executable startup: it is not yet own
 
 
 The coordinator now also accepts an already validated `TlsThreadTemplate` for a mapped PE image and attaches its initialized block to a selected thread's TEB TLS vector. A synthetic integration test checks the image TLS-index slot, vector pointer, initialized bytes and full thread cleanup. Automatic extraction/registration from the module-set loader is still not wired, and callbacks remain disabled.
+
+
+### PE module-set TLS metadata checkpoint — 2026-12-11
+
+The transactional module-set loader now retains validated static TLS templates per module, including relocated raw bytes, zero-fill, index-slot RVA, callback addresses and deterministic module IDs. It validates all templates before mapping any image, preserving no-partial-map behavior on malformed TLS metadata. The process coordinator can register a retained module's template against its mapped base. This bridge is not yet invoked by the C ABI session and does not execute TLS callbacks or DllMain.
