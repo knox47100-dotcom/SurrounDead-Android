@@ -846,3 +846,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a fixture-provider request-count regression test.
 - The previous integrated discovery source revision passed all three CI workflows: Android/translator tests, native port research checks and x64 instruction inspector checks (run group for commit `910b43de5d54f40df4ccc3ce19d079b53a6088ae`). The deduplication follow-up commit `a71d4b68834cbe874aad06694c4d67db1454ef54` has new CI queued; its result is not yet known.
 - Important boundary: Android SAF is not yet wired into the Rust `GuestModuleFileProvider`; the existing Kotlin preflight separately scans PE files. The Rust loader still maps images into its guest-memory model, does not automatically orchestrate DLL loading/attach, and does not execute the game. No playable APK exists.
+
+## 118. End-to-end recursive module discovery fixture (2026-12-10)
+
+- Extended the synthetic PE fixture so it can carry a bounded normal-import directory while keeping its import thunk table empty. This isolates dependency discovery and mapping from symbol-export resolution.
+- Added a real integration test for the Rust discovery path: `game.exe -> first.dll -> second.dll`. It verifies the provider is queried once for each module, the dependency-first order is correct, all three images are mapped, and no unresolved external module remains.
+- This closes a missing test gap between the previously separate graph-ordering tests and the recursive provider. It does not connect Android SAF to Rust and does not demonstrate execution of any SurrounDead code.
+- Source commit: `28bd8631610f3eb2672e4ab8cc864b26210aed61`.
+- CI has been queued for this commit. The new integration test is not considered validated until Android/translator CI passes.
+- Stage 1 remains OPEN. A major integration blocker remains: the Android app currently builds a C++ probe library, while the Rust translator is not yet built/linked as an Android ARM64 shared library or exposed through JNI. The SAF preflight and Rust provider are therefore separate components, not a connected runtime.
