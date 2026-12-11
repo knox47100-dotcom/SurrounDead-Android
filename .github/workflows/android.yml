@@ -72,3 +72,14 @@ jobs:
 
       - name: Run Android unit tests
         run: gradle --no-daemon :android:app:testDebugUnitTest
+
+      - name: Assemble installable Android app package
+        run: gradle --no-daemon :android:app:assembleDebug
+
+      - name: Upload installable Android app package
+        uses: actions/upload-artifact@v4
+        with:
+          name: surroundead-android-runtime-shell-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
