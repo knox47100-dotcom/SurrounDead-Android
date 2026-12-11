@@ -4,9 +4,32 @@
 //! It owns the GPL-2.0 Unicorn dependency and exposes a narrow CPU-only API.
 //! It does not implement Windows syscalls, PE loading, DLL lifecycle, or Unreal services.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+use unicorn_engine::unicorn_const::{HookType, MemType};
 use unicorn_engine::{Arch, Mode, Prot, RegisterX86, Unicorn};
 
 const PAGE_SIZE: u64 = 0x1000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestAccessKind { Read, Write, Execute }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestPage {
+    pub bytes: [u8; PAGE_SIZE as usize],
+    pub readable: bool,
+    pub writable: bool,
+    pub executable: bool,
+}
+
+/// Adapter contract for lazy, permission-checked access to the runtime's
+/// authoritative guest address space. Pages are transferred only on demand.
+pub trait GuestMemoryProvider {
+    fn map_page(&mut self, page_base: u64, access: GuestAccessKind)
+        -> Result<Option<GuestPage>, ()>;
+    fn write_page(&mut self, page_base: u64, bytes: &[u8; PAGE_SIZE as usize])
+        -> Result<(), ()>;
+}
 
 const GPR_REGISTERS: [RegisterX86; 16] = [
     RegisterX86::RAX, RegisterX86::RCX, RegisterX86::RDX, RegisterX86::RBX,
@@ -53,6 +76,7 @@ impl Default for CpuContext {
 #[derive(Debug)]
 pub enum BackendError {
     InvalidMemoryRange,
+    MemoryProvider,
     Unicorn(unicorn_engine::unicorn_const::uc_error),
 }
 
@@ -63,14 +87,69 @@ impl From<unicorn_engine::unicorn_const::uc_error> for BackendError {
 }
 
 /// One isolated x86-64 CPU instance. Guest addresses remain guest virtual addresses.
-pub struct X64Cpu {
-    engine: Unicorn<'static, ()>,
+pub struct X64Cpu<'a> {
+    engine: Unicorn<'a, ()>,
+    memory_provider: Option<Rc<RefCell<&'a mut dyn GuestMemoryProvider>>>,
+    mapped_pages: Rc<RefCell<Vec<(u64, bool)>>>,
 }
 
-impl X64Cpu {
+impl X64Cpu<'static> {
     pub fn new() -> Result<Self, BackendError> {
         Ok(Self {
             engine: Unicorn::new(Arch::X86, Mode::MODE_64)?,
+            memory_provider: None,
+            mapped_pages: Rc::new(RefCell::new(Vec::new())),
+        })
+    }
+}
+
+impl<'a> X64Cpu<'a> {
+    /// Create a CPU whose unmapped guest pages are supplied lazily by the
+    /// runtime. The provider remains borrowed for the lifetime of this CPU.
+    pub fn with_memory_provider(
+        provider: &'a mut dyn GuestMemoryProvider,
+    ) -> Result<Self, BackendError> {
+        let mut engine = Unicorn::new(Arch::X86, Mode::MODE_64)?;
+        let provider = Rc::new(RefCell::new(provider));
+        let mapped_pages = Rc::new(RefCell::new(Vec::new()));
+        let provider_hook = Rc::clone(&provider);
+        let pages_hook = Rc::clone(&mapped_pages);
+        engine.add_mem_hook(HookType::MEM_INVALID, 1, 0,
+            move |uc, mem_type, address, _size, _value| {
+                let access = match mem_type {
+                    MemType::READ_UNMAPPED => GuestAccessKind::Read,
+                    MemType::WRITE_UNMAPPED => GuestAccessKind::Write,
+                    MemType::FETCH_UNMAPPED => GuestAccessKind::Execute,
+                    _ => return false,
+                };
+                let page_base = address & !(PAGE_SIZE - 1);
+                let page = match provider_hook.borrow_mut().map_page(page_base, access) {
+                    Ok(Some(page)) => page,
+                    _ => return false,
+                };
+                if (page.writable && page.executable)
+                    || (access == GuestAccessKind::Read && !page.readable)
+                    || (access == GuestAccessKind::Write && !page.writable)
+                    || (access == GuestAccessKind::Execute && !page.executable)
+                {
+                    return false;
+                }
+                let mut permissions = 0;
+                if page.readable { permissions |= Prot::READ.0; }
+                if page.writable { permissions |= Prot::WRITE.0; }
+                if page.executable { permissions |= Prot::EXEC.0; }
+                if uc.mem_map(page_base, PAGE_SIZE, Prot(permissions)).is_err()
+                    || uc.mem_write(page_base, &page.bytes).is_err()
+                {
+                    return false;
+                }
+                pages_hook.borrow_mut().push((page_base, page.writable));
+                true
+            })?;
+        Ok(Self {
+            engine,
+            memory_provider: Some(provider),
+            mapped_pages,
         })
     }
 
@@ -167,6 +246,21 @@ impl X64Cpu {
 
     /// Run at most max_instructions, stopping at until_address or timeout.
     /// A zero instruction limit is rejected to avoid unbounded guest execution.
+    fn sync_writable_pages(&mut self) -> Result<(), BackendError> {
+        let Some(provider) = self.memory_provider.as_ref().cloned() else {
+            return Ok(());
+        };
+        let pages = self.mapped_pages.borrow().clone();
+        for (page_base, writable) in pages {
+            if !writable { continue; }
+            let mut bytes = [0u8; PAGE_SIZE as usize];
+            self.engine.mem_read(page_base, &mut bytes)?;
+            provider.borrow_mut().write_page(page_base, &bytes)
+                .map_err(|_| BackendError::MemoryProvider)?;
+        }
+        Ok(())
+    }
+
     pub fn run(
         &mut self,
         begin: u64,
@@ -177,7 +271,10 @@ impl X64Cpu {
         if begin == 0 || until_address <= begin || max_instructions == 0 {
             return Err(BackendError::InvalidMemoryRange);
         }
-        self.engine.emu_start(begin, until_address, timeout_micros, max_instructions)?;
+        let execution = self.engine.emu_start(begin, until_address, timeout_micros, max_instructions);
+        let sync = self.sync_writable_pages();
+        execution?;
+        sync?;
         Ok(())
     }
 }
@@ -187,6 +284,54 @@ mod tests {
     use super::*;
 
     const CODE: u64 = 0x1000;
+
+    struct FixtureMemory {
+        pages: std::collections::BTreeMap<u64, GuestPage>,
+    }
+
+    impl GuestMemoryProvider for FixtureMemory {
+        fn map_page(&mut self, page_base: u64, _access: GuestAccessKind)
+            -> Result<Option<GuestPage>, ()>
+        {
+            Ok(self.pages.get(&page_base).copied())
+        }
+
+        fn write_page(&mut self, page_base: u64, bytes: &[u8; PAGE_SIZE as usize])
+            -> Result<(), ()>
+        {
+            let page = self.pages.get_mut(&page_base).ok_or(())?;
+            if !page.writable { return Err(()); }
+            page.bytes = *bytes;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn lazily_maps_guest_pages_and_syncs_cpu_writes_back_to_runtime_memory() {
+        let mut code = [0u8; PAGE_SIZE as usize];
+        // mov dword ptr [0x2000], 0x12345678
+        code[..11].copy_from_slice(&[
+            0xC7, 0x04, 0x25, 0x00, 0x20, 0x00, 0x00,
+            0x78, 0x56, 0x34, 0x12,
+        ]);
+        let data = [0u8; PAGE_SIZE as usize];
+        let mut memory = FixtureMemory {
+            pages: std::collections::BTreeMap::from([
+                (CODE, GuestPage {
+                    bytes: code, readable: true, writable: false, executable: true,
+                }),
+                (0x2000, GuestPage {
+                    bytes: data, readable: true, writable: true, executable: false,
+                }),
+            ]),
+        };
+        let mut cpu = X64Cpu::with_memory_provider(&mut memory).unwrap();
+        cpu.run(CODE, CODE + 11, 0, 1).unwrap();
+        assert_eq!(
+            u32::from_le_bytes(memory.pages.get(&0x2000).unwrap().bytes[..4].try_into().unwrap()),
+            0x1234_5678
+        );
+    }
 
     #[test]
     fn executes_x64_integer_code_and_returns_architectural_registers() {
