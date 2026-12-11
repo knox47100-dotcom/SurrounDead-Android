@@ -1484,3 +1484,13 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - El primer CI del cambio de PeImage falló al compilar porque tres fixtures construían PeImage directamente y no incluían el nuevo campo runtime_functions. No fue un fallo de la lógica de parseo; el compilador identificó exactamente los tres inicializadores incompletos en import_plan.rs, page_plan.rs y guest_pe_loader.rs.
 - Se actualizaron esos tres fixtures con runtime_functions vacío. Commits de corrección: b8c30d6b46ff45bdb7188735c790fb9937b9e95c, 22c24a1050193b371432702ab6b8c712ef82fd43, ec3cd7e8067da7bbfc54e33115b1104cf637c40b.
 - El CI de la revisión corregida aún no aparece al momento de esta anotación; no se declara PASS hasta que corra.
+
+
+### Block 4 — supervisor-side virtual unwind API (2026-12-11)
+
+- Added RtlLookupFunctionEntry-style registry lookup returning a copied RUNTIME_FUNCTION and guest image base.
+- Added transactional RtlVirtualUnwind-style supervisor operation restoring integer/XMM state and returning language-handler metadata.
+- Added guest_execution::unwind_guest_thread_with_registry to consume the registry retained by LoadedGuestModuleSet.
+- Added tests for lookup, XMM restoration, handler metadata, and execution-layer use.
+- This is not full imported Win32 SEH ABI: guest CONTEXT serialization, pointer-return semantics for RtlLookupFunctionEntry, execution of language handlers, MSVC C++ personality dispatch, and exception search/unwind phases remain open.
+- CI also exposed a nested Option bug in TLS preflight (build_tls_thread_template already returns Option); fixed by removing an extra Some wrapper in commit ed08b726c02f94be13533299bdd6747b059ca432.
