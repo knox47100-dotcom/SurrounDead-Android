@@ -99,6 +99,30 @@ pub fn run_guest_thread_with_runtime_and_dll_registry(
     result
 }
 
+/// Launch the EXE entry point using the exact process runtime returned by
+/// dependency-closure loading, including its process-owned unwind registry.
+pub fn run_loaded_executable_entry_point(
+    program: &GuestProgram,
+    thread: &mut GuestThreadContext,
+    memory: &mut GuestMemory,
+    tebs: &GuestTebManager,
+    entry_point: u64,
+    instruction_budget: u64,
+    services: &Win32MemoryServices,
+    virtual_memory: &mut GuestVirtualMemory,
+    heaps: &mut GuestHeapManager,
+    dll_registry: &GuestDllRegistry,
+    unwind_registry: &GuestUnwindRegistry,
+) -> Result<DispatchStop, GuestExecutionError> {
+    let gs_base = tebs.gs_base(thread.thread_id)?;
+    let result = program.run_executable_entry_point_with_loaded_runtime(
+        thread, memory, entry_point, instruction_budget, services,
+        virtual_memory, heaps, dll_registry, unwind_registry, gs_base,
+    ).map_err(GuestExecutionError::Dispatch);
+    tebs.sync_last_error_from_context(thread, memory)?;
+    result
+}
+
 /// Complete loaded-module execution path: guest TEB/GS, CRT/Win32 services,
 /// guest DLL exports, virtual memory, heaps, and the same .pdata registry
 /// produced by the transactional module-set loader.
