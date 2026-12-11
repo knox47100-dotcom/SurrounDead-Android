@@ -84,6 +84,28 @@ fn gpr64(reg: Register) -> Option<usize> {
     })
 }
 
+fn gpr8(reg: Register) -> Option<usize> {
+    Some(match reg {
+        Register::AL => 0,
+        Register::CL => 1,
+        Register::DL => 2,
+        Register::BL => 3,
+        Register::SPL => 4,
+        Register::BPL => 5,
+        Register::SIL => 6,
+        Register::DIL => 7,
+        Register::R8L => 8,
+        Register::R9L => 9,
+        Register::R10L => 10,
+        Register::R11L => 11,
+        Register::R12L => 12,
+        Register::R13L => 13,
+        Register::R14L => 14,
+        Register::R15L => 15,
+        _ => return None,
+    })
+}
+
 fn gpr32(reg: Register) -> Option<usize> {
     Some(match reg {
         Register::EAX => 0,
@@ -109,15 +131,21 @@ fn gpr32(reg: Register) -> Option<usize> {
 fn register_view(reg: Register) -> Option<(usize, u32)> {
     if let Some(index) = gpr64(reg) {
         Some((index, 64))
+    } else if let Some(index) = gpr32(reg) {
+        Some((index, 32))
     } else {
-        gpr32(reg).map(|index| (index, 32))
+        gpr8(reg).map(|index| (index, 8))
     }
 }
 
 fn read_register(thread: &GuestThreadContext, reg: Register) -> Result<(usize, u32, u64), InterpreterError> {
     let (index, width) = register_view(reg).ok_or(InterpreterError::UnsupportedRegister)?;
     let value = thread.gpr[index];
-    let value = if width == 32 { value & 0xffff_ffff } else { value };
+    let value = match width {
+        8 => value & 0xff,
+        32 => value & 0xffff_ffff,
+        _ => value,
+    };
     Ok((index, width, value))
 }
 
@@ -127,7 +155,7 @@ fn write_register(
     width: u32,
     value: u64,
 ) -> Result<(), InterpreterError> {
-    if !matches!(width, 32 | 64) {
+    if !matches!(width, 8 | 32 | 64) {
         return Err(InterpreterError::UnsupportedRegister);
     }
     thread.write_gpr_value(index, value, width)?;
