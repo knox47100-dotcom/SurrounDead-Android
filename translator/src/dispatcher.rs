@@ -920,6 +920,28 @@ mod tests {
     }
 
     #[test]
+    fn loaded_executable_startup_accepts_process_unwind_registry() {
+        use crate::guest_unwind::GuestUnwindRegistry;
+        let mut program = GuestProgram::new();
+        program.add_region(0x6A00, vec![0xC3]).unwrap();
+        let mut cpu = thread(0x2000);
+        let mut memory = stack_memory();
+        let mut services = Win32MemoryServices::new();
+        let mut vm = GuestVirtualMemory::default();
+        let mut heaps = GuestHeapManager::new();
+        let dlls = crate::guest_dll_registry::GuestDllRegistry::new(8);
+        let unwind = GuestUnwindRegistry::new();
+        let stop = program.run_executable_entry_point_with_loaded_runtime(
+            &mut cpu, &mut memory, 0x6A00, 4, &services, &mut vm, &mut heaps,
+            &dlls, &unwind, 0x9000,
+        ).unwrap();
+        assert_eq!(stop, DispatchStop::ExternalTarget {
+            target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1,
+        });
+        assert_eq!(cpu.gpr[4], 0x7FD0);
+    }
+
+    #[test]
     fn executable_entry_yields_at_unresolved_import_without_faking_success() {
         let mut program = GuestProgram::new();
         // call qword ptr [rip+0x0]; ret. The IAT target is deliberately external.
