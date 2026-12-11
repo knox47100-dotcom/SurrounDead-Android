@@ -162,7 +162,10 @@ mod tests {
         let t = toc(false, vec![]);
         let mismatch = IoStoreChunkPayload { chunk_index: 0, uncompressed_length: 4,
             blocks: vec![block(b"abc", 0, 0, 4, 0)], compressed_bytes_read: 3 };
-        assert_eq!(decode_iostore_chunk(&t, &mismatch, 16), Err(IoStoreDecodeError::CompressedSizeMismatch));
+        assert_eq!(decode_iostore_chunk(&t, &mismatch, 16), Err(IoStoreDecodeError::BlockSizeMismatch));
+        let mut compressed_mismatch = mismatch.clone();
+        compressed_mismatch.blocks[0].descriptor.compressed_size = 4;
+        assert_eq!(decode_iostore_chunk(&t, &compressed_mismatch, 16), Err(IoStoreDecodeError::CompressedSizeMismatch));
         let mut uncompressed_mismatch = mismatch.clone();
         uncompressed_mismatch.blocks[0].compressed = b"abcd".to_vec();
         uncompressed_mismatch.blocks[0].descriptor.compressed_size = 4;
