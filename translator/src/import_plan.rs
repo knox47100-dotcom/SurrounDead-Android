@@ -160,7 +160,7 @@ mod tests {
             entry_point_rva: 0x1000, size_of_image: 0x3000, size_of_headers: 0x200,
             sections: vec![PeSection { name: ".rdata".into(), virtual_address: 0x2000,
                 virtual_size: 0x1000, raw_offset: 0, raw_size: 0, characteristics: 0x40000040 }],
-            image: vec![0; 0x3000], delay_imports: vec![], imports: vec![PeImport {
+            image: vec![0; 0x3000], delay_imports: vec![], runtime_functions: vec![], imports: vec![PeImport {
                 dll: "KERNEL32.dll".into(), symbol: ImportedSymbol::Name { hint: 0, name: "VirtualAlloc".into() },
                 iat_rva: 0x2100,
             }], relocation_report: BaseRelocationReport::default(),
