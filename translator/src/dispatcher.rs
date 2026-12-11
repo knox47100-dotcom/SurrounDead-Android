@@ -799,6 +799,23 @@ mod tests {
         assert_eq!(cpu.rip, 0x5000);
     }
 
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
+    fn dispatcher_executes_translated_internal_branch_and_tail_jump() {
+        let mut program = GuestProgram::new();
+        // JE -> internal JMP -> RET. All control-flow destinations stay in this function.
+        program.add_region(0x4000, vec![0x74, 0x02, 0xC3, 0x90, 0xEB, 0xFC]).unwrap();
+        let mut cpu = thread(0x4000);
+        cpu.rflags |= 1 << 6;
+        let mut memory = stack_memory();
+        memory.write_u64(0x8000, 0x5000).unwrap();
+
+        let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 16, 100_000).unwrap();
+        assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 3 });
+        assert_eq!(cpu.gpr[4], 0x8008);
+        assert_eq!(cpu.rip, 0x5000);
+    }
+
     #[test]
     fn builds_code_map_only_from_read_execute_image_regions() {
         let mut memory = GuestMemory::new();
