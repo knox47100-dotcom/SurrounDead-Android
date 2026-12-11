@@ -121,7 +121,9 @@ object PakDirectoryIndexProbe {
         footer: PakFooterProbe.Result,
         indexOffset: Long?,
         indexSize: Long?,
-        indexSha1: ByteArray?
+        indexSha1: ByteArray?,
+        encodedEntriesSize: Int,
+        entryCount: Int
     ): String {
         if (footer.version != 11L) return "Índice de directorios: solo se admite inicialmente Pak v11."
         if (footer.encryptedIndex != false) return "Índice de directorios: bloqueado porque el índice está cifrado."
