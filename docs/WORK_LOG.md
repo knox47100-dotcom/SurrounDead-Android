@@ -1743,3 +1743,15 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - Validation: changes are committed; CI/test execution must be checked on the latest branch head. No pass is claimed until the corresponding jobs finish successfully.
 
 - Follow-up regression coverage in `087e2ca06a91d29cd2528901a0dcb140b3392a37` now checks positive `PUSH imm8` and negative `PUSH imm32` sign-extension, in addition to the existing negative imm8 and positive imm32 cases.
+
+
+### 2026-12-11 — First executable translated-AArch64 path
+
+- Added an isolated AArch64 CPU backend using Unicorn's ARM64 engine alongside the existing x64 engine. It restores X0–X15, X30/LR, NZCV and PC, supports bounded instruction/time execution, W^X code mappings, permission-checked lazy guest-page mapping, and write-back of guest-writable pages.
+- Enabled Unicorn's `arch_aarch64` build feature in the isolated GPL-2.0 backend crate. The GPL component remains separated from the translator/runtime crate.
+- Connected `translate_x64_function_subset` to the AArch64 CPU engine through `execute_translated_x64_function_arm64` and a C ABI entry point, `surroundead_runtime_execute_translated_arm64`. State is committed only after successful execution.
+- The execution bridge currently accepts a bounded self-contained x64 function ending in plain `RET`; it maps x64 GPRs to X0–X15, uses X30 as a private translated-block return sentinel, then reads the actual guest return address from guest RSP and commits the x64 RSP/RIP result. Guest data accesses are serviced by the existing sparse, permission-checked `GuestMemory`.
+- Added end-to-end tests for translated `mov eax,42; ret` register/return-state execution and `mov [rcx],rax; ret` guest-memory write-back, plus backend AArch64 instruction execution and invalid execution-range rejection.
+- This is **an actual AArch64 instruction execution backend**, but it is currently Unicorn-emulated AArch64, not a native host JIT. It is a bounded translated-function execution path, not a complete x64 process dispatcher: unsupported x64 instructions, cross-block control flow, calls/import thunks, full Windows exception delivery, and SurrounDead's real EXE startup remain outside this implementation.
+- Commits: `d9375b7` (AArch64 backend), `10d44c5` (enable ARM64 engine), `193652d` (translator/runtime bridge), `9b669a9` (register/return integration test), `751a8a3` (guest memory write-back test).
+- Validation: CI jobs were queued/running at the time of this entry. No tests are declared passed until the latest run completes successfully.
