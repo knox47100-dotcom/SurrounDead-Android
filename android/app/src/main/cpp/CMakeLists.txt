@@ -30,7 +30,7 @@ add_custom_command(
         "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${RUST_LINKER}"
         cargo build --manifest-path "${RUST_MANIFEST}" --target ${RUST_TARGET} --release
     WORKING_DIRECTORY "${PROJECT_ROOT}/translator"
-    DEPENDS "${RUST_MANIFEST}" ${RUST_RUNTIME_SOURCES}
+    DEPENDS "${RUST_MANIFEST}" "${PROJECT_ROOT}/translator/Cargo.lock" ${RUST_RUNTIME_SOURCES}
     COMMENT "Building SurrounDead Rust translator/runtime for Android arm64"
     VERBATIM
 )
