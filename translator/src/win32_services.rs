@@ -756,7 +756,7 @@ impl Win32MemoryServices {
                     output.resize(count, 0);
                     if count != 0 { memory.write(destination, &output)?; }
                 } else {
-                    let count = count.min(MAX_MEMORY_SERVICE_BYTES / 2);
+                    if count > MAX_MEMORY_SERVICE_BYTES / 2 { return Err(ServiceError::LengthLimitExceeded); }
                     let source = read_guest_wide_string_prefix(memory, second, count)?;
                     let mut output = Vec::with_capacity(count.saturating_mul(2));
                     for unit in source.into_iter().chain(std::iter::repeat(0)).take(count) {
