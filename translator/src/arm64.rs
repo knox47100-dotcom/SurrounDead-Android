@@ -1040,14 +1040,17 @@ mod tests {
 
     #[test]
     fn rejects_non_register_and_non_64_bit_push_pop_forms() {
+        // Memory PUSH/POP and operand-size-override PUSH remain unsupported.
         for bytes in [
             &[0xFF, 0x30, 0xC3][..],
             &[0x8F, 0x00, 0xC3][..],
-            &[0x6A, 0x01, 0xC3][..],
             &[0x66, 0x50, 0xC3][..],
         ] {
             assert!(translate_x64_function_subset(bytes, 0x19100).is_err());
         }
+
+        // PUSH imm8 is now supported and must not remain in the rejection set.
+        assert!(translate_x64_function_subset(&[0x6A, 0x01, 0xC3], 0x19110).is_ok());
     }
 
     #[test]
