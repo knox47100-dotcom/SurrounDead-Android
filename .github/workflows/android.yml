@@ -62,7 +62,7 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Android JNI library with linked Rust runtime (no APK)
+      - name: Build Android JNI library with linked Rust runtime
         run: gradle --no-daemon :android:app:externalNativeBuildDebug
 
       - name: Run Android unit tests
