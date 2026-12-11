@@ -752,3 +752,34 @@ pub unsafe extern "C" fn surroundead_runtime_inventory_x64(
     });
     if result.is_ok() { 0 } else { 2 }
 }
+
+
+#[cfg(test)]
+mod android_ffi_tests {
+    use super::*;
+
+    #[test]
+    fn c_abi_decoder_inventory_accepts_known_x64_sequence() {
+        let bytes = [0x48, 0x89, 0xD8, 0xC3]; // mov rax, rbx; ret
+        let mut output = RuntimeDecodeSummary::default();
+        let status = unsafe {
+            surroundead_runtime_inventory_x64(bytes.as_ptr(), bytes.len(), 0x1000, &mut output)
+        };
+        assert_eq!(status, 0);
+        assert_eq!(output.instruction_count, 2);
+        assert_eq!(output.invalid_count, 0);
+        assert_eq!(surroundead_runtime_abi_version(), 1);
+    }
+
+    #[test]
+    fn c_abi_decoder_inventory_rejects_null_and_oversized_inputs() {
+        let mut output = RuntimeDecodeSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_inventory_x64(std::ptr::null(), 4, 0x1000, &mut output)
+        }, 1);
+        let bytes = [0x90u8];
+        assert_eq!(unsafe {
+            surroundead_runtime_inventory_x64(bytes.as_ptr(), 16 * 1024 * 1024 + 1, 0x1000, &mut output)
+        }, 1);
+    }
+}
