@@ -175,6 +175,16 @@ class MainActivity : Activity() {
                     12f, MUTED, false
                 ), spaced(0, 4))
             }
+            if (result.startsWith("BOOTSTRAP DEL PROCESO INVITADO COMPLETADO")) {
+                pageHost.addView(actionButton("INTENTAR INICIAR EL EJECUTABLE") {
+                    runGuestExecutable(resume = false)
+                }, spaced(0, 8))
+            }
+            if (result.contains("alcanzó el límite de instrucciones") || result.contains("se puede reanudar otra vez")) {
+                pageHost.addView(actionButton("REANUDAR EL HILO INVITADO") {
+                    runGuestExecutable(resume = true)
+                }, spaced(0, 8))
+            }
             pageHost.addView(actionButton("Copiar registro de arranque") {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("SurrounDead experimental launch", result))
@@ -444,6 +454,32 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 "ERROR AL CREAR EL PROCESO INVITADO: ${error.javaClass.simpleName}: ${error.message}"
+            }
+            runOnUiThread {
+                if (!isFinishing) {
+                    launchReport = result
+                    showHome()
+                }
+            }
+        }
+    }
+
+    private fun runGuestExecutable(resume: Boolean) {
+        launchReport = if (resume) "REANUDANDO EL HILO INVITADO..." else "INICIANDO EL ENTRY POINT DEL EJECUTABLE..."
+        showHome()
+        scanExecutor.execute {
+            val result = try {
+                synchronized(runtimeLock) {
+                    if (runtimeHandle == 0L) {
+                        "ERROR: la sesión del runtime ya no está disponible."
+                    } else if (resume) {
+                        nativeResumeProcess(runtimeHandle, 250_000L)
+                    } else {
+                        nativeStartProcess(runtimeHandle, 250_000L)
+                    }
+                }
+            } catch (error: Exception) {
+                "ERROR AL EJECUTAR EL ENTRY POINT: ${error.javaClass.simpleName}: ${error.message}"
             }
             runOnUiThread {
                 if (!isFinishing) {
