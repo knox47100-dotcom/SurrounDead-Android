@@ -94,3 +94,30 @@ Source: the user's `surroundead_imports_completos.txt`, generated from the origi
 ## Acceptance status
 
 Block 4 remains **open**. The inventory provides the exact main-EXE names and counts, but does not prove that all imports are implemented, that every delay-loaded library is available, or that the original executable can execute. Closure requires the integrated tests and Android validation above.
+
+
+## Resolver coverage snapshot (source audit, 2026-12-11)
+
+The complete 1,216-line user inventory was compared against the current `resolve_import` allowlist in `translator/src/win32_imports.rs`:
+
+- Normal imports in the inventory: **996**.
+- Exact named imports currently matched by the allowlist: **69**.
+  - `KERNEL32.dll`: 18
+  - `VCRUNTIME140.dll`: 5
+  - UCRT heap API set: 4
+  - UCRT math API set: 24
+  - UCRT string API set: 18
+- Normal imports not matched by the current allowlist: **927**. This is a resolver coverage count, not a claim that all 927 must be implemented as Win32 services: some may be resolved from guest DLL exports, while others may be desktop-only or optional. Each must be classified with dependency and call-path evidence.
+- Delay imports: **112** across 14 DLLs. They are not included in the 69 normal-import matches and still require exact delay-load resolver coverage and runtime reachability classification.
+
+The largest immediate gaps are the remaining KERNEL32 (248), USER32 (145), MSVCP140 (122), CRT stdio (48), WS2_32 (43), GDI32 (34), CRT runtime (32), ADVAPI32 (29), VCRUNTIME140 remaining (22), CRT convert (18), and CRT string remaining (21). No blanket success stubs are acceptable.
+
+## Latest validation for the bounded UCRT string extension
+
+The code extension for `wcscat_s`, `strncpy`, `wcsncpy`, and `strncpy_s` was tested on commit `f832f841f335f32525324c10e4c9cc027a68c5ea`:
+
+- x64 instruction inspector run `48814223799`: **success**, 366 tests passed, 0 failed.
+- Android JNI run `48814223875`: **success**, Rust translator tests and Android JNI library build passed.
+- Native port research run `48814223746`: **success**, Android ARM64 compilation and host translator tests passed; Unreal package inspector check passed.
+
+These are host/CI compilation and unit-test results. They do not constitute a real game EXE boot, full dependency closure, graphics/audio integration, or device playability.
