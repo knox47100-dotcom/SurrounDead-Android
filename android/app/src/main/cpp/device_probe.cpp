@@ -82,6 +82,18 @@ extern "C" int32_t surroundead_runtime_bootstrap_process(
 extern "C" int32_t surroundead_runtime_validate_api_set_namespace(
     const uint8_t* api_set_data, size_t api_set_length);
 
+struct RuntimeProcessStartSummary {
+    uint32_t stop_kind;
+    uint32_t reserved;
+    uint64_t steps;
+    uint64_t guest_rip;
+    uint64_t guest_rsp;
+    uint64_t guest_rax;
+    uint64_t stop_target;
+};
+extern "C" int32_t surroundead_runtime_start_process(
+    void* handle, uint64_t instruction_budget, RuntimeProcessStartSummary* output);
+
 namespace {
 std::string versionString(uint32_t version) {
     std::ostringstream out;
@@ -624,5 +636,46 @@ Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
         << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\n"
         << "Pila invitada: " << summary.stack_size << " bytes\n"
         << "IMPORTANTE: no se ejecutaron TLS callbacks, DllMain ni entry point.";
+    return env->NewStringUTF(out.str().c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_surroundead_android_MainActivity_nativeStartProcess(
+    JNIEnv* env, jobject, jlong runtimeHandle, jlong instructionBudget) {
+    void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
+    if (runtime == nullptr || instructionBudget <= 0 || instructionBudget > 10000000)
+        return env->NewStringUTF("ERROR: sesión o presupuesto de ejecución inválido.");
+    RuntimeProcessStartSummary summary{};
+    const int32_t status = surroundead_runtime_start_process(
+        runtime, static_cast<uint64_t>(instructionBudget), &summary);
+    if (status != 0) {
+        std::ostringstream error;
+        error << "ERROR: no se pudo iniciar el entry point del EXE (estado " << status << ").";
+        return env->NewStringUTF(error.str().c_str());
+    }
+    std::ostringstream out;
+    out << "INTENTO DE ARRANQUE DEL EJECUTABLE\n"
+        << "Instrucciones ejecutadas: " << summary.steps << "\n"
+        << "RIP: 0x" << std::hex << summary.guest_rip << "\n"
+        << "RSP: 0x" << summary.guest_rsp << "\n"
+        << "RAX: 0x" << summary.guest_rax << "\n";
+    switch (summary.stop_kind) {
+        case 1:
+            out << "Resultado: el entry point regresó al marcador de retorno.";
+            break;
+        case 2:
+            out << "Resultado: detenido en una importación externa no implementada (0x"
+                << summary.stop_target << "). El juego NO ha arrancado.";
+            break;
+        case 3:
+            out << "Resultado: terminó el código ejecutable sin retornar al marcador. El juego NO ha arrancado.";
+            break;
+        case 4:
+            out << "Resultado: alcanzó el límite de instrucciones. El juego NO ha arrancado.";
+            break;
+        default:
+            out << "Resultado: estado de parada desconocido.";
+            break;
+    }
     return env->NewStringUTF(out.str().c_str());
 }
