@@ -1033,6 +1033,32 @@ mod tests {
             0xD65F03C0,
         ]);
 
+        // Positive imm8 is zero-extended from its signed 8-bit value.
+        let positive_short = translate_x64_function_subset(
+            &[0x6A, 0x01, 0xC3], 0x19480,
+        ).unwrap();
+        let positive_short_words: Vec<u32> = positive_short.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(positive_short_words, [
+            0xD2800030, // MOVZ X16, #1
+            0xD1002084, // SUB X4, X4, #8
+            0xF9000090, // STR X16, [X4]
+            0xD65F03C0,
+        ]);
+
+        // Negative imm32 must sign-extend through all 64 bits as well.
+        let negative_full = translate_x64_function_subset(
+            &[0x68, 0xFF, 0xFF, 0xFF, 0xFF, 0xC3], 0x194C0,
+        ).unwrap();
+        let negative_full_words: Vec<u32> = negative_full.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(negative_full_words, [
+            0xD29FFFEF, 0xF2BFFFEF, 0xF2DFFFEF, 0xF2FFFFEF,
+            0xD1002084, 0xF9000090, 0xD65F03C0,
+        ]);
+
         let full = translate_x64_function_subset(
             &[0x68, 0x78, 0x56, 0x34, 0x12, 0xC3], 0x19500,
         ).unwrap();
