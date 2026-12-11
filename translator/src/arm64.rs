@@ -598,14 +598,15 @@ pub fn translate_x64_function_subset(
         {
             // RET imm16: pop the return target, discard stack bytes, branch via X16.
             let discard = 8u32 + ins.immediate16() as u32;
-            if discard > 0xFFF {
-                return Err(TranslationError {
-                    offset: source_offset,
-                    reason: "RET immediate exceeds the supported AArch64 stack adjustment",
-                });
-            }
             emit_word(&mut out, 0xF9400090); // LDR X16, [X4]
-            emit_word(&mut out, 0x91000000 | (discard << 10) | (4 << 5) | 4);
+            let high = discard >> 12;
+            let low = discard & 0xFFF;
+            if high != 0 {
+                emit_word(&mut out, 0x91400000 | (high << 10) | (4 << 5) | 4);
+            }
+            if low != 0 {
+                emit_word(&mut out, 0x91000000 | (low << 10) | (4 << 5) | 4);
+            }
             emit_word(&mut out, 0xD61F0200); // BR X16
         } else if ins.mnemonic() == Mnemonic::Cdqe && ins.op_count() == 0 {
             // CDQE sign-extends EAX into RAX. In this bounded register map,
@@ -972,10 +973,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_ret_immediate_outside_bounded_adjustment() {
-        assert!(translate_x64_function_subset(
-            &[0xC2, 0x00, 0x10], 0x19300,
-        ).is_err());
+    fn translates_maximum_ret_immediate_with_two_stack_adjustments() {
+        // ret 0xFFFF => discard 0x10007 bytes after popping the return address.
+        let translated = translate_x64_function_subset(
+            &[0xC2, 0xFF, 0xFF], 0x19300,
+        ).unwrap();
+        let words: Vec<u32> = translated.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0xF9400090, // LDR X16, [X4]
+            0x91404084, // ADD X4, X4, #16, LSL #12
+            0x91001C84, // ADD X4, X4, #7
+            0xD61F0200, // BR X16
+        ]);
     }
 
     #[test]
