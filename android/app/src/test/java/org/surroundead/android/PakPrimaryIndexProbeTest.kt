@@ -56,6 +56,7 @@ class PakPrimaryIndexProbeTest {
         assertEquals(500L, result.fullDirectoryIndexOffset)
         assertEquals(100L, result.fullDirectoryIndexSize)
         assertEquals(3, result.encodedEntriesSize)
+        assertArrayEquals(byteArrayOf(1, 2, 3), result.encodedEntries)
         assertEquals(0, result.nonEncodedFiles)
         assertEquals(bytes.size, result.bytesConsumed)
     }
