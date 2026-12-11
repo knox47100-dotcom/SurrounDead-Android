@@ -1078,3 +1078,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Commit `dcd04db373bdef5cd330fa31909edc7c14c7cd20` changes the Android CI workflow from source/JNI/unit-only validation to also run `:android:app:assembleDebug` and upload `app-debug.apk` as a 14-day workflow artifact.
 - This is a diagnostic/preflight APK only. It does not execute the Windows game, translate DirectX, or establish playability. The workflow run created before this workflow-file revision does not include the packaging step; a fresh run on the updated workflow is required.
+
+
+### SAF API-set bridge hardening — 2026-12-11
+
+- The Android document picker now reads the selected file through a bounded `ContentResolver.openInputStream` stream instead of assuming every Storage Access Framework provider exposes a seekable file descriptor. The 16 MiB cap is enforced while streaming, before allocation grows beyond the limit.
+- Added `surroundead_runtime_validate_api_set_namespace`, a non-mutating C ABI validator for the supported API-set v6 schema, plus a test covering valid, malformed and null input.
+- JNI validates the namespace before attempting one-shot process bootstrap. A malformed or unsupported file now returns `API_SET_INVALID` and leaves the loaded PE session intact, so the user can choose a different file without reloading the game modules.
+- Only failures after valid input reaches process construction consume/close the one-shot runtime session. This avoids wasting large module-set reloads on an incorrect file selection.
+- The Kotlin/C++ signatures now pass a bounded byte array; this is compatible with SAF providers backed by pipes or cloud document streams, unlike `pread` on a non-seekable descriptor.
+- Fresh CI for these commits is running; do not claim this increment passes until the Android JNI build, Kotlin tests, Rust tests and diagnostic APK assembly finish.
