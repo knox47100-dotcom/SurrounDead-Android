@@ -208,7 +208,10 @@ object RuntimePreflight {
                         require(fields[0] and 1L == 1L) { "Delay import usa VA legacy no soportada." }
                         fields[1]
                     } else fields[3]
-                    val lookupRva = if (delay) fields[4] else if (fields[0] != 0L) fields[0] else fields[4]
+                    val lookupRva = if (delay) {
+                        if (fields[4] != 0L) fields[4] else fields[3]
+                    } else if (fields[0] != 0L) fields[0] else fields[4]
+                    require(nameRva != 0L && lookupRva != 0L) { "Descriptor de importación sin nombre o tabla thunk." }
                     val dllName = cString(nameRva)
                     val thunkStart = rvaOffset(lookupRva)
                     var named = 0
