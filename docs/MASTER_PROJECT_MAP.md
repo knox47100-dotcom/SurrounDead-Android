@@ -115,6 +115,8 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 
 ### Already implemented foundations — do not repeat as standalone tasks
 
+- Recursive module discovery now accepts caller-supplied per-file, aggregate raw-byte and module-count budgets through `GuestModuleDiscoveryLimits`; the compatibility API retains conservative research defaults. Synthetic rejection tests assert that invalid or over-budget closures do not modify guest memory. This is still an abstract provider, not SAF integration.
+
 - PE32+ metadata mapping, base-relocation processing for supported relocation types, normal/delay import enumeration and import classification. This is not a complete executable loader or runtime relocation/TLS implementation.
 - TLS directory/callback metadata, bounded TLS template planning, and a guest static-TLS manager that allocates independent initialized blocks per module/thread, writes the image TLS index, and releases blocks on detach. Windows TEB/TLS-vector access, callback invocation/scheduling, loader notifications and complete thread lifecycle integration remain incomplete.
 - Guest virtual memory, sparse guest pages, bounded VirtualAlloc/VirtualFree/VirtualProtect/VirtualQuery services.
@@ -182,7 +184,7 @@ Only call this a port when the dedicated APK reads the user's external original 
 
 ## 7. Immediate next task
 
-Continue with the executable-loader/runtime boundary, not another diagnostic app and not graphics mockups: validate the current PE mapper/relocation implementation against the actual SurrounDead executable, then implement the missing loader stages in dependency order (section mapping/protections, import binding, TLS runtime and unwind registration). In parallel only where dependencies permit, verify the real Pak footer/index metadata through SAF. Record each real-file result and CI run in WORK_LOG.md before advancing.
+Connect recursive dependency discovery to a persistent Rust runtime handle and the selected SAF folder. Feed only the root executable and recursively reachable local DLLs, not the whole directory; enforce measured per-file, aggregate and module-count limits before retaining buffers or mapping guest images. Then keep the loaded module set alive for later dispatcher calls. Validate on synthetic fixtures and CI before testing the user's real executable. In parallel only where dependencies permit, verify real Pak metadata through SAF. Record each real-file result and CI run in WORK_LOG.md before advancing.
 
 ## 8. Fixed project rules / update protocol
 
