@@ -1073,3 +1073,8 @@ The coordinator now also accepts an already validated `TlsThreadTemplate` for a 
 ### PE module-set TLS metadata checkpoint — 2026-12-11
 
 The transactional module-set loader now retains validated static TLS templates per module, including relocated raw bytes, zero-fill, index-slot RVA, callback addresses and deterministic module IDs. It validates all templates before mapping any image, preserving no-partial-map behavior on malformed TLS metadata. The process coordinator can register a retained module's template against its mapped base. This bridge is not yet invoked by the C ABI session and does not execute TLS callbacks or DllMain.
+
+
+### Transactional static TLS batch bridge
+
+The process coordinator can now register the retained static-TLS templates for an entire loaded module set through one prevalidated batch. The batch checks all module identities, capacity, template sizes and writable/readable image index slots before mutation, and restores prior slot values if a later write fails. The coordinator reports how many modules were registered. This remains an API-level bridge: the persistent C ABI/JNI handle does not yet own or invoke the process coordinator, and TLS callbacks/DllMain/EXE startup remain disabled. CI for the latest bridge commit has not yet returned a workflow run; do not count it as validated.
