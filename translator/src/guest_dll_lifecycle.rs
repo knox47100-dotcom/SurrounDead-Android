@@ -200,7 +200,7 @@ impl GuestDllLifecycle {
         if !name.to_ascii_lowercase().ends_with(".exe") {
             match registry.invoke_entry_point_with_full_runtime_and_gs_base(
                 name, program, thread, memory, reason as u32, reserved, budget,
-                services, virtual_memory, heaps, gs,
+                services, virtual_memory, heaps, registry, gs,
             )? {
                 Some((_stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected {
                     module: name.to_owned(), reason: reason as u32,
