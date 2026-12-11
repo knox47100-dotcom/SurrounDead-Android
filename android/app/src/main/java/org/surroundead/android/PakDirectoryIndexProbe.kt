@@ -30,7 +30,6 @@ object PakDirectoryIndexProbe {
     )
 
     data class Location(val path: String, val encodedOffset: Int)
-    )
 
     private class Reader(private val data: ByteArray) {
         var position = 0
