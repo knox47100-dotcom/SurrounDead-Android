@@ -1159,3 +1159,8 @@ The Android CI workflow now builds/tests the JNI library and runs Android unit t
 The process-start path now has a bounded EXE entry dispatcher and explicit Android JNI start/resume calls. A review then found that DLL/TLS initialization accepted any external dispatch stop as successful. Commits 939f09666e4e8f4359686f113f7776e9714ce58f and 7b870f1fb69bacf55a1ee772acba305f39b87659 correct this: only the private return sentinel is accepted; unresolved external targets fail closed, and a TLS attach failure releases the attached TLS block. A regression test covers accepted sentinel versus rejected unresolved target.
 
 This hardening is source-complete but awaits CI. Block 3 remains open. Next: add a synthetic end-to-end retained-runtime test covering module-set load, process bootstrap, ordered DLL/TLS attach and EXE entry dispatch. Do not move to Block 4 until the Block 3 integration test and required host/Android CI gates pass. Passing CI still does not mean SurrounDead itself is playable.
+
+
+### Block 3 — synthetic C-ABI start/resume integration test added (CI pending)
+
+The retained-runtime regression test now loads a synthetic EXE, performs process bootstrap, starts the entry point with a one-instruction budget, resumes the initial thread to execute RET, checks the private return sentinel and final stack pointer, then verifies the entry cannot be started or resumed again. Commits: a24142eb888cf6da7da42d0c8d763ba9e776b083, 9c9c5a98c64669cc17c2292cbc7ff47f1590a2e8, 20a9ef1b9dd0f3287d5abbbf6b0b9c4098cce3d6. This test is source-only and is not yet CI-validated. Next task: inspect the workflow results for the latest source, fix actual failures, and add negative coverage for unresolved imports in DLL/TLS callbacks. Block 3 remains open.
