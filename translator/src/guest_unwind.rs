@@ -820,6 +820,37 @@ mod tests {
     }
 
     #[test]
+    fn rtl_virtual_unwind_simulates_add_pop_ret_epilogue_suffix() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut image = vec![0u8; 0x200];
+        image[0x30..0x36].copy_from_slice(&[0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3]);
+        image[0x80..0x84].copy_from_slice(&[1, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(55, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+
+        let mut memory = GuestMemory::new();
+        memory.map(0x1400_0000, image.len(), GuestMemoryAccess::READ_EXECUTE, &image).unwrap();
+        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x7820, 0xBEEF_CAFE).unwrap(); // POP RBX
+        memory.write_u64(0x7828, 0x1500_0000).unwrap(); // RET target
+        let mut thread = GuestThreadContext::new(
+            0x1400_0030, GuestStack::new(0x7000, 0x1000, 0x7800).unwrap(), 1, 1,
+        );
+        let result = registry.rtl_virtual_unwind(&mut thread, &memory).unwrap();
+        assert_eq!(result.return_address, 0x1500_0000);
+        assert_eq!(thread.gpr[3], 0xBEEF_CAFE);
+        assert_eq!(thread.gpr[4], 0x7830);
+        assert_eq!(thread.rip, 0x1500_0000);
+        assert_eq!(result.language_handler, None);
+    }
+
+    #[test]
     fn rtl_virtual_unwind_restores_guest_xmm_and_returns_frame_metadata() {
         use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
         use crate::guest_stack::GuestStack;
