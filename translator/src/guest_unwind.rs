@@ -2,8 +2,9 @@
 //!
 //! This stores validated unwind metadata and applies the supported Windows x64
 //! frame-unwind operations to guest register/stack state. It is not a complete
-//! Windows unwinder: epilogue handling, all version-2 forms, ContextPointers,
-//! SEH dispatch, and language-specific exception personalities are not implemented.
+//! Windows unwinder: only common ADD/LEA + POP + RET/JMP epilogue suffixes are
+//! simulated; other epilogue forms, all version-2 epilogue scopes, ContextPointers,
+//! SEH dispatch, and language-specific exception personalities remain unsupported.
 use std::collections::{BTreeMap, BTreeSet};
 use iced_x86::{Decoder, DecoderOptions, Mnemonic, OpKind, Register};
 
