@@ -1605,3 +1605,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se añadió análisis, corrección arquitectónica y seis pruebas requeridas a docs/AUDIT_RUNTIME_CONNECTIVITY.md.
 - No se cambió código del cargador ni del bloque 4/5. No se ejecutó CI.
 - Commit del informe: 742adb953fb828e8759ea07653e9c69111c3f03e.
+
+
+### 2026-12-11 — auditoría Win32: GetModuleHandle(NULL)
+
+- Se confirmó que `GetModuleHandleA/W` recibe el puntero nulo y lo pasa a los lectores de cadena de `GuestDllRegistry`, que lo rechazan como `InvalidGuestModuleString`; el dispatch devuelve cero y `last_error = 87`.
+- Windows espera que `GetModuleHandle(NULL)` devuelva el módulo ejecutable del proceso. La corrección debe proporcionar explícitamente la base del EXE principal al servicio; no debe adivinarla a partir del primer módulo cargado.
+- Se documentaron alcance, corrección y pruebas A/W en `docs/AUDIT_RUNTIME_CONNECTIVITY.md`.
+- No se modificó código del bloque 4 ni se ejecutaron pruebas/CI. Commit del informe: `3c161655c60ecdff3b4a93bde86b816591b50c61`.
