@@ -519,6 +519,37 @@ mod tests {
     }
 
     #[test]
+    fn partial_prolog_unwind_skips_operations_not_yet_executed() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+
+        let mut image = vec![0u8; 0x200];
+        // PUSH RBX occurs at prolog offset 2; control PC is at offset 1.
+        image[0x80..0x88].copy_from_slice(&[1, 2, 1, 0, 2, 0x30, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(32, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x8000, 0x1400_A000).unwrap();
+        let mut thread = GuestThreadContext::new(
+            0x1400_0021, GuestStack::new(0x7000, 0x1000, 0x9000).unwrap(), 32, 6,
+        );
+        thread.gpr[4] = 0x8000;
+        thread.stack.rsp = 0x8000;
+        thread.gpr[3] = 0xDEAD_BEEF;
+
+        assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_A000));
+        assert_eq!(thread.gpr[3], 0xDEAD_BEEF);
+        assert_eq!(thread.gpr[4], 0x8008);
+    }
+
+    #[test]
     fn chained_unwind_cycle_fails_without_mutating_thread() {
         use crate::guest_memory::GuestMemory;
         use crate::guest_stack::GuestStack;
