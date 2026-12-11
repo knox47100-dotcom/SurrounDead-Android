@@ -998,3 +998,8 @@ This is the first actual SAF → JNI → Rust PE-loader call path; it replaces t
 ### CI evidence update — SAF/JNI/Rust loader bridge (2026-12-11)
 
 The source revision through commit 77c59bdc2846ebd5d42075d3c7d9d20512243703 passed the x64 inspector, native research (including Android ARM64 Rust compile), and Android/translator workflows. The JNI shared library build and Android unit tests passed on that revision. The subsequent MainActivity SAF-descriptor integration commit 1ed06c5931a16d31eede446ce2c5aa2c0fa51480 also passed its JNI/Kotlin build step; its Android unit tests were still running at the last check. These are CI validations only; no game binary was available for runtime validation and no APK was packaged.
+
+
+## Translator increment — x64 NOT register form (2026-12-11)
+
+The bounded function translator now supports register-only x64 NOT for 32-bit and 64-bit GPRs using AArch64 ORN. This preserves flags because ORN does not update NZCV, matching x86 NOT's flag-preservation semantics. Memory forms and unsupported widths remain rejected. Exact encoding/rejection tests were added. CI for source commit ee18e732b87ff4fb94e89247adf61e018c0d981a is queued (run 48689527041), not yet validated. This is an isolated translator increment only; Stage 1 remains open and no game launch/APK is claimed.
