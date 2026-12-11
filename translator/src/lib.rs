@@ -867,6 +867,67 @@ mod android_ffi_tests {
         assert_eq!(surroundead_runtime_abi_version(), 1);
     }
 
+    fn minimal_import_free_pe64() -> Vec<u8> {
+        let mut bytes = vec![0u8; 0x400];
+        bytes[0..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        bytes[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+        bytes[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+        bytes[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+        let optional = 0x98;
+        bytes[optional..optional + 2].copy_from_slice(&0x20bu16.to_le_bytes());
+        bytes[optional + 16..optional + 20].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[optional + 24..optional + 32].copy_from_slice(&0x1_4000_0000u64.to_le_bytes());
+        bytes[optional + 32..optional + 36].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[optional + 36..optional + 40].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[optional + 56..optional + 60].copy_from_slice(&0x2000u32.to_le_bytes());
+        bytes[optional + 60..optional + 64].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[optional + 108..optional + 112].copy_from_slice(&16u32.to_le_bytes());
+        let section = optional + 240;
+        bytes[section..section + 5].copy_from_slice(b".text");
+        bytes[section + 8..section + 12].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[section + 12..section + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+        bytes[section + 16..section + 20].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[section + 20..section + 24].copy_from_slice(&0x200u32.to_le_bytes());
+        bytes[section + 36..section + 40].copy_from_slice(&0x6000_0020u32.to_le_bytes());
+        bytes[0x200..0x202].copy_from_slice(&[0x90, 0xC3]);
+        bytes
+    }
+
+    #[test]
+    fn c_abi_pe_loader_maps_image_and_reports_guest_metadata() {
+        let bytes = minimal_import_free_pe64();
+        let handle = surroundead_runtime_create();
+        assert!(!handle.is_null());
+        let mut summary = RuntimePeLoadSummary::default();
+        let status = unsafe {
+            surroundead_runtime_load_pe(
+                handle, bytes.as_ptr(), bytes.len(), 0x1_4000_0000, &mut summary,
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(summary.guest_base, 0x1_4000_0000);
+        assert_eq!(summary.entry_point, 0x1_4000_1000);
+        assert_eq!(summary.image_size, 0x2000);
+        assert!(summary.mapped_region_count > 0);
+        assert_eq!(summary.imports_bound, 1);
+        unsafe { surroundead_runtime_destroy(handle) };
+    }
+
+    #[test]
+    fn c_abi_pe_loader_rejects_invalid_input_without_panicking() {
+        let handle = surroundead_runtime_create();
+        assert!(!handle.is_null());
+        let mut summary = RuntimePeLoadSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_pe(
+                handle, std::ptr::null(), 0, 0x1_4000_0000, &mut summary,
+            )
+        }, 1);
+        unsafe { surroundead_runtime_destroy(handle) };
+    }
+
     #[test]
     fn c_abi_decoder_inventory_rejects_null_and_oversized_inputs() {
         let mut output = RuntimeDecodeSummary::default();
