@@ -93,6 +93,8 @@ struct RuntimeProcessStartSummary {
 };
 extern "C" int32_t surroundead_runtime_start_process(
     void* handle, uint64_t instruction_budget, RuntimeProcessStartSummary* output);
+extern "C" int32_t surroundead_runtime_resume_process(
+    void* handle, uint64_t instruction_budget, RuntimeProcessStartSummary* output);
 
 namespace {
 std::string versionString(uint32_t version) {
@@ -676,6 +678,35 @@ Java_org_surroundead_android_probe_MainActivity_nativeStartProcess(
         default:
             out << "Resultado: estado de parada desconocido.";
             break;
+    }
+    return env->NewStringUTF(out.str().c_str());
+}
+
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_surroundead_android_probe_MainActivity_nativeResumeProcess(
+    JNIEnv* env, jobject, jlong runtimeHandle, jlong instructionBudget) {
+    void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
+    if (runtime == nullptr || instructionBudget <= 0 || instructionBudget > 10000000)
+        return env->NewStringUTF("ERROR: sesión o presupuesto de reanudación inválido.");
+    RuntimeProcessStartSummary summary{};
+    const int32_t status = surroundead_runtime_resume_process(
+        runtime, static_cast<uint64_t>(instructionBudget), &summary);
+    if (status != 0) {
+        std::ostringstream error;
+        error << "ERROR: no se pudo reanudar el hilo invitado (estado " << status << ").";
+        return env->NewStringUTF(error.str().c_str());
+    }
+    std::ostringstream out;
+    out << "REANUDACIÓN DEL HILO INVITADO\\n"
+        << "Instrucciones ejecutadas: " << summary.steps << "\\n"
+        << "RIP: 0x" << std::hex << summary.guest_rip << "\\n"
+        << "RSP: 0x" << summary.guest_rsp << "\\n";
+    switch (summary.stop_kind) {
+        case 2: out << "Detenido en una llamada externa no implementada. El juego NO ha arrancado."; break;
+        case 3: out << "El código terminó sin volver al marcador. El juego NO ha arrancado."; break;
+        case 4: out << "Presupuesto agotado; se puede reanudar otra vez."; break;
+        default: out << "Estado de parada desconocido."; break;
     }
     return env->NewStringUTF(out.str().c_str());
 }
