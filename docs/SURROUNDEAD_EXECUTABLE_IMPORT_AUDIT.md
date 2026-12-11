@@ -69,3 +69,10 @@ Block 4 is **not closed** by this audit. Closure still requires:
 6. Pass host tests and Android ARM64 build/tests. A passing unit-test suite alone does not establish that the game boots or is playable.
 
 The next stage can consume this audit directly; no further broad device-side diagnostic dump is needed unless a specific parser discrepancy is found.
+
+
+## PE exception-directory integration added (2026-12-11)
+
+The PE32+ mapper now reads data-directory index 3 (IMAGE_DIRECTORY_ENTRY_EXCEPTION), validates the directory bounds and 12-byte RUNTIME_FUNCTION table, rejects truncated/invalid/overlapping/out-of-image records, and exposes the validated entries as `PeImage.runtime_functions`. Synthetic tests cover a valid x64 runtime-function record and a malformed directory. This is metadata extraction and validation only: the mapper does not yet automatically register these records in the process unwind registry, and it does not provide full Windows SEH/C++ exception dispatch.
+
+Code commit: `e50ed4747ff58dfff670da0d18243a044ce6a34b`. CI is running; do not mark this change validated until its workflows complete.
