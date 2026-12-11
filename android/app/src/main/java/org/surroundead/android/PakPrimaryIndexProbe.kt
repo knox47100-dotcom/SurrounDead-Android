@@ -173,7 +173,8 @@ object PakPrimaryIndexProbe {
             appendLine("Bytes consumidos: " + parsed.bytesConsumed + "/" + bytes.size)
             appendLine("Índice secundario de rutas: no se decodificó.")
             append(PakDirectoryIndexProbe.inspect(resolver, uri, footer,
-                parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1))
+                parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1,
+                parsed.encodedEntriesSize, parsed.entryCount))
         }
     }
 
