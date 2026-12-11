@@ -822,6 +822,52 @@ mod tests {
 
     #[cfg(feature = "unicorn-backend")]
     #[test]
+    fn dispatcher_executes_cmp_immediate_and_both_conditional_paths() {
+        let mut program = GuestProgram::new();
+        // cmp ecx, 42; je ret; mov eax, 0; ret
+        program.add_region(
+            0x6200,
+            vec![0x83, 0xF9, 0x2A, 0x74, 0x05, 0xB8, 0, 0, 0, 0, 0xC3],
+        ).unwrap();
+
+        let mut taken = thread(0x6200);
+        taken.gpr[1] = 42;
+        taken.gpr[0] = 0x55;
+        taken.gpr[4] = 0x7FF8;
+        let mut taken_memory = stack_memory();
+        taken_memory.write_u64(0x7FF8, 0x7200).unwrap();
+        let taken_stop = program.run_translated_function_arm64(
+            &mut taken, &mut taken_memory, 11, 8, 100_000,
+        ).unwrap();
+        assert_eq!(taken_stop, DispatchStop::ExternalTarget {
+            target: 0x7200, steps: 3,
+        });
+        assert_eq!(taken.gpr[0], 0x55);
+        assert_eq!(taken.gpr[4], 0x8000);
+        assert_eq!(taken.rip, 0x7200);
+
+        let mut not_taken = thread(0x6200);
+        not_taken.gpr[1] = 41;
+        not_taken.gpr[0] = 0x55;
+        not_taken.gpr[4] = 0x7FF8;
+        let mut not_taken_memory = stack_memory();
+        not_taken_memory.write_u64(0x7FF8, 0x7300).unwrap();
+        let not_taken_stop = program.run_translated_function_arm64(
+            &mut not_taken, &mut not_taken_memory, 11, 8, 100_000,
+        ).unwrap();
+        assert_eq!(not_taken_stop, DispatchStop::ExternalTarget {
+            target: 0x7300, steps: 4,
+        });
+        assert_eq!(not_taken.gpr[0], 0);
+        assert_eq!(not_taken.gpr[4], 0x8000);
+        assert_eq!(not_taken.rip, 0x7300);
+        // The same validated source bytes reuse one cached translation while
+        // the guest comparison still selects paths from each call's registers.
+        assert_eq!(program.translated_function_cache.borrow().len(), 1);
+    }
+
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
     fn dispatcher_reuses_cached_arm64_translation_for_same_function_bytes() {
         let mut program = GuestProgram::new();
         program.add_region(0x6000, vec![0xB8, 0x2A, 0, 0, 0, 0xC3]).unwrap();
