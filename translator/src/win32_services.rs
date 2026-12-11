@@ -842,7 +842,7 @@ impl Win32MemoryServices {
             | Win32MemoryService::CrtToupper => {
                 let value = destination as u8;
                 let result = match service {
-                    Win32MemoryService::CrtIsspace => u8::from(matches!(value, b' ' | b'\\t' | b'\\n' | 0x0b | 0x0c | b'\\r')),
+                    Win32MemoryService::CrtIsspace => u8::from(matches!(value, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')),
                     Win32MemoryService::CrtIsupper => u8::from(value.is_ascii_uppercase()),
                     Win32MemoryService::CrtIsxdigit => u8::from(value.is_ascii_hexdigit()),
                     Win32MemoryService::CrtIscntrl => u8::from(value.is_ascii_control()),
