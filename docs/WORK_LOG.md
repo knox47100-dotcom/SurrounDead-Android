@@ -1323,3 +1323,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 **Verificación pendiente:** CI del código nuevo está ejecutándose/en cola; no contar estas funciones como validadas hasta que pasen las pruebas host, ARM64 y Android/JNI. Estas APIs se añaden como cobertura general del CRT; no hay evidencia aquí de que el ejecutable real de SurrounDead las importe. No se afirma que la lista completa de imports del juego esté resuelta.
 
 **Siguiente tarea única:** revisar el inventario real de imports del EXE y DLL originales disponible en los archivos del usuario, compararlo con el allowlist actual y priorizar las APIs faltantes por dependencia y riesgo; implementar solo servicios con semántica acotada y pruebas.
+
+
+### Bloque 4 — corrección semántica y estado de CI (2026-12-11)
+
+- Revisión de `memchr`: leer todo el rango antes de buscar no respeta el comportamiento de C cuando encuentra el byte antes de una página/rango no mapeado. Se cambió a lectura incremental byte a byte, deteniéndose en la primera coincidencia y validando overflow de la dirección.
+- Se endureció la prueba con un rango invitado de solo tres bytes: `memchr` busca hasta ocho bytes pero encuentra NUL dentro del rango mapeado; `strnlen` comprueba longitud limitada y terminación NUL.
+- Commits de corrección/pruebas: `23397ebe3018bd302ec1a039a26475bd8d19bf01`, `755b42d268c1d85ff082e1ca0d370c92bc56450e`.
+- Estado CI al registrar: x64 decoder run `48801499039` en ejecución; Android/JNI run `48801499074` en cola; native research run `48801499230` en cola. No afirmar que los nuevos servicios están validados hasta que terminen todos los gates.
+- Contexto de importaciones reales: hay constancia de un inventario de **38 dependencias Windows**, pero no se han recuperado nombres exactos de funciones importadas por el EXE/DLL. Por tanto `memchr` y `strnlen` son cobertura CRT genérica y no se deben presentar como APIs confirmadas del juego.
