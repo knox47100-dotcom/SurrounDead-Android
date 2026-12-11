@@ -58,6 +58,12 @@ pub enum Win32MemoryService {
     CrtCalloc,
     CrtRealloc,
     CrtFree,
+    CrtStrcpyS,
+    CrtWcscpyS,
+    CrtStrcatS,
+    CrtStricmp,
+    CrtWcsicmp,
+    CrtStrnicmp,
     GetModuleHandleA,
     GetModuleHandleW,
     GetProcAddress,
@@ -532,6 +538,66 @@ impl Win32MemoryServices {
                 }
                 None
             }
+            Win32MemoryService::CrtStrcpyS | Win32MemoryService::CrtStrcatS => {
+                let capacity = checked_length(second)?;
+                let source = read_guest_c_string(memory, third)?;
+                if destination == 0 || capacity == 0 {
+                    Some(22) // EINVAL
+                } else {
+                    let prefix = if service == Win32MemoryService::CrtStrcatS {
+                        match read_guest_c_string_prefix(memory, destination, capacity) {
+                            Ok(value) if value.len() < capacity => value,
+                            _ => {
+                                memory.write(destination, &[0])?;
+                                return Err(ServiceError::LengthLimitExceeded);
+                            }
+                        }
+                    } else { Vec::new() };
+                    let required = prefix.len().checked_add(source.len()).and_then(|n| n.checked_add(1))
+                        .ok_or(ServiceError::LengthLimitExceeded)?;
+                    if required > capacity {
+                        memory.write(destination, &[0])?;
+                        Some(34) // ERANGE
+                    } else {
+                        let mut output = prefix;
+                        output.extend_from_slice(&source);
+                        output.push(0);
+                        memory.write(destination, &output)?;
+                        Some(0)
+                    }
+                }
+            }
+            Win32MemoryService::CrtWcscpyS => {
+                let capacity = checked_length(second)?;
+                let source = read_guest_wide_string(memory, third)?;
+                if destination == 0 || capacity == 0 {
+                    Some(22)
+                } else if source.len().checked_add(1).filter(|n| *n <= capacity).is_none() {
+                    memory.write(destination, &[0, 0])?;
+                    Some(34)
+                } else {
+                    let mut output = Vec::with_capacity((source.len()+1)*2);
+                    for unit in source { output.extend_from_slice(&unit.to_le_bytes()); }
+                    output.extend_from_slice(&[0, 0]);
+                    memory.write(destination, &output)?;
+                    Some(0)
+                }
+            }
+            Win32MemoryService::CrtStricmp | Win32MemoryService::CrtWcsicmp | Win32MemoryService::CrtStrnicmp => {
+                let limit = if service == Win32MemoryService::CrtStrnicmp {
+                    checked_length(third)?
+                } else { MAX_MEMORY_SERVICE_BYTES };
+                let result = if service == Win32MemoryService::CrtWcsicmp {
+                    let left = read_guest_wide_string(memory, destination)?;
+                    let right = read_guest_wide_string(memory, second)?;
+                    compare_ascii_case_insensitive(&left, &right, limit)
+                } else {
+                    let left = read_guest_c_string_prefix(memory, destination, limit)?;
+                    let right = read_guest_c_string_prefix(memory, second, limit)?;
+                    compare_ascii_case_insensitive(&left, &right, limit)
+                };
+                Some(result as i64 as u64)
+            }
             Win32MemoryService::GetModuleHandleA | Win32MemoryService::GetModuleHandleW => {
                 let registry = dll_registry.ok_or(ServiceError::DllRegistryRequired)?;
                 let result = if service == Win32MemoryService::GetModuleHandleA { registry.get_module_handle_a_from_guest(destination, memory) } else { registry.get_module_handle_w_from_guest(destination, memory) };
@@ -612,6 +678,18 @@ fn read_guest_wide_string_prefix(memory: &GuestMemory, address: u64, limit: usiz
     // A bounded wide-string read may legitimately end at its caller-supplied
     // limit without encountering NUL (wcsnlen/wcsncmp semantics).
     Ok(units)
+}
+
+fn compare_ascii_case_insensitive<T: Copy + Into<u32>>(left: &[T], right: &[T], limit: usize) -> i32 {
+    for index in 0..limit {
+        let a = left.get(index).copied().map(Into::into).unwrap_or(0);
+        let b = right.get(index).copied().map(Into::into).unwrap_or(0);
+        let fold = |value: u32| if (b'A' as u32..=b'Z' as u32).contains(&value) { value + 32 } else { value };
+        let (a, b) = (fold(a), fold(b));
+        if a != b { return (a as i64 - b as i64) as i32; }
+        if a == 0 { break; }
+    }
+    0
 }
 
 fn windows_page_access(protection: u32) -> Result<GuestMemoryAccess, ServiceError> {
