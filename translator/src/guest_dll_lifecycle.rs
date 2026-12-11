@@ -37,7 +37,6 @@ impl From<GuestTlsError> for GuestDllLifecycleError { fn from(v: GuestTlsError) 
 impl From<GuestTlsCallbackError> for GuestDllLifecycleError { fn from(v: GuestTlsCallbackError) -> Self { Self::TlsCallback(v) } }
 impl From<GuestMemoryError> for GuestDllLifecycleError { fn from(v: GuestMemoryError) -> Self { Self::Memory(v) } }
 
-#[derive(Debug, Default)]
 const GUEST_RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
 
 fn validate_tls_callback_stops(
@@ -56,6 +55,7 @@ fn validate_tls_callback_stops(
     Ok(())
 }
 
+#[derive(Debug, Default)]
 pub struct GuestDllLifecycle {
     process_attached: BTreeSet<String>,
     thread_attached: BTreeSet<(String, u32)>,
