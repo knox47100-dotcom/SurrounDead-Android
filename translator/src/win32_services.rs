@@ -1318,6 +1318,45 @@ mod tests {
     }
 
     #[test]
+    fn crt_ascii_character_classification_and_case_conversion_work() {
+        let mut services = Win32MemoryServices::new();
+        for (offset, service) in [
+            (0, Win32MemoryService::CrtIsspace),
+            (16, Win32MemoryService::CrtIsupper),
+            (32, Win32MemoryService::CrtIsxdigit),
+            (48, Win32MemoryService::CrtIscntrl),
+            (64, Win32MemoryService::CrtIsalnum),
+            (80, Win32MemoryService::CrtIsdigit),
+            (96, Win32MemoryService::CrtIsalpha),
+            (112, Win32MemoryService::CrtIsprint),
+            (128, Win32MemoryService::CrtToupper),
+            (144, Win32MemoryService::CrtIswalpha),
+            (160, Win32MemoryService::CrtIswspace),
+        ] { services.register(BRIDGE + offset, service).unwrap(); }
+        let mut memory = stack_memory();
+        let mut cpu = thread();
+        for (offset, value, expected) in [
+            (0, b' ' as u64, 1),
+            (16, b'Q' as u64, 1),
+            (32, b'F' as u64, 1),
+            (48, 0x7f, 1),
+            (64, b'7' as u64, 1),
+            (80, b'8' as u64, 1),
+            (96, b'z' as u64, 1),
+            (112, b'~' as u64, 1),
+            (128, b'q' as u64, b'Q' as u64),
+            (144, b'Z' as u64, 1),
+            (160, 0x20, 1),
+        ] {
+            cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8;
+            memory.write_u64(0x7ff8, 0x2345 + offset).unwrap();
+            cpu.gpr[1] = value;
+            services.dispatch_call(BRIDGE + offset, &mut cpu, &mut memory).unwrap();
+            assert_eq!(cpu.gpr[0], expected, "service offset {offset}");
+        }
+    }
+
+    #[test]
     fn vcruntime_narrow_and_wide_search_services_return_guest_addresses() {
         let mut services = Win32MemoryServices::new();
         for (offset, service) in [
