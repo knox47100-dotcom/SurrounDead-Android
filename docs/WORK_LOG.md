@@ -1104,3 +1104,5 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - This is one instruction in the experimental interpreter, not a complete CPU or a playable runtime.
 
 **Next single task:** wait for and inspect CI for the LEA commit; fix any real failures before selecting another instruction or runtime subsystem.
+
+- CI follow-up for LEA commit `29d3f40021874dfb5ec543605bf5dc51bd40eb41`: x64 instruction-inspector run `48709872745` **PASS**; native research run `48709872758` completed Android ARM64 compilation, host translator tests, and Unreal package-inspector tests successfully (job cleanup was still finishing at poll time). Android source/JNI/Kotlin job `48709872737` was still at Android SDK setup, so Android-specific verification remains pending.
