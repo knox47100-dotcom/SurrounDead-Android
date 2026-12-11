@@ -51,6 +51,8 @@ class MainActivity : Activity() {
     private var launchRequested = false
     private val scanExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var scanGeneration = 0
+    private val runtimeLock = Any()
+    private var runtimeHandle: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -316,8 +318,19 @@ class MainActivity : Activity() {
                     if (!nativeProbeAvailable) {
                         "CARGADOR PE RUST: biblioteca JNI no disponible."
                     } else {
-                        folder.openReadOnly(root.path).use { descriptor ->
-                            nativeAttemptLoadPe(descriptor.fd, descriptor.statSize)
+                        synchronized(runtimeLock) {
+                            if (runtimeHandle != 0L) {
+                                nativeDestroyRuntime(runtimeHandle)
+                                runtimeHandle = 0L
+                            }
+                            runtimeHandle = nativeCreateRuntime()
+                            if (runtimeHandle == 0L) {
+                                "CARGADOR PE RUST: no se pudo crear la sesión persistente."
+                            } else {
+                                folder.openReadOnly(root.path).use { descriptor ->
+                                    nativeAttemptLoadPe(runtimeHandle, descriptor.fd, descriptor.statSize)
+                                }
+                            }
                         }
                     }
                 } ?: "CARGADOR PE RUST: no se encontró un ejecutable raíz para mapear."
@@ -357,6 +370,12 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         scanGeneration++
         scanExecutor.shutdownNow()
+        synchronized(runtimeLock) {
+            if (runtimeHandle != 0L) {
+                nativeDestroyRuntime(runtimeHandle)
+                runtimeHandle = 0L
+            }
+        }
         super.onDestroy()
     }
 
@@ -424,7 +443,9 @@ class MainActivity : Activity() {
     }
 
     private external fun nativeVulkanReport(): String
-    private external fun nativeAttemptLoadPe(fd: Int, fileSize: Long): String
+    private external fun nativeCreateRuntime(): Long
+    private external fun nativeDestroyRuntime(runtimeHandle: Long)
+    private external fun nativeAttemptLoadPe(runtimeHandle: Long, fd: Int, fileSize: Long): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
