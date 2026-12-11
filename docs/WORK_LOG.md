@@ -1575,3 +1575,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Run 48824825508: la misma suite detuvo el flujo Android antes de Gradle/JNI por ese mismo test fallido; por tanto no hubo build JNI ni pruebas Android en ese run.
 - Los siete tests IoStore, incluidos los dos fixtures corregidos, aparecen PASS en ambos jobs.
 - El defecto de ntdll fue corregido después en cbf75ec4fe67b6853da1c383069285eb3af2834b. Esa revisión aún no tiene CI asociado visible; no se declara validada la corrección ni el build JNI.
+
+### 2026-12-11 — continuación aislada de auditoría de conexiones
+
+- Se creó la rama audit/runtime-connectivity-isolated desde work/pe-api-bridge-audit para que esta línea de auditoría pueda avanzar sin escribir en las ramas que otros chats estén usando para los bloques 4 y 5. No se modifica main ni se realiza merge.
+- Verificación estática de conexiones: Kotlin MainActivity declara nativeLoadModuleSet/nativeBootstrapProcess/nativeStartProcess/nativeResumeProcess; los símbolos JNI C++ usan la clase org.surroundead.android.probe.MainActivity; C++ llama a las funciones C ABI equivalentes exportadas por translator/src/lib.rs. Los nombres de paquete coinciden.
+- La biblioteca Android se construye con Cargo --no-default-features. El backend Unicorn se valida en un workflow separado, pero no forma parte del runtime Android enlazado. No se considera conectado al camino Android.
+- La ruta JNI actualmente es un prototipo de diagnóstico/arranque acotado, no un lanzador de juego: los mensajes C++ distinguen explícitamente carga, bootstrap e intento de entry point y no declaran que el juego haya arrancado.
+- Se observó que el CI del commit anterior pasó los tests IoStore y la compilación cruzada ARM64, pero falló el test ntdll que motivó la corrección posterior. Se necesita un nuevo CI sobre esta rama aislada para validar la corrección actual y llegar a la compilación JNI.
