@@ -1732,3 +1732,12 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 
 
 - Follow-up commit `67b2b66b7a18ff3fb247cfac58cc1d6ebab4183c` removes an unnecessary limitation in `RET imm16`: the full x86 16-bit cleanup range is now represented by up to two AArch64 ADD-immediate instructions (high shifted part and low part). A regression test covers the maximum immediate, including the additional 8-byte return-address pop. This is still bounded instruction lowering, not full guest execution.
+
+
+### 2026-12-11 — Block 4 regression corrections
+
+- Fixed a stale translator test that still expected `PUSH imm8` to be rejected after the immediate form had been implemented. The test now rejects only unsupported memory/16-bit forms and explicitly asserts that `PUSH imm8` translates.
+- Corrected an architectural semantic error in register `PUSH RSP`: x86-64 pushes the value of RSP from before the decrement. The lowering now snapshots guest RSP into reserved X16, decrements X4, then stores the snapshot. The exact-word regression test checks this ordering.
+- These are correctness fixes to the existing bounded translator, not an expansion of runtime capability. The ARM64 code executor, full x64 instruction coverage, and original game startup remain unimplemented/unverified.
+- Commits: `32c24bd2cd4e0d15aa645f38cbc381f7170cfffe` (stale test correction), `498aea3e8dc381033d1ff05372e81e2237e4049f` (PUSH RSP semantics).
+- Validation: changes are committed; CI/test execution must be checked on the latest branch head. No pass is claimed until the corresponding jobs finish successfully.
