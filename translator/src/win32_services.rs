@@ -1232,16 +1232,16 @@ mod tests {
             (64, Win32MemoryService::CrtWcsnicmp),
         ] { services.register(BRIDGE + offset, service).unwrap(); }
         let mut memory = stack_memory();
-        memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"abc\\0").unwrap();
-        memory.map(0x9100, 16, GuestMemoryAccess::READ_WRITE, b"def\\0").unwrap();
-        memory.map(0x9200, 16, GuestMemoryAccess::READ_WRITE, b"bde\\0").unwrap();
+        memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"abc\0").unwrap();
+        memory.map(0x9100, 16, GuestMemoryAccess::READ_WRITE, b"def\0").unwrap();
+        memory.map(0x9200, 16, GuestMemoryAccess::READ_WRITE, b"bde\0").unwrap();
         memory.map(0xA000, 16, GuestMemoryAccess::READ_WRITE, &[b'H',0,b'e',0,b'l',0,b'l',0,b'o',0,0,0,0,0,0,0]).unwrap();
         memory.map(0xA100, 16, GuestMemoryAccess::READ_WRITE, &[b'h',0,b'E',0,b'L',0,b'L',0,b'O',0,0,0,0,0,0,0]).unwrap();
         let mut cpu = thread();
 
         cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0x9100; cpu.gpr[8] = 2;
         services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
-        assert_eq!(memory.read(0x9000, 6), Ok(b"abcde\\0".to_vec()));
+        assert_eq!(memory.read(0x9000, 6), Ok(b"abcde\0".to_vec()));
 
         cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x2345).unwrap();
         cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0x9200;
