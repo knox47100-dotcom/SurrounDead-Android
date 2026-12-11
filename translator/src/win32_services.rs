@@ -443,8 +443,7 @@ mod tests {
         GuestThreadContext {
             gpr,
             rip: 0x2000,
-            rflags: 2,
-            last_error: 0,
+            rflags: 2, ymm: [[0; 32]; 16], mxcsr: 0x1F80, fs_base: 0, gs_base: 0, last_error: 0,
             process_id: 1,
             thread_id: 1,
             stack: GuestStack::new(0x7000, 0x1000, 0x7ff8).unwrap(),
