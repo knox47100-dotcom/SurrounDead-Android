@@ -745,3 +745,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added tests for rejecting execution without a TEB for the active thread and for LastError synchronization on a failed dispatch.
 - This closes an API-integration gap for GS selection; it does not install host GS, context-switch host GS, implement a scheduler, or make existing direct dispatcher APIs automatically safe. Runtime users must route execution through this wrapper. Stage 1 remains OPEN.
 - Source commits: `75e68b97781845088d4f5076bf53e0f2afc5de4c` and `5841a12e7b900e29806dda552b1fa13dad1419f1`. CI validation pending.
+
+
+## 107. Ordered DLL lifecycle coordinator (2026-12-10)
+
+- Added `translator/src/guest_dll_lifecycle.rs` and exported the module.
+- Centralizes dependency-first process/thread attach and reverse-order detach for registered DLLs. For modules with static TLS, it allocates the per-thread block, publishes it in the TEB TLS vector, invokes TLS callbacks with the active thread's GS base, and then invokes DllMain. Detach invokes DllMain before TLS callbacks and releases the TEB slot/block.
+- Failed attach attempts release the current module's TLS allocation; previously committed modules are rolled back in reverse order on a best-effort basis. Lifecycle state is only removed when rollback succeeds.
+- Explicit limitations: caller must supply the dependency order and an already-created guest TEB/thread; this is not a complete Windows loader lock, does not implement re-entrancy or concurrent loader serialization, and rollback errors are not yet accumulated separately. Dynamic LoadLibrary still needs to connect to this coordinator and the mapping loader.
+- Source commits: `9f7edd8bfbfbf582e5cae87a77e16271586da6f6`, `d325aeaa73edcdb8553096d730dda6d3f5b86ba6`, and rollback follow-up pending CI. Stage 1 remains OPEN.
