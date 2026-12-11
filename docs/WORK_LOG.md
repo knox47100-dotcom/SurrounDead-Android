@@ -1237,8 +1237,8 @@ Next implementation block: integrate the retained module set with ordered DLL pr
 - The process bootstrap now registers TLS templates and delegates TLS block attachment, TLS callbacks and DLL process notifications to that coordinator. This removes the previous separate pre-attach loop so TLS is not attached twice.
 - Corrected lifecycle semantics for the executable: its TLS callbacks participate in process attach/detach, but its PE entry point is not incorrectly invoked with the DllMain signature. EXE startup remains a separate, not-yet-implemented dispatch.
 - Commits: `1553eca7a60e902afe1c8c9f682d2801f624eee8`, `912140946494f6882189b1210db04201a553422e`, `7d393fc854c5ed2b8a936150ea3c734f0b405a13`.
-- GitHub Actions returned no runs for the latest commit when checked. Therefore compilation/tests are **not verified** for these changes and this block must not be marked complete yet.
-- Next: obtain a real CI run, fix any compile/test failures, add synthetic integration coverage for DLL attach rollback and EXE TLS-vs-entry-point behavior, then implement bounded EXE entry-point dispatch. No original game code has been executed; no playable APK exists.
+- Initial status at the time of this entry was pending CI. This was superseded by the verified checkpoint below: push runs `48794050649`, `48794039975` and `48794039947` passed, and regression coverage was added in `e497b4df7901f0453aff3be5f14dd88a8ec2ce75`.
+- Block 2 is now complete for ordered DLL/TLS lifecycle integration only. The actual EXE entry-point dispatch is the next block. No original game code has been executed; no playable APK exists.
 
 ### 2026-12-11 — Block 2: ordered DLL/TLS process lifecycle integrated and verified
 
