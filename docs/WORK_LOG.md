@@ -907,6 +907,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - Added a narrow NOT register-only form to the bounded x64-to-AArch64 function translator. It emits AArch64 ORN with the destination register as the inverted source and zero register as the other source, for both 64-bit and 32-bit GPRs.
 - This lowering preserves the x86 requirement that NOT leaves arithmetic flags unchanged; the emitted ORN does not modify AArch64 NZCV. The translator rejects memory NOT and unsupported register widths.
-- Added exact-word regression coverage for NOT RAX, NOT R9D, the instruction count, and rejection of memory NOT. This is a source-level implementation; the CI run for commit ee18e732b87ff4fb94e89247adf61e018c0d981a is queued (run 48689527041) and has not passed yet.
+- Added exact-word regression coverage for NOT RAX, NOT R9D, the instruction count, and rejection of memory NOT. CI passed: native ARM64 compile + host translator tests and Unreal package-inspector tests (run 48689527041); Android source build + Rust translator tests + Android unit tests (run 48689581876). These validate compilation/tests only, not game startup.
 - This does not provide complete x64 execution, memory-write fault handling, SIMD, atomics, Windows/Unreal APIs, Pak/VFS, rendering, or game startup. Do not count this isolated opcode as a playable-port milestone.
 - Next single task after CI: inspect the next unsupported-opcode evidence and choose one semantics-preserving bounded lowering; do not expand NOT to memory operands until translated memory writes use the guest-memory/protection runtime.
+
+
+### CI confirmation — bounded NOT translation
+
+- Source commit: ee18e732b87ff4fb94e89247adf61e018c0d981a.
+- Native port research run 48689527041: **PASS**. Android ARM64 Rust compilation, host translator tests, and Unreal package-inspector unit tests completed successfully.
+- Android and translator run 48689581876: **PASS**. Rust research tests, JNI library build, and Android unit tests all completed successfully. No APK packaging was performed.
+- This confirms the isolated NOT change compiles and its tests pass; it does not establish x64 program execution or compatibility with SurrounDead.
