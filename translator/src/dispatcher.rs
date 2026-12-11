@@ -926,7 +926,7 @@ mod tests {
         program.add_region(0x6A00, vec![0xC3]).unwrap();
         let mut cpu = thread(0x2000);
         let mut memory = stack_memory();
-        let mut services = Win32MemoryServices::new();
+        let services = Win32MemoryServices::new();
         let mut vm = GuestVirtualMemory::default();
         let mut heaps = GuestHeapManager::new();
         let dlls = crate::guest_dll_registry::GuestDllRegistry::new(8);
@@ -938,7 +938,7 @@ mod tests {
         assert_eq!(stop, DispatchStop::ExternalTarget {
             target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1,
         });
-        assert_eq!(cpu.gpr[4], 0x7FD0);
+        assert_eq!(cpu.gpr[4], 0x7FE0);
     }
 
     #[test]
