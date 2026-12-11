@@ -121,33 +121,32 @@ pub fn load_dependency_closure(
         )?;
     }
 
-    let mut loaded_modules: Vec<LoadedGuestModule> = Vec::with_capacity(ordered_files.len());
-    for (module_position, file) in ordered_files.into_iter().enumerate() {
-        // Parse static TLS from the same relocated image layout that is mapped
-        // into GuestMemory. No raw-file VA is treated as a runtime pointer.
+    // Validate and retain every TLS template before mapping any image. A malformed
+    // TLS directory therefore cannot leak a partially mapped dependency closure.
+    let mut tls_templates = Vec::with_capacity(ordered_files.len());
+    for (module_position, file) in ordered_files.iter().enumerate() {
         let (tls_rva, tls_size) = read_pe_data_directory(file.bytes, 9)?;
-        let tls_template = if tls_rva == 0 && tls_size == 0 {
+        let template = if tls_rva == 0 && tls_size == 0 {
             None
         } else {
             if tls_rva == 0 || tls_size < 40 {
-                let mut rollback_failure = None;
-                for module in loaded_modules.iter().rev() {
-                    if let Err(error) = unload_pe_from_guest(&module.loaded.image, memory) {
-                        if rollback_failure.is_none() { rollback_failure = Some(error); }
-                    }
-                }
-                if let Some(error) = rollback_failure {
-                    return Err(GuestModuleSetLoadError::RollbackFailed(error));
-                }
                 return Err(GuestModuleSetLoadError::Tls(TlsRuntimeError::InvalidRawDataRange));
             }
             let mapped = map_pe64_image(file.bytes, file.guest_base)?;
             build_tls_thread_template(
                 &mapped.image, file.guest_base, tls_rva,
-                u32::try_from(module_position + 1).map_err(|_| GuestModuleSetLoadError::AddressRangeOverflow)?,
+                u32::try_from(module_position + 1)
+                    .map_err(|_| GuestModuleSetLoadError::AddressRangeOverflow)?,
                 128, 1024 * 1024,
             )?
         };
+        tls_templates.push(template);
+    }
+
+    let mut loaded_modules: Vec<LoadedGuestModule> = Vec::with_capacity(ordered_files.len());
+    for (module_position, (file, tls_template)) in
+        ordered_files.into_iter().zip(tls_templates.into_iter()).enumerate()
+    {
         match load_pe_into_guest_with_dlls(file.bytes, file.guest_base, memory, &dll_registry) {
             Ok(loaded) => loaded_modules.push(LoadedGuestModule {
                 name: normalize_module_name(file.name)?,
