@@ -31,6 +31,8 @@ pub mod guest_teb;
 pub mod guest_peb;
 /// Recursive PE/DLL dependency closure planner with cycle and missing-module reports.
 pub mod guest_dependency_graph;
+/// Two-phase, rollback-capable loader for a complete guest PE dependency closure.
+pub mod guest_module_set_loader;
 /// Validated per-module Windows x64 runtime-function and UNWIND_INFO registry.
 pub mod guest_unwind;
 /// Guest virtual stack bounds and exact architectural RSP updates.
