@@ -72,6 +72,12 @@ pub enum Win32MemoryService {
     CrtStrspn,
     CrtStrpbrk,
     CrtWcsnicmp,
+    CrtStrstr,
+    CrtStrchr,
+    CrtStrrchr,
+    CrtWcsstr,
+    CrtWcschr,
+    CrtWcsrchr,
     CrtStricmp,
     CrtWcsicmp,
     CrtStrnicmp,
@@ -812,6 +818,40 @@ impl Win32MemoryServices {
                     memory.write(destination, &output)?;
                     Some(0)
                 }
+            }
+            Win32MemoryService::CrtStrstr | Win32MemoryService::CrtStrchr | Win32MemoryService::CrtStrrchr => {
+                let source = read_guest_c_string(memory, destination)?;
+                let found = match service {
+                    Win32MemoryService::CrtStrstr => {
+                        let needle = read_guest_c_string(memory, second)?;
+                        if needle.is_empty() { Some(0) } else {
+                            source.windows(needle.len()).position(|window| window == needle.as_slice())
+                        }
+                    }
+                    Win32MemoryService::CrtStrchr => source.iter().position(|byte| *byte == second as u8)
+                        .or_else(|| ((second as u8) == 0).then_some(source.len())),
+                    Win32MemoryService::CrtStrrchr => source.iter().rposition(|byte| *byte == second as u8)
+                        .or_else(|| ((second as u8) == 0).then_some(source.len())),
+                    _ => unreachable!(),
+                };
+                Some(found.and_then(|offset| destination.checked_add(offset as u64)).unwrap_or(0))
+            }
+            Win32MemoryService::CrtWcsstr | Win32MemoryService::CrtWcschr | Win32MemoryService::CrtWcsrchr => {
+                let source = read_guest_wide_string(memory, destination)?;
+                let found = match service {
+                    Win32MemoryService::CrtWcsstr => {
+                        let needle = read_guest_wide_string(memory, second)?;
+                        if needle.is_empty() { Some(0) } else {
+                            source.windows(needle.len()).position(|window| window == needle.as_slice())
+                        }
+                    }
+                    Win32MemoryService::CrtWcschr => source.iter().position(|unit| *unit == second as u16)
+                        .or_else(|| ((second as u16) == 0).then_some(source.len())),
+                    Win32MemoryService::CrtWcsrchr => source.iter().rposition(|unit| *unit == second as u16)
+                        .or_else(|| ((second as u16) == 0).then_some(source.len())),
+                    _ => unreachable!(),
+                };
+                Some(found.and_then(|offset| destination.checked_add((offset as u64).saturating_mul(2))).unwrap_or(0))
             }
             Win32MemoryService::CrtStrncat => {
                 let count = checked_length(third)?;
