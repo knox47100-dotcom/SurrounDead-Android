@@ -123,6 +123,28 @@ pub enum Win32MemoryService {
     CrtLogb,
     CrtLogbf,
     CrtModff,
+    CrtCeil,
+    CrtCeilf,
+    CrtFloor,
+    CrtFloorf,
+    CrtTrunc,
+    CrtTruncf,
+    CrtRound,
+    CrtRoundf,
+    CrtLog2,
+    CrtLog2f,
+    CrtLog10,
+    CrtLog10f,
+    CrtSinhf,
+    CrtTanhf,
+    CrtAtan2,
+    CrtAtan2f,
+    CrtFmod,
+    CrtFmodf,
+    CrtCopysignf,
+    CrtHypot,
+    CrtLdexp,
+    CrtLroundf,
     GetModuleHandleA,
     GetModuleHandleW,
     GetProcAddress,
@@ -601,7 +623,10 @@ impl Win32MemoryServices {
             | Win32MemoryService::CrtSqrt | Win32MemoryService::CrtFabs
             | Win32MemoryService::CrtLog | Win32MemoryService::CrtExp
             | Win32MemoryService::CrtAcos | Win32MemoryService::CrtAsin
-            | Win32MemoryService::CrtTan | Win32MemoryService::CrtAtan => {
+            | Win32MemoryService::CrtTan | Win32MemoryService::CrtAtan
+            | Win32MemoryService::CrtCeil | Win32MemoryService::CrtFloor
+            | Win32MemoryService::CrtTrunc | Win32MemoryService::CrtRound
+            | Win32MemoryService::CrtLog2 | Win32MemoryService::CrtLog10 => {
                 let value = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
                 let result = match service {
                     Win32MemoryService::CrtSin => value.sin(),
@@ -614,6 +639,12 @@ impl Win32MemoryServices {
                     Win32MemoryService::CrtAsin => value.asin(),
                     Win32MemoryService::CrtTan => value.tan(),
                     Win32MemoryService::CrtAtan => value.atan(),
+                    Win32MemoryService::CrtCeil => value.ceil(),
+                    Win32MemoryService::CrtFloor => value.floor(),
+                    Win32MemoryService::CrtTrunc => value.trunc(),
+                    Win32MemoryService::CrtRound => value.round(),
+                    Win32MemoryService::CrtLog2 => value.log2(),
+                    Win32MemoryService::CrtLog10 => value.log10(),
                     _ => unreachable!(),
                 };
                 thread.ymm[0][..8].copy_from_slice(&result.to_bits().to_le_bytes());
@@ -623,7 +654,11 @@ impl Win32MemoryServices {
             | Win32MemoryService::CrtSqrtf | Win32MemoryService::CrtFabsf
             | Win32MemoryService::CrtLogf | Win32MemoryService::CrtExpf
             | Win32MemoryService::CrtAcosf | Win32MemoryService::CrtAsinf
-            | Win32MemoryService::CrtTanf | Win32MemoryService::CrtAtanf => {
+            | Win32MemoryService::CrtTanf | Win32MemoryService::CrtAtanf
+            | Win32MemoryService::CrtCeilf | Win32MemoryService::CrtFloorf
+            | Win32MemoryService::CrtTruncf | Win32MemoryService::CrtRoundf
+            | Win32MemoryService::CrtLog2f | Win32MemoryService::CrtLog10f
+            | Win32MemoryService::CrtSinhf | Win32MemoryService::CrtTanhf => {
                 let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
                 let result = match service {
                     Win32MemoryService::CrtSinf => value.sin(),
@@ -636,6 +671,14 @@ impl Win32MemoryServices {
                     Win32MemoryService::CrtAsinf => value.asin(),
                     Win32MemoryService::CrtTanf => value.tan(),
                     Win32MemoryService::CrtAtanf => value.atan(),
+                    Win32MemoryService::CrtCeilf => value.ceil(),
+                    Win32MemoryService::CrtFloorf => value.floor(),
+                    Win32MemoryService::CrtTruncf => value.trunc(),
+                    Win32MemoryService::CrtRoundf => value.round(),
+                    Win32MemoryService::CrtLog2f => value.log2(),
+                    Win32MemoryService::CrtLog10f => value.log10(),
+                    Win32MemoryService::CrtSinhf => value.sinh(),
+                    Win32MemoryService::CrtTanhf => value.tanh(),
                     _ => unreachable!(),
                 };
                 thread.ymm[0][..4].copy_from_slice(&result.to_bits().to_le_bytes());
@@ -668,6 +711,37 @@ impl Win32MemoryServices {
                 let result = logb_f32(value);
                 thread.ymm[0][..4].copy_from_slice(&result.to_bits().to_le_bytes());
                 None
+            }
+            Win32MemoryService::CrtAtan2 | Win32MemoryService::CrtHypot
+            | Win32MemoryService::CrtFmod | Win32MemoryService::CrtLdexp => {
+                let left = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
+                let right = f64::from_bits(u64::from_le_bytes(thread.ymm[1][..8].try_into().unwrap()));
+                let result = match service {
+                    Win32MemoryService::CrtAtan2 => left.atan2(right),
+                    Win32MemoryService::CrtHypot => left.hypot(right),
+                    Win32MemoryService::CrtFmod => left % right,
+                    Win32MemoryService::CrtLdexp => left * 2.0f64.powi(thread.gpr[2] as i32),
+                    _ => unreachable!(),
+                };
+                thread.ymm[0][..8].copy_from_slice(&result.to_bits().to_le_bytes());
+                None
+            }
+            Win32MemoryService::CrtAtan2f | Win32MemoryService::CrtFmodf
+            | Win32MemoryService::CrtCopysignf => {
+                let left = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
+                let right = f32::from_bits(u32::from_le_bytes(thread.ymm[1][..4].try_into().unwrap()));
+                let result = match service {
+                    Win32MemoryService::CrtAtan2f => left.atan2(right),
+                    Win32MemoryService::CrtFmodf => left % right,
+                    Win32MemoryService::CrtCopysignf => left.copysign(right),
+                    _ => unreachable!(),
+                };
+                thread.ymm[0][..4].copy_from_slice(&result.to_bits().to_le_bytes());
+                None
+            }
+            Win32MemoryService::CrtLroundf => {
+                let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
+                Some(value.round() as i64 as u64)
             }
             Win32MemoryService::CrtModff => {
                 let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
