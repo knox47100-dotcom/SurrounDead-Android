@@ -1666,3 +1666,12 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - The preflight follows the loader's existing resolution precedence: checked Win32 bridge first, then exports from the supplied guest DLL closure. It does not create stubs, resolve API-set contracts that are not already represented by the current loader, implement missing MSVC runtime exports, or prove that the original game dependency set is complete.
 - Push CI for `d4c8605f`: Android JNI/translator tests, native ARM64 research checks, and x64 inspector checks were all **queued** at the time of this entry. No tests are claimed passed.
 - This is an earlier-failure/transaction-safety improvement, not proof of game startup. Next: obtain completed CI evidence, then extend the exception runtime beyond metadata parsing into a real bounded dispatch contract without faking guest handler execution.
+
+
+### 2026-12-11 — per-module import coverage report
+
+- Commits `384ec690c1fa043b805981f15e83dcc6629aa3f9` and `110c63c32ca6876eaf2b8afea1dc87a8c7686779` add a reusable `GuestModuleImportAudit` for normal and delay-load imports.
+- Each module report separates imports covered by checked Win32 services, imports resolved from registered guest DLL exports, and unresolved imports. It records normal/delay counts and exposes `is_complete()` / `total_imports()`.
+- The report is non-binding and does not modify IATs, map images, or create API stubs. The new test combines one Win32 API, one registered guest-DLL export and one missing MSVC exception-runtime export, and asserts that the delay import remains visible as unresolved.
+- CI for commit `110c63c3`: Android JNI/translator tests and native research checks were **queued** at last inspection. No pass is claimed.
+- This improves visibility of the module import surface, but it does not reduce the underlying missing API count or implement C++ exceptions. Next: complete CI and then use this report against the actual EXE/DLL set when those binaries are available to the runtime loader.
