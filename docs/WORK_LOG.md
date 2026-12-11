@@ -1494,3 +1494,15 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Added tests for lookup, XMM restoration, handler metadata, and execution-layer use.
 - This is not full imported Win32 SEH ABI: guest CONTEXT serialization, pointer-return semantics for RtlLookupFunctionEntry, execution of language handlers, MSVC C++ personality dispatch, and exception search/unwind phases remain open.
 - CI also exposed a nested Option bug in TLS preflight (build_tls_thread_template already returns Option); fixed by removing an extra Some wrapper in commit ed08b726c02f94be13533299bdd6747b059ca432.
+
+
+### 2026-12-11 — Block 5 parallel start: IoStore TOC header groundwork
+
+- User authorized beginning Block 5 in parallel while Block 4 continues in another chat. Changes are confined to the existing `work/pe-api-bridge-audit` branch and new Block 5 source paths; no proprietary game files are added.
+- Commit `0e4b34039d193c4d9d3b1150879c407e77f5e639`: added `translator/src/iostore_toc.rs`, a bounded read-only parser for the fixed 144-byte Unreal IoStore `.utoc` header. It validates magic, supported TOC versions 1–10, header/block-entry sizes, flags, bounded counts, compression-name limits, directory-index bounds, partition fields and version-gated perfect-hash counts. It reports header metadata and a checked minimum fixed-body size only.
+- Commit `006412b89921ed10090f8f7c5c34b2e720851407`: registered the new module in `translator/src/lib.rs`.
+- Added six synthetic unit tests covering legacy partition defaults, version 3 fields, bad magic/version/truncation, invalid sizes/flags/counts, directory/partition inconsistencies and version-gated perfect-hash fields.
+- **Validation status: NOT YET VERIFIED.** The GitHub Actions workflow-run lookup returned no push or pull-request runs for the module-registration commit. Do not claim the Rust tests or Android ARM64 compile passed until CI is observed.
+- Scope limits: no actual `.utoc`/`.ucas` file has been identified in the supplied SurrounDead inventory; no body/index parser, chunk lookup, directory-index parser, AES/decryption, compression, partition reader, VFS or asset decoder is implemented. Existing Pak footer parser is reused, not duplicated.
+- Reference used for the TOC wire layout: `r6e/paksmith` IoStore format notes, cross-validated there against CUE4Parse. Treat this as a research reference, not proof of the exact game's container version.
+- Next Block 5 task: parse the bounded fixed TOC body arrays (chunk IDs, chunk offset/length records, compressed-block table and compression-name table) with strict file-range and arithmetic validation; keep directory-index decoding and payload reads as separate gates.
