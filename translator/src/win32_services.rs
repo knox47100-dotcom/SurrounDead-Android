@@ -1309,7 +1309,7 @@ mod tests {
         cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x6789).unwrap();
         cpu.gpr[1] = 0x9200; cpu.gpr[2] = b'a' as u64;
         services.dispatch_call(BRIDGE + 80, &mut cpu, &mut memory).unwrap();
-        assert_eq!(cpu.gpr[0], 0x9208);
+        assert_eq!(cpu.gpr[0], 0x920a);
     }
 
     #[test]
