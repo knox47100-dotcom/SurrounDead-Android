@@ -69,6 +69,7 @@ use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use surroundead_unicorn_backend::{CpuContext, X64Cpu};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RuntimeFunction {
@@ -832,6 +833,64 @@ pub unsafe extern "C" fn surroundead_runtime_load_pe(
         runtime.loaded.push(loaded);
         std::ptr::write(output, summary);
         0
+    }));
+    result.unwrap_or(3)
+}
+
+/// Execute a bounded x64 slice against the persistent runtime's authoritative
+/// GuestMemory. CPU registers/vector state are copied in and back out atomically;
+/// lazy page faults map only committed guest pages, and writable pages are synced
+/// back before this call returns.
+/// Status: 0 success, 1 invalid state/limits, 2 CPU or guest-memory fault, 3 panic.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_execute_x64(
+    handle: *mut std::ffi::c_void,
+    state: *mut guest_thread::GuestCpuState,
+    max_instructions: u64,
+    timeout_micros: u64,
+) -> i32 {
+    const MAX_INSTRUCTIONS: u64 = 100_000;
+    const MAX_TIMEOUT_MICROS: u64 = 5_000_000;
+    if handle.is_null() || state.is_null()
+        || max_instructions == 0 || max_instructions > MAX_INSTRUCTIONS
+        || timeout_micros > MAX_TIMEOUT_MICROS
+    {
+        return 1;
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        if runtime.memory.region_count() == 0 { return 1; }
+        let input = std::ptr::read(state);
+        if input.rip == 0 { return 1; }
+        let context = CpuContext {
+            gpr: input.gpr,
+            rip: input.rip,
+            rflags: input.rflags,
+            ymm: input.ymm,
+            mxcsr: input.mxcsr,
+            fs_base: input.fs_base,
+            gs_base: input.gs_base,
+        };
+        let mut cpu = match X64Cpu::with_memory_provider(&mut runtime.memory) {
+            Ok(cpu) => cpu,
+            Err(_) => return 2,
+        };
+        if cpu.write_context(&context).is_err() { return 2; }
+        let execution = cpu.run(input.rip, u64::MAX, timeout_micros, max_instructions);
+        let output = match cpu.read_context() {
+            Ok(output) => output,
+            Err(_) => return 2,
+        };
+        std::ptr::write(state, guest_thread::GuestCpuState {
+            gpr: output.gpr,
+            rip: output.rip,
+            rflags: output.rflags,
+            ymm: output.ymm,
+            mxcsr: output.mxcsr,
+            fs_base: output.fs_base,
+            gs_base: output.gs_base,
+        });
+        if execution.is_ok() { 0 } else { 2 }
     }));
     result.unwrap_or(3)
 }
