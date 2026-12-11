@@ -1239,3 +1239,16 @@ Next implementation block: integrate the retained module set with ordered DLL pr
 - Commits: `1553eca7a60e902afe1c8c9f682d2801f624eee8`, `912140946494f6882189b1210db04201a553422e`, `7d393fc854c5ed2b8a936150ea3c734f0b405a13`.
 - GitHub Actions returned no runs for the latest commit when checked. Therefore compilation/tests are **not verified** for these changes and this block must not be marked complete yet.
 - Next: obtain a real CI run, fix any compile/test failures, add synthetic integration coverage for DLL attach rollback and EXE TLS-vs-entry-point behavior, then implement bounded EXE entry-point dispatch. No original game code has been executed; no playable APK exists.
+
+### 2026-12-11 — Block 2: ordered DLL/TLS process lifecycle integrated and verified
+
+- `e497b4df7901f0453aff3be5f14dd88a8ec2ce75`: added a regression test proving that the EXE image's process entry point is never invoked with the DLL entry-point ABI. DLL attach/detach and TLS callback sequencing remain the responsibility of `GuestDllLifecycle`.
+- The already-added `GuestProcessRuntime::attach_loaded_module_set` path is now part of the C ABI process bootstrap: it attaches static TLS blocks, runs registered TLS callbacks, and sends DLL_PROCESS_ATTACH in dependency order, with reverse-order rollback on failure. The EXE is included for TLS processing but its AddressOfEntryPoint is not miscalled as DllMain.
+- The C ABI bootstrap test verifies the initial PEB/TEB/thread setup and that the thread RIP remains at the EXE entry point after loader notifications. This is process preparation, **not** execution of the game's main entry point.
+- `ea362737be4b98283cf2c6fc0518c122674b64b1`: removed APK assemble/upload steps from `.github/workflows/android.yml`. CI now tests source, Rust, JNI and Android unit tests without creating a diagnostic APK.
+- Verification:
+  - Android JNI build and translator tests, push run `48794050649`: **PASS**. Rust tests, Android ARM64 JNI library build and Android unit tests passed; no APK assembly/upload steps were present.
+  - Native port research, push run `48794039975`: **PASS**, including Android ARM64 compilation, host translator tests and Python inspector tests.
+  - x64 instruction inspector, push run `48794039947`: **PASS**, including rustfmt and decoder tests.
+- Scope boundary: Block 2 completes the ordered process/thread DLL lifecycle integration at the current bounded interpreter level. It does **not** prove the actual SurrounDead DLL callbacks run successfully, because the user's real PE files are not being executed in CI and many Win32 imports remain unsupported. It also does not execute the EXE entry point or start the game.
+- Next block: controlled execution of the EXE entry point, with a correct Windows x64 startup stack/return path and fail-closed handling for unsupported instructions/imports. Do not generate a diagnostic APK. A playable APK remains out of reach until the actual game startup path, services, graphics, assets and input are integrated and tested.
