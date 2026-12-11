@@ -641,7 +641,13 @@ impl Win32MemoryServices {
             Win32MemoryService::CrtModff => {
                 let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
                 let integral = value.trunc();
-                let fractional = value - integral;
+                let fractional = if value.is_infinite() {
+                    0.0f32.copysign(value)
+                } else if value.is_nan() {
+                    f32::NAN
+                } else {
+                    value - integral
+                };
                 memory.write(second, &integral.to_bits().to_le_bytes())?;
                 thread.ymm[0][..4].copy_from_slice(&fractional.to_bits().to_le_bytes());
                 None
