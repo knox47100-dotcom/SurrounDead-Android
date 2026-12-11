@@ -110,7 +110,8 @@ object PakEncodedEntryProbe {
             } else {
                 require(blockCount > 0)
                 require(blockSize > 0)
-                val expectedBlocks = (uncompressedSize + blockSize - 1L) / blockSize
+                val roundedSize = Math.addExact(uncompressedSize, blockSize.toLong() - 1L)
+                val expectedBlocks = roundedSize / blockSize.toLong()
                 require(expectedBlocks == blockCount.toLong())
             }
 
