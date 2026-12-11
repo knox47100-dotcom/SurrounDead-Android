@@ -118,19 +118,47 @@ pub fn load_pe_into_guest_with_dlls(
     memory: &mut GuestMemory,
     dlls: &GuestDllRegistry,
 ) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
+    load_pe_into_guest_with_dlls_at(
+        file, guest_base, memory, dlls,
+        crate::win32_imports::DEFAULT_GUEST_THUNK_BASE,
+    )
+}
+
+/// Load with a caller-assigned thunk range so every module in one process has
+/// distinct import addresses and its service table can be safely aggregated.
+pub fn load_pe_into_guest_with_dlls_at(
+    file: &[u8],
+    guest_base: u64,
+    memory: &mut GuestMemory,
+    dlls: &GuestDllRegistry,
+    thunk_base: u64,
+) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
     validate_guest_base(guest_base)?;
     let image = map_pe64_image(file, guest_base)?;
-    load_pe_image_with_dlls(image, guest_base, memory, dlls)
+    load_pe_image_with_dlls_at(image, guest_base, memory, dlls, thunk_base)
 }
 
 fn load_pe_image_with_dlls(
-    mut image: PeImage,
+    image: PeImage,
     guest_base: u64,
     memory: &mut GuestMemory,
     dlls: &GuestDllRegistry,
 ) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
+    load_pe_image_with_dlls_at(
+        image, guest_base, memory, dlls,
+        crate::win32_imports::DEFAULT_GUEST_THUNK_BASE,
+    )
+}
+
+fn load_pe_image_with_dlls_at(
+    mut image: PeImage,
+    guest_base: u64,
+    memory: &mut GuestMemory,
+    dlls: &GuestDllRegistry,
+    thunk_base: u64,
+) -> Result<GuestLoadedPeWithDlls, GuestPeLoadError> {
     let all_imports: Vec<_> = image.imports.iter().chain(image.delay_imports.iter()).cloned().collect();
-    let win32_imports = Win32ImportRegistry::build_supported(&all_imports)?;
+    let win32_imports = Win32ImportRegistry::build_supported_at(&all_imports, thunk_base)?;
     let mut bindings = win32_imports.bindings().clone();
     let mut guest_dll_import_count = 0usize;
     for import in &all_imports {
