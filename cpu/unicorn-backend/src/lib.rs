@@ -195,9 +195,42 @@ mod tests {
         // mov eax, 40 ; add eax, 2
         let code = [0xB8, 40, 0, 0, 0, 0x83, 0xC0, 0x02];
         cpu.write_memory(CODE, &code).unwrap();
-        cpu.run(CODE, CODE + code.len() as u64, 0, 1).unwrap();
+        cpu.run(CODE, CODE + code.len() as u64, 0, 2).unwrap();
         assert_eq!(cpu.gpr(RegisterX86::RAX).unwrap(), 42);
         assert_eq!(cpu.rip().unwrap(), CODE + code.len() as u64);
+    }
+
+    #[test]
+    fn round_trips_windows_x64_integer_flags_avx_and_segment_state() {
+        let mut cpu = X64Cpu::new().unwrap();
+        let mut context = CpuContext::default();
+        context.gpr[0] = 0x1122_3344_5566_7788;
+        context.gpr[4] = 0x7000_1000;
+        context.rip = 0x1400_1234;
+        context.rflags = 0x246;
+        context.ymm[0][..16].copy_from_slice(&[0xA5; 16]);
+        context.ymm[0][16..].copy_from_slice(&[0x5A; 16]);
+        context.ymm[15] = [0x3C; 32];
+        context.mxcsr = 0x1F80;
+        context.fs_base = 0x7000_0000;
+        context.gs_base = 0x7100_0000;
+        cpu.write_context(&context).unwrap();
+        assert_eq!(cpu.read_context().unwrap(), context);
+    }
+
+    #[test]
+    fn executes_sse2_and_preserves_vector_state() {
+        let mut cpu = X64Cpu::new().unwrap();
+        cpu.map_memory(CODE, PAGE_SIZE, true, false, true).unwrap();
+        // pxor xmm0, xmm0
+        let code = [0x66, 0x0F, 0xEF, 0xC0];
+        cpu.write_memory(CODE, &code).unwrap();
+        let mut context = CpuContext::default();
+        context.ymm[0] = [0xFF; 32];
+        cpu.write_context(&context).unwrap();
+        cpu.run(CODE, CODE + code.len() as u64, 0, 1).unwrap();
+        let after = cpu.read_context().unwrap();
+        assert_eq!(&after.ymm[0][..16], &[0; 16]);
     }
 
     #[test]
