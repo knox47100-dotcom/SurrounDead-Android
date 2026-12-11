@@ -94,6 +94,7 @@ impl From<GuestMemoryError> for DispatchError {
 #[derive(Debug, Default)]
 pub struct GuestProgram {
     regions: BTreeMap<u64, GuestCodeRegion>,
+    translated_function_cache: std::cell::RefCell<crate::code_cache::TranslatedFunctionCache>,
 }
 
 impl GuestProgram {
@@ -230,8 +231,25 @@ impl GuestProgram {
             fs_base: thread.fs_base,
             gs_base: thread.gs_base,
         };
-        let execution = crate::execute_translated_x64_function_arm64(
-            memory, &mut state, &region.bytes[offset..end], instruction_budget as usize, timeout_micros,
+        let source = &region.bytes[offset..end];
+        let cached = self.translated_function_cache.borrow()
+            .get(thread.rip, source).cloned();
+        let translation = match cached {
+            Some(translation) => translation,
+            None => {
+                let translation = crate::arm64::translate_x64_function_subset(source, thread.rip)
+                    .map_err(|_| DispatchError::TranslatedExecution(
+                        "x64 function is outside the verified ARM64 translation subset",
+                    ))?;
+                // Cache pressure is non-fatal: a valid function still executes uncached.
+                let _ = self.translated_function_cache.borrow_mut()
+                    .insert(thread.rip, source, translation.clone());
+                translation
+            }
+        };
+        let execution = crate::execute_translated_x64_function_arm64_with_translation(
+            memory, &mut state, source, &translation,
+            instruction_budget as usize, timeout_micros,
         ).map_err(DispatchError::TranslatedExecution)?;
         thread.gpr = state.gpr;
         thread.rip = state.rip;
