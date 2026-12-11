@@ -145,7 +145,9 @@ impl GuestProcessRuntime {
         // Keep the initial architectural RSP 16-byte aligned and inside the
         // mapped stack. The entry point is not invoked by this bootstrap.
         let stack = GuestStack::new(stack_base, stack_size, stack_end & !0xf)?;
-        memory.map(stack_base, stack_size as usize, GuestMemoryAccess::READ_WRITE, &[])?;
+        let mapped_stack_size = usize::try_from(stack_size)
+            .map_err(|_| GuestProcessError::InvalidStackSize)?;
+        memory.map(stack_base, mapped_stack_size, GuestMemoryAccess::READ_WRITE, &[])?;
 
         let teb = match self.tebs.create_thread(
             thread_id, process_id, stack_end, stack_base, memory,
