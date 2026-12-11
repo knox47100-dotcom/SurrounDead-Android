@@ -567,13 +567,20 @@ pub fn translate_x64_function_subset(
             && ins.op_count() == 1
             && ins.op0_kind() == OpKind::Register
         {
-            // PUSH RSP stores the decremented value, not the old value.
+            // x86 PUSH RSP stores the pre-decrement value. Snapshot it
+            // before changing the guest stack pointer.
             let source = gpr64(ins.op0_register()).ok_or(TranslationError {
                 offset: source_offset,
                 reason: "PUSH currently supports only 64-bit GPR sources",
             })?;
+            if source == 4 {
+                emit_word(&mut out, 0xAA0403F0); // MOV X16, X4
+            }
             emit_word(&mut out, 0xD1002084); // SUB X4, X4, #8
-            emit_word(&mut out, 0xF9000000 | (4 << 5) | source); // STR Xt, [X4]
+            emit_word(
+                &mut out,
+                0xF9000000 | (4 << 5) | if source == 4 { 16 } else { source },
+            ); // STR Xt, [X4]
         } else if ins.mnemonic() == Mnemonic::Pop
             && ins.op_count() == 1
             && ins.op0_kind() == OpKind::Register
@@ -1000,7 +1007,8 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words, [
-            0xD1002084, 0xF9000080, 0xD1002084, 0xF9000084,
+            0xD1002084, 0xF9000080,
+            0xAA0403F0, 0xD1002084, 0xF9000090,
             0xF9400089, 0x91002084, 0xF9400084, 0xD65F03C0,
         ]);
         assert_eq!(translated.instruction_count, 5);
