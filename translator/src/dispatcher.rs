@@ -304,7 +304,7 @@ impl GuestProgram {
         thread.rip = entry_point;
         match self.run_internal_with_dll_registry(
             thread, memory, instruction_budget, Some(services),
-            Some(virtual_memory), Some(heaps), Some(gs_base), Some(dll_registry),
+            Some(virtual_memory), Some(heaps), Some(gs_base), Some(dll_registry), None,
         ) {
             Ok(stop) => Ok(stop),
             Err(error) => {
@@ -390,7 +390,7 @@ impl GuestProgram {
         thread.gpr[2] = u64::from(reason);
         thread.gpr[8] = reserved;
         thread.rip = callback;
-        let result = match self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, dll_registry) {
+        let result = match self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, dll_registry, None) {
             Ok(result) => result,
             Err(error) => {
                 *thread = original;
