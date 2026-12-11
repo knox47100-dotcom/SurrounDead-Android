@@ -289,6 +289,27 @@ mod tests {
     }
 
     #[test]
+    fn process_attach_never_calls_the_executable_entry_point_as_dllmain() {
+        let (mut registry, tebs, mut memory, mut cpu) = setup();
+        let exports = PeExportTable { ordinal_base: 1, by_name: Default::default(), by_ordinal: Default::default() };
+        registry.register_module("root.exe", 0x1002_0000, 0x1000, exports).unwrap();
+        registry.set_entry_point("root.exe", Some(0x1002_0100)).unwrap();
+
+        // An empty program cannot execute this address. Successful process attach
+        // proves the EXE entry point is not dispatched with the DllMain ABI.
+        let mut tls = GuestTlsManager::default();
+        let mut lifecycle = GuestDllLifecycle::new();
+        let program = GuestProgram::new();
+        let modules = vec!["root.exe".to_owned()];
+        lifecycle.process_attach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        assert!(lifecycle.process_is_attached("root.exe"));
+        lifecycle.process_detach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+            &mut memory, &program, 16).unwrap();
+        assert!(!lifecycle.process_is_attached("root.exe"));
+    }
+
+    #[test]
     fn duplicate_module_batch_is_rejected_before_any_attach_side_effect() {
         let (registry, tebs, mut memory, mut cpu) = setup();
         let mut tls = GuestTlsManager::default();
