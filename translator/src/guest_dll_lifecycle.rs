@@ -218,7 +218,6 @@ fn normalize(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::guest_memory::GuestMemoryAccess;
-    use crate::guest_peb::GuestPebManager;
     use crate::guest_stack::GuestStack;
     use crate::guest_thread::ThreadState;
     use crate::pe_exports::PeExportTable;
