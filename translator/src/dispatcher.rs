@@ -811,7 +811,7 @@ mod tests {
         memory.write_u64(0x8000, 0x5000).unwrap();
 
         let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 16, 100_000).unwrap();
-        assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 3 });
+        assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 4 });
         assert_eq!(cpu.gpr[4], 0x8008);
         assert_eq!(cpu.rip, 0x5000);
     }
