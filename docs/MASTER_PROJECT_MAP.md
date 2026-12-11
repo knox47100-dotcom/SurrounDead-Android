@@ -128,17 +128,18 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 - Unreal Pak footer-layout probes and synthetic tests. Real game-Pak index parsing, VFS and asset streaming are not complete.
 - Android ARM64 Rust compilation is exercised in CI. The Android activity now owns a persistent opaque Rust runtime session for the mapped root PE image through explicit JNI create/load/destroy calls; this retains GuestMemory after preflight returns but still loads only the root image. It is not yet the full runtime integrated into the Android app.
 
-### Remaining 1 — make the actual executable loadable
+### Block 4 — executable loader, CPU execution and Windows runtime
 
 - A guest-memory PE image mapping boundary now maps checked image pages with section-derived permissions and rollback; it is not yet a complete EXE/DLL loader.
 - Complete PE image loading for the game's real EXE and required DLLs.
 - Resolve imported and delay-loaded functions to implemented guest services; report unsupported imports explicitly.
 - Complete relocation edge cases and validate the loader against the user's actual executable and dependent DLLs.
-- Extend the new per-thread TLS block lifecycle into full Windows semantics: TEB/TLS vector, callbacks and loader notifications on process/thread attach/detach.
-- Register and process x64 unwind metadata; implement the exception path needed by the compiler/runtime.
-- Do not claim this stage complete from static inspection alone.
+- Extend x64 instruction execution, code-cache/linking, control-flow and Windows x64 ABI behavior as required by actual traces.
+- Complete guest thread creation/scheduling, synchronization, TLS lifecycle, file/loader services and x64 unwind/exception handling required by the game.
+- Keep unsupported instructions/APIs fail-closed; never silently emulate incorrectly.
+- Current first increment: bounded CRT `memchr` and `strnlen` services plus import bindings. Their CI is pending and their presence does not prove the game imports them.
 
-### Remaining 2 — complete CPU execution and Windows runtime foundations
+### Block 5 — read the original game data without copying it
 
 - Expand x64 instruction coverage based on the real executable's code and runtime traces, including memory operands, calls/returns, indirect branches, flags, SIMD and atomics as required.
 - Implement executable code cache/linking and safe translation of control-flow targets.
@@ -147,7 +148,7 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 - Add file I/O and loader services required by the real import/dynamic-load trace.
 - Keep unsupported instructions/APIs fail-closed; never silently emulate incorrectly.
 
-### Remaining 3 — read the original game data without copying it
+### Block 5 — read the original game data without copying it
 
 - Validate SAF permissions and positional reads against both real Pak files.
 - Parse the exact real Pak index formats, encryption metadata and compression methods.
@@ -155,14 +156,14 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 - Expose a read-only virtual filesystem backed by the user's external game folder; stream assets rather than extracting the whole game.
 - Determine whether the game needs any additional containers or codecs. No key or codec support is assumed without evidence.
 
-### Remaining 4 — graphics, audio and input replacement
+### Block 6 — graphics, audio and input replacement
 
 - Establish the actual graphics API and feature requirements from the game's runtime imports and shader/assets.
 - Build a game-specific graphics backend for Android Vulkan (or another verified supported path), including resource binding, memory, barriers, synchronization, shader translation and presentation.
 - Add audio output/mixing, input mapping and Android lifecycle integration.
 - This is a major subsystem, not a small DirectX wrapper. Do not count device Vulkan availability as proof that the game's DX12 renderer is supported.
 
-### Remaining 5 — integrate the runtime into the Android APK
+### Block 7 — integrate the runtime into the Android APK
 
 - Connect the native ARM64 runtime, translator, loader, guest services, Pak VFS and graphics/audio/input backend to the Android app.
 - Make the APK request persistent access to the user's existing game folder and pass safe file handles/reads to the runtime.
@@ -170,7 +171,7 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 - Implement launch/error reporting and app pause/resume handling.
 - CI must compile and test sources without producing diagnostic APKs. A release APK is built only when there is a real integrated game runtime to test.
 
-### Remaining 6 — prove the original game runs, then optimize
+### Block 8 — prove the original game runs, then optimize
 
 - First proof: the actual SurrounDead executable runs guest code on ARM64 and reaches a real startup path.
 - Next proof: original game reaches its own menu, then loads a world.
@@ -184,9 +185,7 @@ Only call this a port when the dedicated APK reads the user's external original 
 
 ## 7. Immediate next task
 
-The bounded recursive SAF-to-JNI-to-Rust module-set loading block is implemented and CI-validated on the current branch tip (see WORK_LOG.md, “Recursive SAF-to-JNI module-set loading checkpoint”). Do not rebuild this path.
-
-Next block: connect the retained module set to a real guest-process startup transaction: initialize the process/thread runtime, run dependency-ordered TLS callbacks and DllMain through the existing lifecycle coordinator, and provide a bounded initial-thread dispatcher call. Keep execution fail-closed for unsupported instructions/imports and do not call this game startup until a synthetic executable can complete the full load → process bootstrap → DLL attach → entrypoint dispatch sequence. The manual API-set v6 input remains a prerequisite for process bootstrap until a trustworthy source is available. No actual SurrounDead EXE has been validated in this environment.
+Blocks 1–3 are closed for their documented synthetic/runtime foundations. Block 4 is active. Its first increment adds bounded CRT `memchr` and `strnlen` dispatch/import support; CI for commits `c887224280b5769ac14dc60d08d2aa2e196cf6dd`, `3a469f02473a3951174db089ceb595335bcf951f` and `ed4419bc4f0790d1f69ffe9c487a1343c9541d68` must pass before this increment is marked verified. Next, compare the real EXE/DLL import inventory from the user's supplied game files against the allowlist, then implement the highest-priority missing APIs with bounded semantics and tests. Do not infer the actual import set from generic Windows knowledge. The remaining sequence is Block 5 (Pak/VFS), Block 6 (graphics/audio/input), Block 7 (Android APK integration), and Block 8 (real-device game proof and optimization).
 
 ## 8. Fixed project rules / update protocol
 
