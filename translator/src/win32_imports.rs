@@ -174,6 +174,31 @@ mod tests {
     }
 
     #[test]
+    fn module_thunk_windows_merge_without_cross_module_aliasing() {
+        let first = Win32ImportRegistry::build_supported_at(
+            &[named("kernel32.dll", "GetLastError", 0x100)],
+            DEFAULT_GUEST_THUNK_BASE,
+        ).unwrap();
+        let second_base = DEFAULT_GUEST_THUNK_BASE + 0x1000_0000;
+        let second = Win32ImportRegistry::build_supported_at(
+            &[named("kernel32.dll", "GetLastError", 0x100)],
+            second_base,
+        ).unwrap();
+        let first_thunk = *first.bindings().values().next().unwrap();
+        let second_thunk = *second.bindings().values().next().unwrap();
+        assert_ne!(first_thunk, second_thunk);
+        let mut process_services = Win32MemoryServices::new();
+        process_services.merge_from(first.services()).unwrap();
+        process_services.merge_from(second.services()).unwrap();
+        assert!(process_services.contains(first_thunk));
+        assert!(process_services.contains(second_thunk));
+        assert_eq!(
+            process_services.merge_from(first.services()),
+            Err(ServiceError::DuplicateBridgeAddress),
+        );
+    }
+
+    #[test]
     fn fails_closed_for_unknown_dll_symbol_and_ordinal() {
         assert!(matches!(
             Win32ImportRegistry::build(&[named("kernel32.dll", "CreateFileW", 0x100)]),
