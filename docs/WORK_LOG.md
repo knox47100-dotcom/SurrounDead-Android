@@ -972,3 +972,5 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The native C++ bridge reads the bounded descriptors, constructs the C ABI records, and calls the transactional Rust loader. Root EXE and reachable DLLs are now passed together rather than mapping only the root executable.
 - Rust host/native CI for the FFI + its regression tests completed successfully on the preceding source commit. The Android/JNI workflow for the current Kotlin/C++ wiring is still pending; do not claim the device-side integration validated until it completes.
 - The module set is mapped and retained only. It still does not prepare a full Windows process environment, execute TLS/DllMain or the EXE entry point, translate the complete x64 ISA, or launch Unreal/gameplay.
+
+- Follow-up hardening: the persistent handle now rejects mixing standalone PE loads with module-set transactions, and rejects a second module-set transaction in the same address space. This prevents overlapping mappings and ambiguous ownership until a real multi-process/address-space allocator exists. Latest guard change is awaiting CI.
