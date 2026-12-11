@@ -1,41 +1,52 @@
 # Translation and execution readiness gate
 
-## Current status
+## Verified implementation status
 
-The Rust translator is a fail-closed instruction-conversion prototype. It is not an x64 execution engine, not a Windows compatibility layer, and not a playable game runtime.
+The repository contains three distinct execution layers that must not be conflated:
 
-The bounded function translator currently accepts only its implemented instruction subset. Direct branches must target decoded instruction boundaries inside the supplied byte range. A bounded block must end in a zero-operand RET or an unconditional internal JMP; empty input and fall-through are rejected.
+1. **x64 interpreter:** the process-entry path in `GuestProgram::run_executable_entry_point_with_loaded_runtime` and the C ABI `surroundead_runtime_start_process` currently use the bounded interpreter.
+2. **x64-to-AArch64 translator:** `arm64::translate_x64_function_subset` emits a deliberately limited AArch64 instruction subset. Unsupported instructions and invalid control flow fail closed.
+3. **Optional translated-function executor:** `GuestProgram::run_translated_function_arm64` can execute one caller-bounded translated function through the optional `unicorn-backend`. It is not automatic process dispatch and is not the path used by `surroundead_runtime_start_process`.
+
+## Android build blocker (confirmed)
+
+The Android CMake build invokes Cargo with `--no-default-features`. The `unicorn-backend` feature is therefore disabled in the Android static library. The translated-function dispatcher and translated ARM64 C ABI are guarded by `#[cfg(feature = "unicorn-backend")]` and are not compiled into that Android artifact.
+
+The Android JNI layer currently calls the interpreter-backed process-start/resume C ABI. Consequently, the presence of the translator and the bounded dispatcher in the Rust source tree does **not** mean the Android APK executes translated ARM64 game code.
+
+Do not remove `--no-default-features` or enable the optional backend until its native dependencies have been cross-built and tested for Android `arm64-v8a`. The current isolated backend depends on Unicorn Engine; its Android cross-build and licensing/deployment implications must be resolved explicitly.
 
 ## What is implemented
 
-- Decoding x86-64 instructions with iced-x86.
-- Encoding a deliberately limited AArch64 subset.
-- Rewriting supported direct internal JMP/Jcc targets after destination offsets are known.
-- Rewriting selected RIP-relative LEA/MOV operations when the caller supplies an already-rebased target address.
-- Rejecting unsupported opcodes, operand forms, branch destinations, and out-of-range AArch64 branches.
+- x64 decoding with `iced-x86`.
+- A fail-closed AArch64 encoder for a limited set of x64 instructions.
+- Validation and rewriting of supported direct internal branches.
+- Selected RIP-relative LEA/MOV rewriting when the caller supplies a rebased target.
+- An opt-in bounded translated-function execution route when `unicorn-backend` is enabled in a supported build.
+- A bounded x64 interpreter and process-entry path, with retained thread state for interpreter resume.
+- PE mapping, dependency closure, import preflight, guest memory, PEB/TEB, TLS and unwind foundations.
 
-## What is not implemented
+## What is not integrated or proven
 
-- A dispatcher that executes translated blocks and transfers control between them.
-- A complete x64 guest register context with correct preservation and synchronization across every translated block.
-- A guest x64 stack implementation integrated with CALL, RET, stack arguments, shadow space, and Windows x64 calling conventions.
-- Indirect calls/jumps, external call thunks, exception/unwind dispatch, TLS setup/callback execution, and thread-local state.
-- A complete Windows API compatibility layer. An import registry containing ARM64 function addresses does not make those functions callable under the Windows x64 ABI.
-- DirectX/DXGI/D3D to Vulkan translation, shader conversion, audio, input, and window/surface lifecycle.
-- A complete instruction decoder/recompiler coverage strategy for the game's executable code.
-- Execution of the game's actual PE image on Android.
+- ARM64 translated execution in the current Android JNI/runtime build.
+- Automatic dispatch that chooses translation for supported functions and safely falls back to interpretation for unsupported functions.
+- Cross-function calls, indirect calls/jumps and complete x64 control-flow coverage.
+- A complete Windows x64 ABI bridge for arbitrary calls into native Android code.
+- Complete Win32 process, thread, synchronization, filesystem, networking and dynamic-loader compatibility.
+- DirectX/DXGI/D3D-to-Vulkan translation, shader conversion, audio, input and Android surface lifecycle.
+- Successful startup or gameplay of the actual SurrounDead PE/asset set on Android.
+- Performance, memory, frame pacing and thermal validation on the target POCO C71.
 
-## Required gates before any game-code execution
+## Required next integration sequence
 
-1. **Instruction semantics:** differential tests compare x64 reference behavior with translated ARM64 behavior for every supported instruction and flag condition.
-2. **Control-flow closure:** every reachable branch/call target is mapped to a translated block or an explicitly implemented bridge; no target may fall into unowned memory.
-3. **Guest state:** all x64 GPRs, RFLAGS, RIP, and guest RSP semantics survive block transitions exactly.
-4. **ABI boundary:** Windows x64 arguments, return values, volatile/nonvolatile registers, stack alignment, shadow space, and error state are translated through verified ARM64 thunks.
-5. **Memory model:** guest address translation, page permissions, faults, and executable-code invalidation are defined and tested.
-6. **PE loader lifecycle:** imports, delay imports, relocations, TLS, unwind metadata, and process initialization are complete before entry-point execution.
-7. **Platform services:** filesystem, synchronization, threads, clocks, networking, audio, input, and graphics calls have tested implementations or explicit unsupported behavior.
-8. **Device validation:** the actual game package is tested on the target Android device, with crash logs, memory use, frame pacing, thermal behavior, and sustained gameplay measured.
+1. Produce an Android-compatible ARM64 execution backend, or a native AArch64 code-execution backend, with explicit W^X and instruction-cache handling.
+2. Add a small C/Rust ABI smoke test that executes a translated `mov eax, 42; ret` function on Android ARM64 and verifies return state and guest stack.
+3. Connect the tested backend to a single bounded dispatcher entry while preserving the guest register/flags/stack contract.
+4. Add a policy layer: translate only functions that pass the translator's validation; otherwise use the interpreter or return an explicit unsupported result. Never silently execute incomplete translations.
+5. Add cross-backend differential tests for every enabled instruction and flags condition.
+6. Only after these gates pass, connect bounded dispatch to process startup and DLL/API call boundaries.
+7. Test with the real game files in read-only mode and collect crash, memory, frame-time and thermal evidence.
 
 ## Release rule
 
-Do not label an APK as a port or playable build unless it launches the actual game content, reaches interactive gameplay, and passes repeatable device tests. A package inspector, runtime probe, loader test, or translator test APK is diagnostic only.
+Do not label an APK a playable port unless it launches the actual game content, reaches interactive gameplay, and passes repeatable tests on the target device. A package inspector, loader test, interpreter smoke test, translator test or backend probe is not a playable build.
