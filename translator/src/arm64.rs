@@ -1289,8 +1289,8 @@ mod tests {
             0x6B10001F, // SUBS WZR, W0, W16
             0xD29FFFEF, 0xF2BFFFEF, 0xF2DFFFEF, 0xF2FFFFEF, // MOV X16, -1
             0xEB10001F, // SUBS XZR, X0, X16
-            0x52B00010, // MOVZ W16, #0x8000? (signed imm8 -128 as 32-bit)
-            0x72A00010, // MOVK W16, #0xFFFF, LSL #16
+            0x529FF010, // MOVZ W16, #0xFF80
+            0x72BFFFF0, // MOVK W16, #0xFFFF, LSL #16
             0x6B10013F, // SUBS WZR, W9, W16
             0xD65F03C0,
         ]);
