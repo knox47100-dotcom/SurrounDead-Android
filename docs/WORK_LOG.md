@@ -1596,3 +1596,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se documentó la corrección y cuatro pruebas necesarias en `docs/AUDIT_RUNTIME_CONNECTIVITY.md`.
 - No se modificó `win32_services.rs` para no interferir con el chat que trabaja el bloque 4. No se ejecutó CI ni se declara validación.
 - Commit del informe: 957e9b9419440c9057564b8cc09d27b53b1198e3.
+
+
+### 2026-12-11 — auditoría de integración API Set en el cargador PE
+
+- Confirmado por inspección del camino de llamadas: guest_dll_registry.rs implementa resolución API Set v6, pero guest_pe_loader.rs usa resolve_imports() ordinario para imports no cubiertos por el allowlist y guest_module_set_loader.rs no entrega un namespace API Set al cargador.
+- Los contratos API Set no interceptados se buscan como nombres literales de DLL; si el contrato no está registrado como módulo invitado, la carga falla en lugar de traducirse al host DLL invitado correspondiente.
+- Se añadió análisis, corrección arquitectónica y seis pruebas requeridas a docs/AUDIT_RUNTIME_CONNECTIVITY.md.
+- No se cambió código del cargador ni del bloque 4/5. No se ejecutó CI.
+- Commit del informe: 742adb953fb828e8759ea07653e9c69111c3f03e.
