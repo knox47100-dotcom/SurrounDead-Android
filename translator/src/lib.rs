@@ -1743,7 +1743,7 @@ mod android_ffi_tests {
         assert_eq!(start_summary.stop_kind, 1, "NOP; RET must return to the private sentinel");
         assert_eq!(start_summary.steps, 2);
         assert_eq!(start_summary.guest_rip, 0xFFFF_FFFF_FFFF_FFF0);
-        assert_eq!(start_summary.guest_rsp, bootstrap_summary.stack_base + bootstrap_summary.stack_size - 8);
+        assert_eq!(start_summary.guest_rsp, bootstrap_summary.stack_base + bootstrap_summary.stack_size - 0x20);
 
         // The EXE entry point is one-shot and must never be dispatched twice.
         assert_eq!(unsafe {
