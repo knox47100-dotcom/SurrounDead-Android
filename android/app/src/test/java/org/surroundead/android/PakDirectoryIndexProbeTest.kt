@@ -56,6 +56,31 @@ class PakDirectoryIndexProbeTest {
         assertNull(PakDirectoryIndexProbe.parse(fixture(-2), sha(fixture(-2))))
     }
 
+
+    @Test
+    fun validatesDirectoryOffsetsAgainstPrimaryEncodedEntries() {
+        val valid = fixture(secondOffset = 15)
+        assertNotNull(PakDirectoryIndexProbe.parse(valid, sha(valid),
+            expectedEncodedEntriesSize = 16, expectedEntryCount = 2))
+
+        val outside = fixture(secondOffset = 16)
+        assertNull(PakDirectoryIndexProbe.parse(outside, sha(outside),
+            expectedEncodedEntriesSize = 16, expectedEntryCount = 2))
+    }
+
+    @Test
+    fun validatesLiveEntryCountAndTracksDeletedRecords() {
+        val bytes = fixture(secondOffset = Int.MIN_VALUE)
+        val parsed = PakDirectoryIndexProbe.parse(bytes, sha(bytes),
+            expectedEncodedEntriesSize = 16, expectedEntryCount = 1)
+        assertNotNull(parsed)
+        assertEquals(1, parsed!!.encodedEntryCount)
+        assertEquals(1, parsed.deletedEntryCount)
+
+        assertNull(PakDirectoryIndexProbe.parse(bytes, sha(bytes),
+            expectedEncodedEntriesSize = 16, expectedEntryCount = 2))
+    }
+
     @Test
     fun rejectsTruncatedOrTrailingBytes() {
         val bytes = fixture()
