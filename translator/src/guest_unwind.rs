@@ -5,6 +5,7 @@
 //! Windows unwinder: epilogue handling, all version-2 forms, ContextPointers,
 //! SEH dispatch, and language-specific exception personalities are not implemented.
 use std::collections::{BTreeMap, BTreeSet};
+use iced_x86::{Decoder, DecoderOptions, Mnemonic, OpKind, Register};
 
 use crate::{parse_runtime_function_table_report, RuntimeFunction};
 use crate::unwind_info::{parse_unwind_info, UnwindError, UnwindInfo};
@@ -32,6 +33,7 @@ pub enum GuestUnwindError {
     ChainedUnwindDepthExceeded,
     XmmContextRequired,
     InvalidXmmRegister(u8),
+    UnsupportedEpilogue,
     Memory(GuestMemoryError),
     Thread(ThreadExecutionError),
 }
@@ -275,6 +277,14 @@ impl GuestUnwindRegistry {
             .ok_or(GuestUnwindError::NoFunctionForIp(thread.rip))?;
         let image_base = module.image_base;
         let function = entry.function;
+        if let Some(return_address) = try_unwind_epilogue(thread, image_base, entry, memory)? {
+            return Ok(GuestVirtualUnwindResult {
+                image_base,
+                function,
+                return_address,
+                language_handler: None,
+            });
+        }
         let handler = self.language_handler_for_ip(thread.rip);
         let mut xmm = GuestXmmContext::default();
         for index in 0..16 {
@@ -419,6 +429,148 @@ impl GuestUnwindRegistry {
     pub fn unregister_module(&mut self, module_id: u64) -> Result<GuestUnwindModule, GuestUnwindError> {
         self.modules.remove(&module_id).ok_or(GuestUnwindError::UnknownModule(module_id))
     }
+}
+
+fn guest_gpr_index(register: Register) -> Option<usize> {
+    Some(match register {
+        Register::RAX => 0, Register::RCX => 1, Register::RDX => 2, Register::RBX => 3,
+        Register::RSP => 4, Register::RBP => 5, Register::RSI => 6, Register::RDI => 7,
+        Register::R8 => 8, Register::R9 => 9, Register::R10 => 10, Register::R11 => 11,
+        Register::R12 => 12, Register::R13 => 13, Register::R14 => 14, Register::R15 => 15,
+        _ => return None,
+    })
+}
+
+fn add_signed(base: u64, displacement: i64) -> Option<u64> {
+    if displacement >= 0 { base.checked_add(displacement as u64) }
+    else { base.checked_sub(displacement.unsigned_abs()) }
+}
+
+/// Recognize and simulate the remaining suffix of a legal Windows x64 epilogue.
+/// Returns None when the current PC does not begin a recognized epilogue.
+fn try_unwind_epilogue(
+    thread: &mut GuestThreadContext,
+    image_base: u64,
+    entry: &GuestUnwindFunction,
+    memory: &GuestMemory,
+) -> Result<Option<u64>, GuestUnwindError> {
+    let start = thread.rip;
+    let function_start = image_base.checked_add(u64::from(entry.function.begin_rva))
+        .ok_or(GuestUnwindError::AddressOverflow)?;
+    let function_end = image_base.checked_add(u64::from(entry.function.end_rva))
+        .ok_or(GuestUnwindError::AddressOverflow)?;
+    if start < function_start || start >= function_end { return Ok(None); }
+    let available = usize::try_from((function_end - start).min(64))
+        .map_err(|_| GuestUnwindError::AddressOverflow)?;
+    let bytes = memory.read(start, available).map_err(GuestUnwindError::Memory)?;
+    let mut decoder = Decoder::with_ip(64, &bytes, start, DecoderOptions::NONE);
+    let mut next = thread.clone();
+    let mut began = false;
+    let mut stack_adjusted = false;
+    let mut popped = false;
+
+    for _ in 0..16 {
+        if !decoder.can_decode() { break; }
+        let instruction = decoder.decode();
+        if instruction.is_invalid() || instruction.len() == 0 {
+            return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) };
+        }
+        let is_terminal = instruction.mnemonic() == Mnemonic::Ret || instruction.mnemonic() == Mnemonic::Jmp;
+        match instruction.mnemonic() {
+            Mnemonic::Add if !stack_adjusted && !popped
+                && instruction.op_count() == 2
+                && instruction.op0_kind() == OpKind::Register
+                && instruction.op0_register() == Register::RSP
+                && matches!(instruction.op1_kind(), OpKind::Immediate8to64 | OpKind::Immediate32to64) =>
+            {
+                let amount = if instruction.op1_kind() == OpKind::Immediate8to64 {
+                    instruction.immediate8to64()
+                } else { instruction.immediate32to64() };
+                if amount <= 0 {
+                    return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) };
+                }
+                began = true;
+                stack_adjusted = true;
+                let rsp = next.gpr[4].checked_add(amount as u64)
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                next.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)?;
+            }
+            Mnemonic::Lea if !stack_adjusted && !popped
+                && instruction.op_count() == 2
+                && instruction.op0_kind() == OpKind::Register
+                && instruction.op0_register() == Register::RSP
+                && instruction.op1_kind() == OpKind::Memory
+                && instruction.memory_index() == Register::None =>
+            {
+                let base_index = guest_gpr_index(instruction.memory_base())
+                    .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
+                let rsp = add_signed(next.gpr[base_index], instruction.memory_displacement64() as i64)
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                began = true;
+                stack_adjusted = true;
+                next.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)?;
+            }
+            Mnemonic::Pop if !is_terminal && instruction.op_count() == 1
+                && instruction.op0_kind() == OpKind::Register =>
+            {
+                let register = guest_gpr_index(instruction.op0_register())
+                    .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
+                if register == 4 {
+                    return Err(GuestUnwindError::UnsupportedEpilogue);
+                }
+                began = true;
+                popped = true;
+                let value = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
+                next.write_gpr_value(4, next.gpr[4].checked_add(8)
+                    .ok_or(GuestUnwindError::AddressOverflow)?, 64)
+                    .map_err(GuestUnwindError::Thread)?;
+                next.gpr[register] = value;
+            }
+            Mnemonic::Ret => {
+                if instruction.op_count() > 1 { return Err(GuestUnwindError::UnsupportedEpilogue); }
+                let return_address = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
+                let extra = if instruction.op_count() == 1 {
+                    if instruction.op0_kind() != OpKind::Immediate16 {
+                        return Err(GuestUnwindError::UnsupportedEpilogue);
+                    }
+                    u64::from(instruction.immediate16())
+                } else { 0 };
+                let rsp = next.gpr[4].checked_add(8).and_then(|v| v.checked_add(extra))
+                    .ok_or(GuestUnwindError::AddressOverflow)?;
+                next.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)?;
+                next.rip = return_address;
+                *thread = next;
+                return Ok(Some(return_address));
+            }
+            Mnemonic::Jmp => {
+                let target = match instruction.op0_kind() {
+                    OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64 =>
+                        instruction.near_branch_target(),
+                    OpKind::Register => {
+                        let index = guest_gpr_index(instruction.op0_register())
+                            .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
+                        next.gpr[index]
+                    }
+                    OpKind::Memory if instruction.memory_index() == Register::None => {
+                        let base = guest_gpr_index(instruction.memory_base())
+                            .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
+                        let address = add_signed(next.gpr[base], instruction.memory_displacement64() as i64)
+                            .ok_or(GuestUnwindError::AddressOverflow)?;
+                        memory.read_u64(address).map_err(GuestUnwindError::Memory)?
+                    }
+                    _ => return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) },
+                };
+                if target >= function_start && target < function_end {
+                    return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) };
+                }
+                next.rip = target;
+                *thread = next;
+                return Ok(Some(target));
+            }
+            _ => return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) },
+        }
+    }
+    if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) }
 }
 
 fn apply_unwind_codes(
