@@ -1136,7 +1136,7 @@ fn dispatch_rtl_virtual_unwind(
     registry: &GuestUnwindRegistry,
 ) -> Result<u64, ServiceError> {
     let handler_type = caller.gpr[1] as u32; // RCX
-    if handler_type > 2 { return Err(ServiceError::InvalidUnwindHandlerType); }
+    if !matches!(handler_type, 0 | 1 | 2 | 4) { return Err(ServiceError::InvalidUnwindHandlerType); }
     let image_base = caller.gpr[2]; // RDX
     let control_pc = caller.gpr[8]; // R8
     let function_entry = caller.gpr[9]; // R9
@@ -1755,6 +1755,7 @@ mod tests {
 
         let mut memory = stack_memory();
         memory.map(0x8000, 0x100, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.map(0x9800, 8, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.map(0xA000, 0x4d0, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write_u64(0x7800, 0xFEED_BEEF).unwrap();
 
