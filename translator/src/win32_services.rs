@@ -63,6 +63,10 @@ pub enum Win32MemoryService {
     CrtStrcpyS,
     CrtWcscpyS,
     CrtStrcatS,
+    CrtWcscatS,
+    CrtStrncpy,
+    CrtWcsncpy,
+    CrtStrncpyS,
     CrtStricmp,
     CrtWcsicmp,
     CrtStrnicmp,
@@ -720,6 +724,70 @@ impl Win32MemoryServices {
                     }
                 };
                 Some(result)
+            }
+            Win32MemoryService::CrtWcscatS => {
+                let capacity = checked_length(second)?;
+                if capacity > MAX_MEMORY_SERVICE_BYTES / 2 { return Err(ServiceError::LengthLimitExceeded); }
+                let source = read_guest_wide_string(memory, third)?;
+                if destination == 0 || capacity == 0 {
+                    Some(22)
+                } else {
+                    let prefix = read_guest_wide_string_prefix(memory, destination, capacity)?;
+                    if prefix.len() >= capacity {
+                        memory.write(destination, &[0, 0])?;
+                        Some(34)
+                    } else if prefix.len().checked_add(source.len()).and_then(|n| n.checked_add(1)).filter(|n| *n <= capacity).is_none() {
+                        memory.write(destination, &[0, 0])?;
+                        Some(34)
+                    } else {
+                        let mut output = Vec::with_capacity((prefix.len()+source.len()+1)*2);
+                        for unit in prefix.into_iter().chain(source) { output.extend_from_slice(&unit.to_le_bytes()); }
+                        output.extend_from_slice(&[0, 0]);
+                        memory.write(destination, &output)?;
+                        Some(0)
+                    }
+                }
+            }
+            Win32MemoryService::CrtStrncpy | Win32MemoryService::CrtWcsncpy => {
+                let count = checked_length(third)?;
+                if service == Win32MemoryService::CrtStrncpy {
+                    let source = read_guest_c_string_prefix(memory, second, count)?;
+                    let mut output = source;
+                    output.resize(count, 0);
+                    if count != 0 { memory.write(destination, &output)?; }
+                } else {
+                    let count = count.min(MAX_MEMORY_SERVICE_BYTES / 2);
+                    let source = read_guest_wide_string_prefix(memory, second, count)?;
+                    let mut output = Vec::with_capacity(count.saturating_mul(2));
+                    for unit in source.into_iter().chain(std::iter::repeat(0)).take(count) {
+                        output.extend_from_slice(&unit.to_le_bytes());
+                    }
+                    if count != 0 { memory.write(destination, &output)?; }
+                }
+                Some(destination)
+            }
+            Win32MemoryService::CrtStrncpyS => {
+                let capacity = checked_length(second)?;
+                let count = thread.gpr[9];
+                let source = read_guest_c_string(memory, third)?;
+                if destination == 0 || capacity == 0 {
+                    Some(22)
+                } else {
+                    let max_copy = if count == u64::MAX { capacity.saturating_sub(1) } else { checked_length(count)? };
+                    let copy_len = source.len().min(max_copy);
+                    if source.len() > max_copy && count != u64::MAX {
+                        memory.write(destination, &[0])?;
+                        Some(34)
+                    } else if copy_len >= capacity {
+                        memory.write(destination, &[0])?;
+                        Some(34)
+                    } else {
+                        let mut output = source[..copy_len].to_vec();
+                        output.push(0);
+                        memory.write(destination, &output)?;
+                        Some(0)
+                    }
+                }
             }
             Win32MemoryService::CrtWcscpyS => {
                 let capacity = checked_length(second)?;
