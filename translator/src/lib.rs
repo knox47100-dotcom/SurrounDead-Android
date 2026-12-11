@@ -1008,6 +1008,60 @@ mod android_ffi_tests {
     }
 
     #[test]
+    fn c_abi_module_set_loads_root_transactionally_and_retains_module_registry() {
+        let bytes = minimal_import_free_pe64();
+        let name = b"root.exe";
+        let input = RuntimeModuleFile {
+            name: name.as_ptr(),
+            name_length: name.len(),
+            data: bytes.as_ptr(),
+            data_length: bytes.len(),
+        };
+        let handle = surroundead_runtime_create();
+        assert!(!handle.is_null());
+        let mut summary = RuntimeModuleSetSummary::default();
+        let status = unsafe {
+            surroundead_runtime_load_module_set(
+                handle, name.as_ptr(), name.len(), &input, 1, &mut summary,
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(summary.module_count, 1);
+        assert_eq!(summary.root_entry_point, 0x1_4000_1000);
+        assert_eq!(summary.root_image_size, 0x2000);
+        assert_eq!(summary.total_file_bytes, bytes.len() as u64);
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        assert_eq!(runtime.module_sets.len(), 1);
+        assert_eq!(runtime.module_sets[0].modules.len(), 1);
+        assert!(runtime.memory.region_count() > 0);
+        unsafe { surroundead_runtime_destroy(handle); }
+    }
+
+    #[test]
+    fn c_abi_module_set_rejects_bad_inputs_without_creating_a_session() {
+        let bytes = minimal_import_free_pe64();
+        let name = b"root.exe";
+        let input = RuntimeModuleFile {
+            name: name.as_ptr(),
+            name_length: name.len(),
+            data: bytes.as_ptr(),
+            data_length: bytes.len(),
+        };
+        let handle = surroundead_runtime_create();
+        let mut summary = RuntimeModuleSetSummary::default();
+        let status = unsafe {
+            surroundead_runtime_load_module_set(
+                handle, name.as_ptr(), name.len(), &input, 0, &mut summary,
+            )
+        };
+        assert_eq!(status, 1);
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        assert!(runtime.module_sets.is_empty());
+        assert_eq!(runtime.memory.region_count(), 0);
+        unsafe { surroundead_runtime_destroy(handle); }
+    }
+
+    #[test]
     fn c_abi_pe_loader_maps_image_and_reports_guest_metadata() {
         let bytes = minimal_import_free_pe64();
         let handle = surroundead_runtime_create();
