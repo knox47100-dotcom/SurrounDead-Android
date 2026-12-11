@@ -547,6 +547,30 @@ pub fn translate_x64_function_subset(
                 source_offset,
                 Some(condition),
             ));
+        } else if ins.mnemonic() == Mnemonic::Push
+            && ins.op_count() == 1
+            && ins.op0_kind() == OpKind::Register
+        {
+            // PUSH RSP stores the decremented value, not the old value.
+            let source = gpr64(ins.op0_register()).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "PUSH currently supports only 64-bit GPR sources",
+            })?;
+            emit_word(&mut out, 0xD1002084); // SUB X4, X4, #8
+            emit_word(&mut out, 0xF9000000 | (4 << 5) | source); // STR Xt, [X4]
+        } else if ins.mnemonic() == Mnemonic::Pop
+            && ins.op_count() == 1
+            && ins.op0_kind() == OpKind::Register
+        {
+            // POP RSP replaces RSP with the popped value; it is not incremented.
+            let destination = gpr64(ins.op0_register()).ok_or(TranslationError {
+                offset: source_offset,
+                reason: "POP currently supports only 64-bit GPR destinations",
+            })?;
+            emit_word(&mut out, 0xF9400000 | (4 << 5) | destination); // LDR Xd, [X4]
+            if destination != 4 {
+                emit_word(&mut out, 0x91002084); // ADD X4, X4, #8
+            }
         } else if ins.mnemonic() == Mnemonic::Cdqe && ins.op_count() == 0 {
             // CDQE sign-extends EAX into RAX. In this bounded register map,
             // RAX/EAX both map to AArch64 register 0.
@@ -895,6 +919,35 @@ pub fn translate_rip_relative_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translates_register_push_pop_and_rsp_special_cases() {
+        // push rax; push rsp; pop r9; pop rsp; ret
+        let translated = translate_x64_function_subset(
+            &[0x50, 0x54, 0x41, 0x5B, 0x5C, 0xC3],
+            0x19000,
+        ).unwrap();
+        let words: Vec<u32> = translated.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0xD1002084, 0xF9000080, 0xD1002084, 0xF9000084,
+            0xF9400089, 0x91002084, 0xF9400084, 0xD65F03C0,
+        ]);
+        assert_eq!(translated.instruction_count, 5);
+    }
+
+    #[test]
+    fn rejects_non_register_and_non_64_bit_push_pop_forms() {
+        for bytes in [
+            &[0xFF, 0x30, 0xC3][..],
+            &[0x8F, 0x00, 0xC3][..],
+            &[0x6A, 0x01, 0xC3][..],
+            &[0x66, 0x50, 0xC3][..],
+        ] {
+            assert!(translate_x64_function_subset(bytes, 0x19100).is_err());
+        }
+    }
 
     #[test]
     fn translates_cdqe_and_rejects_other_implicit_sign_extensions() {
