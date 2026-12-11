@@ -654,7 +654,11 @@ fn apply_unwind_codes(
                 let rsp_address = rip_address.checked_add(24)
                     .ok_or(GuestUnwindError::AddressOverflow)?;
                 let machine_rip = memory.read_u64(rip_address).map_err(GuestUnwindError::Memory)?;
+                let flags_address = rip_address.checked_add(16).ok_or(GuestUnwindError::AddressOverflow)?;
+                let flags_bytes = memory.read(flags_address, 4).map_err(GuestUnwindError::Memory)?;
+                let machine_flags = u32::from_le_bytes(flags_bytes.try_into().unwrap());
                 let machine_rsp = memory.read_u64(rsp_address).map_err(GuestUnwindError::Memory)?;
+                next.rflags = u64::from(machine_flags);
                 next.write_gpr_value(4, machine_rsp, 64).map_err(GuestUnwindError::Thread)?;
                 *machine_frame_return = Some(machine_rip);
             }
@@ -1064,10 +1068,12 @@ mod tests {
         let mut memory = GuestMemory::new();
         memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write_u64(0x8000, 0x1400_A000).unwrap();
+        memory.write_u64(0x8010, 0x246).unwrap();
         memory.write_u64(0x8018, 0x8800).unwrap();
         let mut thread = GuestThreadContext::new(0x1400_0030, GuestStack::new(0x7000, 0x2000, 0x8000).unwrap(), 1, 3);
         assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_A000));
         assert_eq!(thread.gpr[4], 0x8800);
+        assert_eq!(thread.rflags, 0x246);
         assert_eq!(thread.rip, 0x1400_A000);
     }
 
