@@ -9,4 +9,4 @@ description = "Isolated x86-64 CPU backend experiment for the SurrounDead Androi
 crate-type = ["rlib"]
 
 [dependencies]
-unicorn-engine = { version = "=2.1.5", default-features = false, features = ["arch_x86"] }
+unicorn-engine = { version = "=2.1.5", default-features = false, features = ["arch_x86", "arch_aarch64"] }
