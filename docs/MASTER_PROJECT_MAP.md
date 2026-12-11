@@ -1090,3 +1090,8 @@ The persistent native runtime handle now owns a process coordinator and exposes 
 The persistent C ABI process bootstrap is now exposed to Android through JNI and a Kotlin SAF picker. The picker accepts a caller-supplied raw binary `ApiSetNamespace` dump, applies a 16-byte–16-MiB size bound, and passes the descriptor to native code. JNI invokes the Rust bootstrap with bounded guest PEB/API-set/stack addresses and reports the resulting PEB, TEB, TLS vector and static-TLS counts. Failed one-shot bootstrap attempts close the runtime session so the UI cannot accidentally reuse it.
 
 The input is deliberately not guessed: `apisetschema.dll` is not accepted as though it were the in-memory PEB namespace blob. A compatible namespace dump from a Windows environment is still required. Thus the Android source bridge is implemented, but end-to-end bootstrap with real namespace data remains unverified. No guest callbacks, DllMain, EXE entry point or game code are invoked. No APK has been packaged. New JNI/Kotlin changes are awaiting fresh CI.
+
+
+### SAF/API-set validation hardening (2026-12-11)
+
+The Android SAF bridge reads API-set data through a bounded input stream (maximum 16 MiB), then passes a byte array through JNI. This avoids assuming document-provider descriptors are seekable. A new non-mutating Rust C ABI validator checks the supported API-set v6 namespace before process creation. Invalid or unsupported files return `API_SET_INVALID` without consuming the one-shot process bootstrap or destroying the already loaded PE module set; a different file can be selected without reloading the modules. The Rust validator has valid/malformed/null-input tests. Fresh Android/JNI, Rust, and APK-assembly CI is pending.
