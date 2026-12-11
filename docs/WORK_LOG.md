@@ -855,3 +855,9 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Initial test commit: `28bd8631610f3eb2672e4ab8cc864b26210aed61` (failed because the fixture used an empty thunk table, which the current symbol-oriented PE import inventory does not preserve). Refactored discovery from mapping and corrected the fixture in commits `1fde5bdc19a267584322b56b0943983619f899b9` and `3ef1684a9c5b6ca07c4fc4d592c37f1e32d6d5f4`.
 - The first CI attempt exposed and documented the empty-thunk fixture limitation; the corrected test is now queued. It is not considered validated until Android/translator CI passes.
 - Stage 1 remains OPEN. The Rust static library is already cross-built for Android ARM64 by CMake and linked into the C++ probe JNI library. However, the JNI surface currently exposes only ABI/decoder smoke functions; it does not expose the PE loader, guest memory, module discovery, execution dispatcher or SAF-backed provider. The Kotlin SAF preflight and Rust provider are therefore still separate components, not a connected game runtime.
+
+## 119. Bound the complete dependency-name work queue (2026-12-10)
+
+- Tightened the recursive discovery budget so the 256-module cap counts every distinct normalized dependency name attempted, including absent external DLLs. Previously the cap counted only files successfully returned by the provider, allowing a graph with many missing imports to grow the pending/attempted sets beyond the intended module limit.
+- This is a defensive correctness fix in the discovery boundary; it does not change the supported Windows API set or claim runtime execution.
+- Source commit: `32e338cd7f051aeef8915bb2b138b32f630479c1`. CI is queued/in progress and must pass before this change is considered validated.
