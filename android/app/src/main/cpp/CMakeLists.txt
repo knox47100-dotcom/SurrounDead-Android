@@ -28,6 +28,12 @@ add_custom_command(
     OUTPUT "${RUST_STATIC_LIBRARY}"
     COMMAND ${CMAKE_COMMAND} -E env
         "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=${RUST_LINKER}"
+        "CC_aarch64_linux_android=${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/${NDK_HOST_TAG}/bin/aarch64-linux-android26-clang"
+        "CXX_aarch64_linux_android=${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/${NDK_HOST_TAG}/bin/aarch64-linux-android26-clang++"
+        "BINDGEN_EXTRA_CLANG_ARGS=--target=aarch64-linux-android26 --sysroot=${CMAKE_ANDROID_NDK}/toolchains/llvm/prebuilt/${NDK_HOST_TAG}/sysroot"
+        "CMAKE_TOOLCHAIN_FILE=${CMAKE_ANDROID_NDK}/build/cmake/android.toolchain.cmake"
+        "ANDROID_ABI=arm64-v8a"
+        "ANDROID_PLATFORM=android-26"
         cargo build --manifest-path "${RUST_MANIFEST}" --target ${RUST_TARGET} --release
     WORKING_DIRECTORY "${PROJECT_ROOT}/translator"
     DEPENDS "${RUST_MANIFEST}" "${PROJECT_ROOT}/translator/Cargo.lock" ${RUST_RUNTIME_SOURCES}
