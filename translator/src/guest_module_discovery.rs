@@ -276,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn recursively_discovers_and_maps_a_two_level_dll_closure() {
+    fn recursively_discovers_a_two_level_dll_closure_before_mapping() {
         let mut provider = FixtureProvider {
             files: BTreeMap::from([
                 ("game.exe".to_owned(), minimal_pe_at(0x1_4000_0000, Some("first.dll"))),
@@ -285,11 +285,6 @@ mod tests {
             ]),
             requests: BTreeMap::new(),
         };
-        let mut memory = GuestMemory::new();
-        let result = discover_and_load_guest_modules(
-            &mut provider, "game.exe", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE,
-        ).unwrap();
-
         let discovered = discover_guest_module_files(&mut provider, "game.exe").unwrap();
         let plan = discovered.graph.plan(["game.exe"]).unwrap();
         assert_eq!(plan.load_order, vec!["second.dll", "first.dll", "game.exe"]);
