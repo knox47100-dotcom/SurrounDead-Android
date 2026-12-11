@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use crate::guest_memory::{GuestMemory, GuestMemoryAccess, GuestMemoryError};
 use crate::import_plan::{apply_import_bindings, import_key, plan_import_bindings, ImportPlanError};
 use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
-use crate::win32_imports::{Win32ImportError, Win32ImportRegistry};
+use crate::win32_imports::{audit_image_import_support, ImportSupportAudit, Win32ImportError, Win32ImportRegistry};
 use crate::page_plan::{build_page_protection_plan, PageAccess, PagePlanError};
 use crate::pe_image::{map_pe64_image, PeImage, PeImageError};
 
@@ -41,6 +41,26 @@ impl From<ImportPlanError> for GuestPeLoadError {
 }
 impl From<Win32ImportError> for GuestPeLoadError { fn from(value: Win32ImportError) -> Self { Self::Win32Imports(value) } }
 impl From<GuestDllError> for GuestPeLoadError { fn from(value: GuestDllError) -> Self { Self::GuestDll(value) } }
+
+/// Static import-coverage report for a parsed PE image. Includes normal and
+/// delay-load imports and does not bind thunks or modify the image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeImportAuditReport {
+    pub normal_import_count: usize,
+    pub delay_import_count: usize,
+    pub support: ImportSupportAudit,
+}
+
+/// Audit the complete import surface already parsed from a PE image.
+/// Unsupported entries may still be supplied by registered guest DLL exports;
+/// this report describes only the built-in Win32 bridge allowlist.
+pub fn audit_pe_image_import_support(image: &PeImage) -> PeImportAuditReport {
+    PeImportAuditReport {
+        normal_import_count: image.imports.len(),
+        delay_import_count: image.delay_imports.len(),
+        support: audit_image_import_support(&image.imports, &image.delay_imports),
+    }
+}
 
 /// Metadata for an image mapped into GuestMemory. The memory itself remains
 /// owned by the caller so that the dispatcher and Windows services share it.
@@ -347,6 +367,29 @@ mod tests {
             Err(GuestPeLoadError::Win32Imports(_))
         ));
         assert_eq!(memory.read(0x1_4000_0000, 1), Err(GuestMemoryError::UnmappedAddress));
+    }
+
+    #[test]
+    fn parsed_pe_import_audit_covers_normal_and_delay_tables_without_binding() {
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let mut image = fixture_image();
+        image.imports.push(PeImport {
+            dll: "kernel32.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "VirtualAlloc".into() },
+            iat_rva: 0x2100,
+        });
+        image.delay_imports.push(PeImport {
+            dll: "xinput1_4.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "XInputGetState".into() },
+            iat_rva: 0x2108,
+        });
+        let report = audit_pe_image_import_support(&image);
+        assert_eq!(report.normal_import_count, 1);
+        assert_eq!(report.delay_import_count, 1);
+        assert_eq!(report.support.total_unique(), 2);
+        assert_eq!(report.support.supported, vec!["kernel32.dll!VirtualAlloc"]);
+        assert_eq!(report.support.unsupported, vec!["xinput1_4.dll!XInputGetState"]);
+        assert_eq!(&image.image[0x2100..0x2110], &[0; 16]);
     }
 
     #[test]
