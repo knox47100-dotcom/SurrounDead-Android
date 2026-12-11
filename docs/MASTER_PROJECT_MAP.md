@@ -126,7 +126,7 @@ This is the active remaining-work list. A prototype, parser, planning module or 
 - Experimental x64-to-ARM64 instruction subset and dispatcher. It is not a complete CPU or dynamic recompiler.
 - Android SAF folder selection and bounded positional read helpers.
 - Unreal Pak footer-layout probes and synthetic tests. Real game-Pak index parsing, VFS and asset streaming are not complete.
-- Android ARM64 Rust compilation is exercised in CI. This does not mean the full runtime is integrated into the Android app.
+- Android ARM64 Rust compilation is exercised in CI. The Android activity now owns a persistent opaque Rust runtime session for the mapped root PE image through explicit JNI create/load/destroy calls; this retains GuestMemory after preflight returns but still loads only the root image. It is not yet the full runtime integrated into the Android app.
 
 ### Remaining 1 — make the actual executable loadable
 
@@ -184,7 +184,7 @@ Only call this a port when the dedicated APK reads the user's external original 
 
 ## 7. Immediate next task
 
-Connect recursive dependency discovery to a persistent Rust runtime handle and the selected SAF folder. Feed only the root executable and recursively reachable local DLLs, not the whole directory; enforce measured per-file, aggregate and module-count limits before retaining buffers or mapping guest images. Then keep the loaded module set alive for later dispatcher calls. Validate on synthetic fixtures and CI before testing the user's real executable. In parallel only where dependencies permit, verify real Pak metadata through SAF. Record each real-file result and CI run in WORK_LOG.md before advancing.
+Replace the root-only SAF-to-JNI mapping path with a bounded recursive SAF-backed module provider feeding the persistent Rust runtime handle. Feed only the root executable and recursively reachable local DLLs, not the whole directory; enforce per-file, aggregate and module-count limits before retaining buffers or mapping guest images. Keep the loaded module set alive for later dispatcher calls. Validate on synthetic fixtures and CI before testing the user's real executable. In parallel only where dependencies permit, verify real Pak metadata through SAF. Record each real-file result and CI run in WORK_LOG.md before advancing.
 
 ## 8. Fixed project rules / update protocol
 
