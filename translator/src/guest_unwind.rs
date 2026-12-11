@@ -71,10 +71,12 @@ pub struct GuestUnwindModule {
     pub module_id: u64,
     pub image_base: u64,
     pub image_size: usize,
+    /// RVA of the original IMAGE_DIRECTORY_ENTRY_EXCEPTION table (.pdata).
+    pub pdata_rva: u32,
     pub functions: Vec<GuestUnwindFunction>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct GuestUnwindRegistry {
     modules: BTreeMap<u64, GuestUnwindModule>,
 }
@@ -93,7 +95,26 @@ impl GuestUnwindRegistry {
         max_functions: usize,
         max_unwind_codes: usize,
     ) -> Result<&GuestUnwindModule, GuestUnwindError> {
+        self.register_module_at(module_id, image_base, image, 0, pdata, max_functions, max_unwind_codes)
+    }
+
+    /// Register validated unwind records while retaining their real guest .pdata
+    /// location. This lets an ABI bridge return a guest RUNTIME_FUNCTION pointer
+    /// instead of leaking a host address or a copied temporary record.
+    pub fn register_module_at(
+        &mut self,
+        module_id: u64,
+        image_base: u64,
+        image: &[u8],
+        pdata_rva: u32,
+        pdata: &[u8],
+        max_functions: usize,
+        max_unwind_codes: usize,
+    ) -> Result<&GuestUnwindModule, GuestUnwindError> {
         if image.is_empty() || pdata.is_empty() { return Err(GuestUnwindError::EmptyModule); }
+        let pdata_end = u64::from(pdata_rva).checked_add(pdata.len() as u64)
+            .ok_or(GuestUnwindError::AddressOverflow)?;
+        if pdata_end > image.len() as u64 { return Err(GuestUnwindError::FunctionOutsideImage); }
         if self.modules.contains_key(&module_id) { return Err(GuestUnwindError::DuplicateModule(module_id)); }
         image_base.checked_add(image.len() as u64).ok_or(GuestUnwindError::AddressOverflow)?;
 
@@ -163,7 +184,7 @@ impl GuestUnwindRegistry {
             }
         }
 
-        let module = GuestUnwindModule { module_id, image_base, image_size: image.len(), functions };
+        let module = GuestUnwindModule { module_id, image_base, image_size: image.len(), pdata_rva, functions };
         self.modules.insert(module_id, module);
         Ok(self.modules.get(&module_id).expect("module inserted"))
     }
@@ -193,6 +214,19 @@ impl GuestUnwindRegistry {
     pub fn rtl_lookup_function_entry(&self, control_pc: u64) -> Option<(RuntimeFunction, u64)> {
         let (module, entry) = self.lookup(control_pc)?;
         Some((entry.function, module.image_base))
+    }
+
+    /// Guest virtual address of the matching 12-byte RUNTIME_FUNCTION entry in
+    /// the original mapped .pdata table, suitable for the Windows x64 ABI.
+    pub fn rtl_lookup_function_entry_address(&self, control_pc: u64) -> Option<(u64, u64)> {
+        let (module, entry) = self.lookup(control_pc)?;
+        let index = module.functions.iter().position(|candidate|
+            candidate.function == entry.function)?;
+        let byte_offset = u64::try_from(index).ok()?.checked_mul(12)?;
+        let address = module.image_base
+            .checked_add(u64::from(module.pdata_rva))?
+            .checked_add(byte_offset)?;
+        Some((address, module.image_base))
     }
 
     /// Supervisor-side RtlVirtualUnwind equivalent for the supported x64 unwind
