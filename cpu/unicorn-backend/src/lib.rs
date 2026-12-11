@@ -24,6 +24,7 @@ const YMM_REGISTERS: [RegisterX86; 16] = [
 
 /// Architectural state needed to resume a Windows x64 thread in Unicorn.
 /// YMM storage preserves both the XMM low halves and AVX upper halves.
+#[repr(C)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CpuContext {
     pub gpr: [u64; 16],
