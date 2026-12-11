@@ -1804,3 +1804,12 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - Commits: 2a11003f9e1c9aeac50a51d9a96093bbb743fe27 (CMP immediate implementation), ca0e7ae80ff70d417aa3a2a78aeec983b1eedec8 (encoding expectation correction), c8855d76e370d263fa3e3f37b493cf98b192c8e4 (dispatcher branch-path regression).
 - Validation: source changes are committed. No GitHub Actions run was returned for the latest commit when checked, so the new tests are not yet verified as passing. Earlier native translator CI was failing on five pre-existing assertions (two ARM64 PUSH/POP encoding expectations, SEH scope-table truncation, IoStore block-size classification, and import-audit ordering); none of those unrelated files were changed in this task.
 - Scope boundary: this extends the existing caller-bounded, RET-terminated execution path; it does not add automatic process dispatch, external branch chaining, guest CALL/import thunks, or Windows exception handling.
+
+
+### 2026-12-11 — immediate TEST support in bounded ARM64 functions (Block 4)
+
+- Extended the bounded x64 translator to accept register/immediate TEST forms for 32-bit and 64-bit GPRs, including imm8/imm32 extension according to operand width. The lowering materializes the immediate in reserved X16/W16 and uses ANDS to the zero register, reproducing the defined ZF/SF and cleared CF/OF without modifying the guest operand.
+- Added encoding regressions for positive and negative immediates at both widths and a dispatcher-level test that executes both zero and nonzero TEST outcomes through the cached ARM64 function path.
+- Commits: 20dbae7bf433962595805c407ae944fb38e968cd (translator and encoding tests), 924212a694cc903dfbe5c82872292d33d46ff657 (dispatcher path tests).
+- Validation: implementation and tests are committed. GitHub Actions for the preceding CMP work were still queued when inspected; the TEST changes require their own CI run and are not yet verified as passing.
+- Scope boundary: still caller-bounded functions that terminate in RET or a verified internal branch path to RET. Automatic process-wide dispatch, external calls/imports, broad x64 coverage and SEH/C++ exception delivery remain out of scope.
