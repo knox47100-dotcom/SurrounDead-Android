@@ -503,8 +503,9 @@ fn try_unwind_epilogue(
                 && instruction.op1_kind() == OpKind::Memory
                 && instruction.memory_index() == Register::None =>
             {
-                let base_index = guest_gpr_index(instruction.memory_base())
-                    .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
+                let Some(base_index) = guest_gpr_index(instruction.memory_base()) else {
+                    return Ok(None);
+                };
                 let rsp = add_signed(next.gpr[base_index], instruction.memory_displacement64() as i64)
                     .ok_or(GuestUnwindError::AddressOverflow)?;
                 began = true;
@@ -514,8 +515,9 @@ fn try_unwind_epilogue(
             Mnemonic::Pop if !is_terminal && instruction.op_count() == 1
                 && instruction.op0_kind() == OpKind::Register =>
             {
-                let register = guest_gpr_index(instruction.op0_register())
-                    .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
+                let Some(register) = guest_gpr_index(instruction.op0_register()) else {
+                    return Ok(None);
+                };
                 if register == 4 {
                     return Err(GuestUnwindError::UnsupportedEpilogue);
                 }
@@ -552,13 +554,18 @@ fn try_unwind_epilogue(
                         next.gpr[index]
                     }
                     OpKind::Memory if instruction.memory_index() == Register::None => {
-                        let base = guest_gpr_index(instruction.memory_base())
-                            .ok_or(GuestUnwindError::UnsupportedEpilogue)?;
-                        let address = add_signed(next.gpr[base], instruction.memory_displacement64() as i64)
+                        let base = if instruction.memory_base() == Register::RIP {
+                            instruction.next_ip()
+                        } else if let Some(index) = guest_gpr_index(instruction.memory_base()) {
+                            next.gpr[index]
+                        } else {
+                            return Ok(None);
+                        };
+                        let address = add_signed(base, instruction.memory_displacement64() as i64)
                             .ok_or(GuestUnwindError::AddressOverflow)?;
                         memory.read_u64(address).map_err(GuestUnwindError::Memory)?
                     }
-                    _ => return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) },
+                    _ => return Ok(None),
                 };
                 if target >= function_start && target < function_end {
                     return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) };
@@ -567,7 +574,7 @@ fn try_unwind_epilogue(
                 *thread = next;
                 return Ok(Some(target));
             }
-            _ => return if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) },
+            _ => return Ok(None),
         }
     }
     if began { Err(GuestUnwindError::UnsupportedEpilogue) } else { Ok(None) }
