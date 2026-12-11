@@ -606,13 +606,13 @@ Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
         return env->NewStringUTF(error.str().c_str());
     }
     std::ostringstream out;
-    out << "BOOTSTRAP DEL PROCESO INVITADO COMPLETADO\\n"
-        << "PEB: 0x" << std::hex << summary.peb_base << "\\n"
-        << "TEB: 0x" << summary.teb_base << "\\n"
-        << "Vector TLS: 0x" << summary.tls_vector_base << "\\n"
-        << std::dec << "Módulos TLS estático: " << summary.static_tls_module_count << "\\n"
-        << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\\n"
-        << "Pila invitada: " << summary.stack_size << " bytes\\n"
+    out << "BOOTSTRAP DEL PROCESO INVITADO COMPLETADO\n"
+        << "PEB: 0x" << std::hex << summary.peb_base << "\n"
+        << "TEB: 0x" << summary.teb_base << "\n"
+        << "Vector TLS: 0x" << summary.tls_vector_base << "\n"
+        << std::dec << "Módulos TLS estático: " << summary.static_tls_module_count << "\n"
+        << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\n"
+        << "Pila invitada: " << summary.stack_size << " bytes\n"
         << "IMPORTANTE: no se ejecutaron TLS callbacks, DllMain ni entry point.";
     return env->NewStringUTF(out.str().c_str());
 }
