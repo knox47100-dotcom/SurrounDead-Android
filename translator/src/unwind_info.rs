@@ -85,7 +85,9 @@ pub fn parse_unwind_info(
     }
     let frame_register = h[3] & 0x0f;
     let frame_offset = h[3] >> 4;
-    if frame_register == 0 && frame_offset != 0 {
+    if (frame_register == 0 && frame_offset != 0)
+        || (frame_register != 0 && !matches!(frame_register, 3 | 5 | 6 | 7 | 12 | 13 | 14 | 15))
+    {
         return Err(UnwindError::InvalidFrameRegister);
     }
 
@@ -274,6 +276,14 @@ mod tests {
             parse_unwind_info(&[1, 1, 1, 0, 1, 0x31, 0, 0], 0, 8),
             Err(UnwindError::InvalidOperation)
         );
+    }
+
+    #[test]
+    fn rejects_volatile_or_stack_pointer_frame_registers() {
+        for register in [1u8, 2, 4, 8, 9, 10, 11] {
+            let header = [1, 0, 0, register, 0, 0, 0, 0];
+            assert_eq!(parse_unwind_info(&header, 0, 8), Err(UnwindError::InvalidFrameRegister));
+        }
     }
 
     #[test]
