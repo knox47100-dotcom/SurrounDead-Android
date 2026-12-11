@@ -134,10 +134,10 @@ class MainActivity : Activity() {
         pageHost.removeAllViews()
         pageHost.addView(label("Tu juego. Tu teléfono. Nuestro objetivo.", 23f, TEXT, true))
         pageHost.addView(label("Estamos preparando una forma de ejecutar el SurrounDead original localmente en Android.", 14f, MUTED, false), spaced(8, 18))
-        pageHost.addView(actionButton("INTENTAR INICIAR SURROUNDEAD") {
+        pageHost.addView(actionButton("PREPARAR Y ANALIZAR EL RUNTIME") {
             val folder = GameFolderAccess.remembered(this)
             if (folder != null) {
-                startExperimentalLaunch(folder)
+                startRuntimePreflight(folder)
             } else {
                 launchRequested = true
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
@@ -167,8 +167,8 @@ class MainActivity : Activity() {
         val status = panel()
         status.addView(label("ESTADO DEL PROYECTO", 11f, ACCENT, true))
         status.addView(label("La aplicación de investigación está funcionando", 17f, TEXT, true), spaced(8, 4))
-        status.addView(label("Esta versión todavía no ejecuta el juego. Estamos comprobando el hardware y construyendo la base Android.", 13f, MUTED, false), spaced(4, 0))
-        status.addView(pill("Juego original: todavía no conectado", ACCENT), spaced(14, 0))
+        status.addView(label("Esta versión prepara el inventario de módulos y dependencias del juego. Todavía no ejecuta código Windows ni inicia una partida.", 13f, MUTED, false), spaced(4, 0))
+        status.addView(pill("Archivos originales: acceso de solo lectura", ACCENT), spaced(14, 0))
         pageHost.addView(status, spaced(0, 14))
 
         val device = panel()
@@ -305,29 +305,14 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun startExperimentalLaunch(folder: GameFolderAccess) {
-        launchReport = "INTENTO DE ARRANQUE EN CURSO\\n\\nAbriendo el ejecutable original en modo de solo lectura..."
+    private fun startRuntimePreflight(folder: GameFolderAccess) {
+        launchReport = "PREPARACIÓN DEL RUNTIME EN CURSO\\n\\nInventariando el ejecutable y sus DLL desde la carpeta original, sin copiar ni modificar archivos..."
         showHome()
         scanExecutor.execute {
             val result = try {
-                val executables = folder.list("").filter {
-                    !it.isDirectory && it.name.endsWith(".exe", ignoreCase = true)
-                }
-                val executable = executables.firstOrNull {
-                    it.name.contains("surroundead", ignoreCase = true)
-                } ?: executables.singleOrNull()
-                    ?: throw java.io.FileNotFoundException(
-                        "No se encontró un único ejecutable .exe de SurrounDead en la carpeta raíz."
-                    )
-                folder.openReadOnly(executable.name).use { descriptor ->
-                    val size = descriptor.statSize
-                    "Ejecutable detectado: ${executable.name}\\n" +
-                        nativeAttemptLoadPe(descriptor.fd, size)
-                }
+                RuntimePreflight.inspect(folder)
             } catch (error: Exception) {
-                "ERROR DE ARRANQUE: ${error.javaClass.simpleName}: ${error.message}\\n\\nComprueba que SurrounDead-Windows.exe esté en la carpeta seleccionada."
-            } catch (error: UnsatisfiedLinkError) {
-                "ERROR DE ARRANQUE: no se encontró el módulo nativo experimental: ${error.message}"
+                "ERROR EN LA PREPARACIÓN: ${error.javaClass.simpleName}: ${error.message}"
             }
             runOnUiThread {
                 if (!isFinishing) {
