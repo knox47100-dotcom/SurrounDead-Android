@@ -713,17 +713,40 @@ pub struct GuestSehScope {
 pub enum GuestSehScopeKind {
     Filter,
     Finally,
-    CatchAll,
 }
 
 impl GuestSehScope {
+    /// A zero HandlerAddress denotes a termination/finally funclet regardless
+    /// of JumpTarget. Catch-all behavior is a filter return value and cannot
+    /// be inferred from the scope-table record alone.
     pub fn kind(self) -> GuestSehScopeKind {
-        match (self.filter_rva, self.jump_target_rva) {
-            (0, 0) => GuestSehScopeKind::Finally,
-            (0, _) => GuestSehScopeKind::CatchAll,
-            _ => GuestSehScopeKind::Filter,
+        if self.filter_rva == 0 {
+            GuestSehScopeKind::Finally
+        } else {
+            GuestSehScopeKind::Filter
         }
     }
+}
+
+/// Return scope records covering ControlPc, preserving compiler table order.
+/// The caller must evaluate filter funclets and must not infer catch-all
+/// semantics from metadata; a filter's returned EXCEPTION_EXECUTE_HANDLER
+/// determines that decision.
+pub fn matching_guest_seh_scopes<'a>(
+    scopes: &'a [GuestSehScope],
+    function: RuntimeFunction,
+    image_base: u64,
+    control_pc: u64,
+) -> Result<Vec<&'a GuestSehScope>, GuestSehScopeTableError> {
+    let rva = control_pc.checked_sub(image_base)
+        .ok_or(GuestSehScopeTableError::AddressOverflow)?;
+    let rva = u32::try_from(rva).map_err(|_| GuestSehScopeTableError::AddressOverflow)?;
+    if rva < function.begin_rva || rva >= function.end_rva {
+        return Err(GuestSehScopeTableError::ScopeOutsideFunction);
+    }
+    Ok(scopes.iter().filter(|scope| {
+        rva >= scope.begin_rva && rva < scope.end_rva
+    }).collect())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -831,7 +854,28 @@ mod tests {
         assert_eq!(parsed.len(), 3);
         assert_eq!(parsed[0].kind(), GuestSehScopeKind::Filter);
         assert_eq!(parsed[1].kind(), GuestSehScopeKind::Finally);
-        assert_eq!(parsed[2].kind(), GuestSehScopeKind::CatchAll);
+        assert_eq!(parsed[2].kind(), GuestSehScopeKind::Finally);
+    }
+
+    #[test]
+    fn seh_scope_matching_preserves_table_order_and_does_not_guess_filter_result() {
+        let scopes = vec![
+            GuestSehScope { begin_rva: 0x20, end_rva: 0x50, filter_rva: 0xA0, jump_target_rva: 0x40 },
+            GuestSehScope { begin_rva: 0x30, end_rva: 0x38, filter_rva: 0, jump_target_rva: 0x48 },
+            GuestSehScope { begin_rva: 0x38, end_rva: 0x60, filter_rva: 0xB0, jump_target_rva: 0x50 },
+        ];
+        let function = RuntimeFunction { begin_rva: 0x20, end_rva: 0x60, unwind_info_rva: 0x80 };
+        let matches = matching_guest_seh_scopes(&scopes, function, 0x1400_0000, 0x1400_0035).unwrap();
+        assert_eq!(matches.len(), 2);
+        assert_eq!(matches[0].filter_rva, 0xA0);
+        assert_eq!(matches[1].kind(), GuestSehScopeKind::Finally);
+        assert!(matches_guest_seh_scopes_outside_function(&scopes, function));
+    }
+
+    fn matches_guest_seh_scopes_outside_function(
+        scopes: &[GuestSehScope], function: RuntimeFunction,
+    ) -> bool {
+        matching_guest_seh_scopes(scopes, function, 0x1400_0000, 0x1400_0060).is_err()
     }
 
     #[test]
