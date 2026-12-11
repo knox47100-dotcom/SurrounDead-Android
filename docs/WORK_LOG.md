@@ -735,3 +735,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added deterministic guest PE address planning to `guest_module_set_loader.rs`: preserve each PE's preferred image base where possible, allocate non-overlapping 64 KiB-aligned fallback ranges when preferred bases collide, and provide `load_dependency_closure_auto` so callers no longer need to assign every module base manually. Rollback and unload now attempt cleanup for every mapped module even if one unmap reports an error.
 - Added synthetic PE tests for preferred-base collision planning and complete map/unmap of a small two-module dependency closure. First CI run exposed a malformed synthetic PE signature fixture; corrected the fixture bytes and gave the auto-load fixture distinct preferred bases because the synthetic images intentionally contain no relocation table. The corrected branch run is pending.
 - The automatic loader still depends on caller-supplied module bytes and a prebuilt dependency graph. It does not discover files through SAF itself, resolve all system DLL APIs, invoke TLS/DllMain, start a guest process, or execute SurrounDead.
+
+
+## 106. Automatic TEB-backed guest execution entry points (2026-12-10)
+
+- Added `translator/src/guest_execution.rs` and exported it from the translator crate.
+- `run_guest_thread` and `run_guest_thread_with_runtime` derive GS base from the active guest thread ID through `GuestTebManager`; callers no longer pass an arbitrary GS address for these entry points.
+- Both entry points synchronize the guest thread's LastErrorValue into its TEB after every dispatch attempt, including dispatch errors that occur after a bridged service may have changed LastError.
+- Added tests for rejecting execution without a TEB for the active thread and for LastError synchronization on a failed dispatch.
+- This closes an API-integration gap for GS selection; it does not install host GS, context-switch host GS, implement a scheduler, or make existing direct dispatcher APIs automatically safe. Runtime users must route execution through this wrapper. Stage 1 remains OPEN.
+- Source commits: `75e68b97781845088d4f5076bf53e0f2afc5de4c` and `5841a12e7b900e29806dda552b1fa13dad1419f1`. CI validation pending.
