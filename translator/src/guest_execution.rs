@@ -191,6 +191,33 @@ mod tests {
     }
 
     #[test]
+    fn loaded_executable_entry_uses_thread_teb_and_process_unwind_registry() {
+        let mut memory = GuestMemory::new();
+        let mut tebs = GuestTebManager::new(0x7000_0000, 16);
+        tebs.create_thread(11, 7, 0x9000, 0x8000, &mut memory).unwrap();
+        memory.map(0x7000, 0x2000, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut program = GuestProgram::new();
+        program.add_region(0xA000, vec![0xC3]).unwrap();
+        let mut cpu = thread(11);
+        cpu.gpr[4] = 0x8FF0;
+        cpu.stack.set_rsp(0x8FF0).unwrap();
+        let services = Win32MemoryServices::new();
+        let mut vm = GuestVirtualMemory::default();
+        let mut heaps = GuestHeapManager::new();
+        let dlls = GuestDllRegistry::new(8);
+        let unwind = GuestUnwindRegistry::new();
+        let stop = run_loaded_executable_entry_point(
+            &program, &mut cpu, &mut memory, &tebs, 0xA000, 4,
+            &services, &mut vm, &mut heaps, &dlls, &unwind,
+        ).unwrap();
+        assert_eq!(stop, DispatchStop::ExternalTarget {
+            target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1,
+        });
+        assert_eq!(cpu.gpr[4], 0x8FD8);
+        assert_eq!(tebs.last_error(11, &memory), Ok(0x1234));
+    }
+
+    #[test]
     fn execution_requires_a_teb_for_the_active_thread() {
         let program = GuestProgram::new();
         let mut memory = GuestMemory::new();
