@@ -803,6 +803,9 @@ pub fn parse_guest_seh_scope_table(
     Ok(scopes)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
     #[test]
     fn parses_and_classifies_bounded_msvc_seh_scope_table() {
         let mut image = vec![0u8; 0x200];
@@ -854,9 +857,6 @@ pub fn parse_guest_seh_scope_table(
         );
     }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
 
     fn put_u32(bytes: &mut [u8], at: usize, value: u32) {
         bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
