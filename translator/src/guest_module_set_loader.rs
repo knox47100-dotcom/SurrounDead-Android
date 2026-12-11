@@ -33,6 +33,9 @@ pub enum GuestModuleSetLoadError {
     DuplicateBase(u64),
     InvalidModuleName(String),
     RollbackFailed(GuestMemoryError),
+    InvalidImageSize(String),
+    AddressRangeOverflow,
+    NoGuestAddressSpace,
 }
 
 impl From<DependencyGraphError> for GuestModuleSetLoadError {
@@ -157,6 +160,151 @@ fn normalize_module_name(name: &str) -> Result<String, GuestModuleSetLoadError> 
     } else {
         format!("{lower}.dll")
     })
+}
+
+
+/// PE input before the runtime assigns a guest virtual address.
+#[derive(Debug, Clone, Copy)]
+pub struct GuestModuleSource<'a> {
+    pub name: &'a str,
+    pub bytes: &'a [u8],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestModuleAddress {
+    pub name: String,
+    pub base: u64,
+    pub image_size: u64,
+    pub reserved_size: u64,
+    pub used_preferred_base: bool,
+}
+
+pub const DEFAULT_GUEST_MODULE_BASE: u64 = 0x0000_0001_0000_0000;
+pub const GUEST_MODULE_ADDRESS_LIMIT: u64 = 0x0000_7FFF_FFFF_FFFF;
+const GUEST_MODULE_GRANULARITY: u64 = 0x1_0000;
+
+/// Plan deterministic, non-overlapping guest image ranges. Preferred PE bases
+/// are preserved when available; collisions are assigned first-fit ranges from
+/// fallback_base. This performs metadata parsing only and changes no memory.
+pub fn plan_guest_module_addresses(
+    graph: &GuestDependencyGraph,
+    roots: &[&str],
+    files: &[GuestModuleSource<'_>],
+    fallback_base: u64,
+) -> Result<Vec<GuestModuleAddress>, GuestModuleSetLoadError> {
+    use crate::pe_image::{map_pe64_image, preferred_image_base};
+
+    let plan = graph.plan(roots)?;
+    if let Some((_, missing_root)) = plan.missing_modules.iter()
+        .find(|(importer, _)| importer == "<root>") {
+        return Err(GuestModuleSetLoadError::MissingRoot(missing_root.clone()));
+    }
+    let mut by_name = BTreeMap::new();
+    for file in files {
+        let key = normalize_module_name(file.name)?;
+        if by_name.insert(key.clone(), file).is_some() {
+            return Err(GuestModuleSetLoadError::DuplicateImage(key));
+        }
+    }
+    let mut reserved = Vec::<(u64, u64)>::new();
+    let mut fallback_cursor = align_module_address(fallback_base)?;
+    let mut output = Vec::with_capacity(plan.load_order.len());
+
+    for name in &plan.load_order {
+        let file = by_name.get(name)
+            .ok_or_else(|| GuestModuleSetLoadError::MissingImage(name.clone()))?;
+        let preferred = preferred_image_base(file.bytes)
+            .map_err(DependencyGraphError::InvalidPe)?;
+        let parsed = map_pe64_image(file.bytes, preferred)
+            .map_err(DependencyGraphError::InvalidPe)?;
+        let image_size = u64::from(parsed.size_of_image);
+        if image_size == 0 {
+            return Err(GuestModuleSetLoadError::InvalidImageSize(name.clone()));
+        }
+        let reserved_size = align_module_size(image_size)?;
+        let preferred_end = preferred.checked_add(reserved_size)
+            .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
+        let preferred_available = preferred % GUEST_MODULE_GRANULARITY == 0
+            && preferred_end <= GUEST_MODULE_ADDRESS_LIMIT
+            && !overlaps_any(preferred, preferred_end, &reserved);
+
+        let (base, used_preferred_base) = if preferred_available {
+            (preferred, true)
+        } else {
+            let mut candidate = fallback_cursor;
+            loop {
+                let end = candidate.checked_add(reserved_size)
+                    .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
+                if end > GUEST_MODULE_ADDRESS_LIMIT {
+                    return Err(GuestModuleSetLoadError::NoGuestAddressSpace);
+                }
+                if !overlaps_any(candidate, end, &reserved) {
+                    fallback_cursor = align_module_address(end)?;
+                    break (candidate, false);
+                }
+                let next = reserved.iter()
+                    .filter(|(start, stop)| candidate < *stop && *start < end)
+                    .map(|(_, stop)| *stop)
+                    .max()
+                    .unwrap_or(end);
+                candidate = align_module_address(next)?;
+            }
+        };
+        let end = base.checked_add(reserved_size)
+            .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
+        reserved.push((base, end));
+        output.push(GuestModuleAddress {
+            name: name.clone(),
+            base,
+            image_size,
+            reserved_size,
+            used_preferred_base,
+        });
+    }
+    Ok(output)
+}
+
+/// Address-planned convenience entry point. It still fails closed on missing
+/// imports or unsupported Win32 APIs and does not invoke TLS/DllMain or execute
+/// the process entry point.
+pub fn load_dependency_closure_auto(
+    graph: &GuestDependencyGraph,
+    roots: &[&str],
+    files: &[GuestModuleSource<'_>],
+    memory: &mut GuestMemory,
+    max_exports_per_module: usize,
+    fallback_base: u64,
+) -> Result<(LoadedGuestModuleSet, Vec<GuestModuleAddress>), GuestModuleSetLoadError> {
+    let addresses = plan_guest_module_addresses(graph, roots, files, fallback_base)?;
+    let by_name: BTreeMap<String, &GuestModuleSource<'_>> = files.iter()
+        .map(|file| (normalize_module_name(file.name).expect("validated during address planning"), file))
+        .collect();
+    let mapped_inputs: Vec<GuestModuleFile<'_>> = addresses.iter().map(|address| {
+        let source = by_name.get(&address.name).expect("address plan references supplied source");
+        GuestModuleFile {
+            name: source.name,
+            bytes: source.bytes,
+            guest_base: address.base,
+        }
+    }).collect();
+    let loaded = load_dependency_closure(
+        graph, roots, &mapped_inputs, memory, max_exports_per_module,
+    )?;
+    Ok((loaded, addresses))
+}
+
+fn align_module_address(value: u64) -> Result<u64, GuestModuleSetLoadError> {
+    value.checked_add(GUEST_MODULE_GRANULARITY - 1)
+        .map(|aligned| aligned & !(GUEST_MODULE_GRANULARITY - 1))
+        .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)
+}
+
+fn align_module_size(value: u64) -> Result<u64, GuestModuleSetLoadError> {
+    align_module_address(value)
+}
+
+fn overlaps_any(start: u64, end: u64, reserved: &[(u64, u64)]) -> bool {
+    reserved.iter().any(|(other_start, other_end)| start < *other_end && *other_start < end)
 }
 
 #[cfg(test)]
