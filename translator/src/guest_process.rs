@@ -261,6 +261,29 @@ impl GuestProcessRuntime {
         Ok(removed)
     }
 
+    /// Run ordered TLS callbacks and DLL_PROCESS_ATTACH notifications for a fully loaded module set.
+    /// The module-set loader already provides dependency-first order; the lifecycle coordinator
+    /// performs reverse-order rollback if any callback or DllMain rejects initialization.
+    pub fn attach_loaded_module_set(
+        &mut self,
+        module_set: &crate::guest_module_set_loader::LoadedGuestModuleSet,
+        lifecycle: &mut crate::guest_dll_lifecycle::GuestDllLifecycle,
+        thread_id: u32,
+        memory: &mut GuestMemory,
+        program: &crate::dispatcher::GuestProgram,
+        instruction_budget: u64,
+    ) -> Result<(), crate::guest_dll_lifecycle::GuestDllLifecycleError> {
+        let names = module_set.load_order.clone();
+        let thread = self.threads.get_mut(&thread_id)
+            .ok_or(crate::guest_dll_lifecycle::GuestDllLifecycleError::MissingProcessAttach(
+                format!("initial-thread:{thread_id}"),
+            ))?;
+        lifecycle.process_attach(
+            &names, &module_set.dll_registry, &mut self.tls, &self.tebs,
+            &mut thread.context, memory, program, instruction_budget,
+        )
+    }
+
     /// A process PEB cannot be removed while any of its guest threads remain.
     pub fn destroy_process(
         &mut self,
