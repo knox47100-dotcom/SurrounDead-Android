@@ -1613,3 +1613,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Windows espera que `GetModuleHandle(NULL)` devuelva el módulo ejecutable del proceso. La corrección debe proporcionar explícitamente la base del EXE principal al servicio; no debe adivinarla a partir del primer módulo cargado.
 - Se documentaron alcance, corrección y pruebas A/W en `docs/AUDIT_RUNTIME_CONNECTIVITY.md`.
 - No se modificó código del bloque 4 ni se ejecutaron pruebas/CI. Commit del informe: `3c161655c60ecdff3b4a93bde86b816591b50c61`.
+
+
+### 2026-12-11 — auditoría API Set: resolución dinámica de GetProcAddress
+
+- Confirmado que el servicio `GetProcAddress` llama a `get_proc_address_from_guest`, que termina en `resolve_name` sin namespace API Set. La ruta `resolve_name_from_peb` existe pero no está conectada a este servicio.
+- Un forwarder de exportación hacia `api-ms-win-*` o `ext-ms-win-*` puede fallar aunque el PEB tenga namespace válido y el host DLL invitado esté registrado. Es un segundo punto de integración respecto a imports estáticos.
+- Se registraron la cadena de llamadas, la corrección propuesta y las pruebas requeridas en `docs/AUDIT_RUNTIME_CONNECTIVITY.md`.
+- No se tocó código del bloque 4. No se ejecutaron pruebas/CI. Commit del informe: `b5cec6c633031daffac487e032f78ce1f385ecb1`.
