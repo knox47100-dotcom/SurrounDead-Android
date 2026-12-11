@@ -1644,3 +1644,15 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 Added `GuestProgram::run_executable_entry_point_with_loaded_runtime` and the execution-layer wrapper `run_loaded_executable_entry_point`. They pass the exact `GuestUnwindRegistry` produced by dependency-closure preflight into the dispatcher's Win32 service-call path, alongside the process service table, guest DLL registry, VM/heap managers, and the active thread's TEB-derived GS base. Regression tests exercise a minimal EXE entry point returning through the Windows x64 startup frame and verify LastError synchronization.
 
 This closes an API wiring gap only. The dispatcher still executes its bounded interpreter subset; the ARM64 translation cache is not executed, and this does not implement SEH/C++ exception dispatch or demonstrate original game startup. CI must pass before considering this integration validated.
+
+
+### Block 5 — Task 3: cross-validation of Pak v11 directory entries (2026-12-11)
+
+- Extended the bounded full-directory-index parser to cross-check every live entry offset against the primary index's encoded-entry byte range. An offset at or beyond the encoded-entry size is rejected; negative values remain rejected except Unreal's explicit deleted-entry sentinel.
+- The parser now counts live encoded entries separately from deleted records and checks the live count against the primary index's declared entry count before presenting paths.
+- Added regression tests for an in-range offset, an offset exactly at the upper bound, a mismatched live-entry count, and deleted-entry accounting.
+- The Android inspection path now supplies the primary index's encoded-entry size and declared count to the directory parser, so the validation is applied to actual SAF reads rather than tests alone.
+- This remains metadata validation only: FPakEntry serialization, payload reads, decompression, extraction and VFS mounting are not implemented. Oodle remains unsupported and encrypted indexes remain blocked.
+- CI for the commits below must pass before this task is marked validated.
+- Commits: `8cd95439bc53eb48791bf4fdac675eac023cd16b` (parser), `9b408f911a68b11e2ab22d58960da340609c6017` (tests).
+- Next: inspect and implement a bounded FPakEntry metadata decoder only against verified version-11 serialization rules; do not infer record layout from offsets alone.
