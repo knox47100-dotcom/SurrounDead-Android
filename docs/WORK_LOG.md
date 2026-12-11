@@ -1583,3 +1583,8 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - La biblioteca Android se construye con Cargo --no-default-features. El backend Unicorn se valida en un workflow separado, pero no forma parte del runtime Android enlazado. No se considera conectado al camino Android.
 - La ruta JNI actualmente es un prototipo de diagnóstico/arranque acotado, no un lanzador de juego: los mensajes C++ distinguen explícitamente carga, bootstrap e intento de entry point y no declaran que el juego haya arrancado.
 - Se observó que el CI del commit anterior pasó los tests IoStore y la compilación cruzada ARM64, pero falló el test ntdll que motivó la corrección posterior. Se necesita un nuevo CI sobre esta rama aislada para validar la corrección actual y llegar a la compilación JNI.
+
+### 2026-12-11 — rama activa de auditoría independiente
+
+- La continuación de este chat queda en work/audit-runtime-connectivity, derivada de audit/runtime-connectivity-isolated. Esta rama coincide con el filtro work/** de CI y permanece separada de main y de las ramas de los bloques 4 y 5.
+- El commit incluye únicamente el registro de alcance y las verificaciones de cableado JNI; no modifica archivos del bloque 4 ni del bloque 5.
