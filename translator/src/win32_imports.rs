@@ -171,6 +171,10 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "wcsnlen" => Win32MemoryService::Wcsnlen,
             "wcscmp" => Win32MemoryService::Wcscmp,
             "wcsncmp" => Win32MemoryService::Wcsncmp,
+            "malloc" => Win32MemoryService::CrtMalloc,
+            "calloc" => Win32MemoryService::CrtCalloc,
+            "realloc" => Win32MemoryService::CrtRealloc,
+            "free" => Win32MemoryService::CrtFree,
             _ => return None,
         });
     }
@@ -276,6 +280,10 @@ mod tests {
             named("vcruntime140.dll", "memcpy", 0x110),
             named("vcruntime140.dll", "memchr", 0x118),
             named("api-ms-win-crt-runtime-l1-1-0.dll", "memset", 0x120),
+            named("api-ms-win-crt-heap-l1-1-0.dll", "malloc", 0x128),
+            named("api-ms-win-crt-heap-l1-1-0.dll", "calloc", 0x130),
+            named("api-ms-win-crt-heap-l1-1-0.dll", "realloc", 0x138),
+            named("api-ms-win-crt-heap-l1-1-0.dll", "free", 0x140),
         ];
         let registry = Win32ImportRegistry::build(&imports).unwrap();
         assert_eq!(registry.bindings().len(), imports.len());
