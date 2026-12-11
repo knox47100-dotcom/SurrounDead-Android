@@ -1275,3 +1275,8 @@ Task 1 now has a bounded Rust IoStore TOC parser and partition-aware compressed 
 ## Block 5 — Task 4: Pak v11 encoded-entry metadata
 
 Added a bounded Kotlin decoder for the packed v11 `FPakEntry` record, with six synthetic tests and archive/codec/block validation. Also completed the Task 3 SAF call chain by passing the primary index's encoded-entry size and declared entry count into the directory-index inspector. This is still metadata-only and has not been validated against the actual SurrounDead PAK files. CI for the final Task 4 commit series remains pending; the first triggered runs were still in progress and predated the final integration commits. Next: connect each live directory-index offset to a bounded slice of the primary index's encoded-entry blob and exercise the decoder through the actual inspection path.
+
+
+## Block 5 — Task 5: directory-to-FPakEntry metadata connection
+
+The primary-index probe retains its bounded encoded-entry blob, and the directory-index probe now sends its sampled live entry offsets through the bounded v11 FPakEntry decoder. The SAF inspection path passes archive size and footer compression-method count, and reports metadata for up to 12 sample paths. Added tests cover the primary blob retention, successful two-entry metadata audit, and malformed record rejection. This is source-complete but CI and real-archive validation are pending; no payload reads, decompression, decryption, extraction, or VFS mounting are implemented.
