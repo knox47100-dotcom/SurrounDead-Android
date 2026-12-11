@@ -1267,3 +1267,13 @@ Next implementation block: integrate the retained module set with ordered DLL pr
 - CI correction: the first synthetic EXE-return test exposed an incorrect expected RSP (the test expected the pre-RET value); the implementation's RET correctly consumes the sentinel and advances RSP by eight. The assertion is corrected in commit `9f2680196e320d4f7a21bb1ddb340e8497488ac0`; a fresh run against the final branch head is still required.
 
 - Follow-up wiring: the one-shot C ABI entry dispatcher is now declared to Android JNI (`nativeStartProcess`) and the Kotlin class declares the native method. It is not invoked automatically by bootstrap or exposed as a play button; no game-start claim is made. The returned guest state is inspectable, but there is not yet a resume API for servicing the first unresolved import. JNI/Android validation is pending.
+
+
+### 2026-12-11 — Block 3 hardening: reject unresolved DLL/TLS calls
+
+- Review of the full-runtime attach path found a correctness issue: GuestDllLifecycle treated any DispatchStop::ExternalTarget as a successful TLS callback or DllMain return. That could silently accept an unresolved imported API and continue initialization with partially executed guest code.
+- Commit 939f09666e4e8f4359686f113f7776e9714ce58f changes process attach/detach handling to accept only the private guest-return sentinel. Other external targets now produce UnexpectedDispatchStop; TLS blocks are detached on attach failure.
+- Commit 7b870f1fb69bacf55a1ee772acba305f39b87659 adds a regression test proving TLS callback validation accepts the private sentinel and rejects a normal unresolved external address.
+- This is fail-closed correctness hardening, not proof of game startup. The new source/test commit still needs formatting, host tests, Android ARM64/JNI compilation and Android unit tests. No APK was generated.
+- The previously observed CI runs for commit 7bb79a151b5fbdc4dc379a2e69e46dfe2b584e52 were still running/queued at the last poll; they do not include these later commits.
+- Next task: add a synthetic end-to-end process-start test that exercises module-set load, process bootstrap, DLL/TLS attach and EXE entry dispatch through the retained runtime handle. Keep unsupported imports/instructions fail-closed. Block 3 remains open.
