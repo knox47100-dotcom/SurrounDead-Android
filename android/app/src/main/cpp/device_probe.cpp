@@ -15,6 +15,18 @@
 #include <string>
 #include <vector>
 
+extern "C" uint32_t surroundead_runtime_abi_version();
+struct RuntimeDecodeSummary {
+    uint64_t instruction_count;
+    uint64_t invalid_count;
+    uint64_t control_flow_count;
+    uint64_t direct_branch_count;
+    uint64_t internal_branch_count;
+};
+extern "C" int32_t surroundead_runtime_inventory_x64(
+    const uint8_t* data, size_t length, uint64_t instruction_pointer,
+    RuntimeDecodeSummary* output);
+
 namespace {
 std::string versionString(uint32_t version) {
     std::ostringstream out;
@@ -314,7 +326,19 @@ std::string collectVulkanReport() {
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_surroundead_android_probe_MainActivity_nativeVulkanReport(JNIEnv* env, jobject) {
-    const std::string report = collectOpenGlReport() + "\n\n" + collectVulkanReport();
+    const uint8_t smokeCode[] = {0x48, 0x89, 0xD8, 0xC3}; // mov rax, rbx; ret
+    RuntimeDecodeSummary summary{};
+    const int32_t decodeStatus = surroundead_runtime_inventory_x64(
+        smokeCode, sizeof(smokeCode), 0x1000, &summary);
+    std::ostringstream bridge;
+    bridge << "RUST TRANSLATOR / JNI BRIDGE\\n"
+           << "ABI version: " << surroundead_runtime_abi_version() << "\\n"
+           << "Decoder smoke status: " << decodeStatus << "\\n"
+           << "Decoded instructions: " << summary.instruction_count << "\\n"
+           << "Invalid instructions: " << summary.invalid_count << "\\n"
+           << "Scope: decoder library linked; this is not full x64 execution.\\n";
+    const std::string report = collectOpenGlReport() + "\\n\\n" +
+        collectVulkanReport() + "\\n\\n" + bridge.str();
     return env->NewStringUTF(report.c_str());
 }
 
