@@ -198,6 +198,14 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "pow" => Win32MemoryService::CrtPow,
             "powf" => Win32MemoryService::CrtPowf,
             "_finite" => Win32MemoryService::CrtFinite,
+            "acos" => Win32MemoryService::CrtAcos,
+            "acosf" => Win32MemoryService::CrtAcosf,
+            "asin" => Win32MemoryService::CrtAsin,
+            "asinf" => Win32MemoryService::CrtAsinf,
+            "tan" => Win32MemoryService::CrtTan,
+            "tanf" => Win32MemoryService::CrtTanf,
+            "atan" => Win32MemoryService::CrtAtan,
+            "atanf" => Win32MemoryService::CrtAtanf,
             _ => return None,
         });
     }
@@ -319,6 +327,8 @@ mod tests {
             named("api-ms-win-crt-math-l1-1-0.dll", "cosf", 0x180),
             named("api-ms-win-crt-math-l1-1-0.dll", "pow", 0x188),
             named("api-ms-win-crt-math-l1-1-0.dll", "_finite", 0x190),
+            named("api-ms-win-crt-math-l1-1-0.dll", "acos", 0x198),
+            named("api-ms-win-crt-math-l1-1-0.dll", "asinf", 0x1a0),
         ];
         let registry = Win32ImportRegistry::build(&imports).unwrap();
         assert_eq!(registry.bindings().len(), imports.len());
