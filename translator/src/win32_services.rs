@@ -287,6 +287,21 @@ impl Win32MemoryServices {
         self.dispatch_call_inner(bridge_address, thread, memory, None, None, None, Some(unwind))
     }
 
+    /// Full runtime dispatch path with DLL exports and the loaded process unwind tables.
+    pub fn dispatch_call_with_runtime_and_dll_registry_and_unwind_registry(
+        &self,
+        bridge_address: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        virtual_memory: &mut GuestVirtualMemory,
+        heaps: &mut GuestHeapManager,
+        dll_registry: &GuestDllRegistry,
+        unwind_registry: &GuestUnwindRegistry,
+    ) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory),
+            Some(heaps), Some(dll_registry), Some(unwind_registry))
+    }
+
     fn dispatch_call_inner(
         &self,
         bridge_address: u64,
