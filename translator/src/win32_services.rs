@@ -769,4 +769,46 @@ mod tests {
         assert_eq!(checked_length(MAX_MEMORY_SERVICE_BYTES as u64 + 1), Err(ServiceError::LengthLimitExceeded));
         assert_eq!(services.dispatch_call(0xDEAD, &mut thread(), &mut stack_memory()), Err(ServiceError::UnknownBridgeAddress));
     }
+
+    #[test]
+    fn get_module_handle_a_resolves_only_registered_guest_module() {
+        use crate::pe_exports::PeExportTable;
+        let mut memory = stack_memory();
+        memory.map(0x9000, 10, GuestMemoryAccess::READ_WRITE, b"engine.dll\\0").unwrap();
+        let mut registry = GuestDllRegistry::new(8);
+        registry.register_module("engine.dll", 0x1_4000_0000, 0x2000, PeExportTable {
+            ordinal_base: 1,
+            by_name: BTreeMap::new(),
+            by_ordinal: BTreeMap::new(),
+        }).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::GetModuleHandleA).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0x9000;
+        services.dispatch_call_with_dll_registry(BRIDGE, &mut cpu, &mut memory, &registry).unwrap();
+        assert_eq!(cpu.gpr[0], 0x1_4000_0000);
+        assert_eq!(cpu.last_error, 0);
+    }
+
+    #[test]
+    fn get_proc_address_missing_export_returns_null_and_sets_last_error() {
+        use crate::pe_exports::PeExportTable;
+        let mut memory = stack_memory();
+        memory.map(0x9000, 12, GuestMemoryAccess::READ_WRITE, b"NotThere\\0").unwrap();
+        let mut registry = GuestDllRegistry::new(8);
+        registry.register_module("engine.dll", 0x1_4000_0000, 0x2000, PeExportTable {
+            ordinal_base: 1,
+            by_name: BTreeMap::new(),
+            by_ordinal: BTreeMap::new(),
+        }).unwrap();
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::GetProcAddress).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0x1_4000_0000;
+        cpu.gpr[2] = 0x9000;
+        services.dispatch_call_with_dll_registry(BRIDGE, &mut cpu, &mut memory, &registry).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
+        assert_eq!(cpu.last_error, 127);
+    }
+
 }
