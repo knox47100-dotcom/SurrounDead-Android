@@ -1295,3 +1295,17 @@ Next implementation block: integrate the retained module set with ordered DLL pr
 - Review of the new start/resume integration test found a real C-ABI reporting bug: resume classified the private return sentinel as an unresolved external target. Commit 9f58551fae84726ffe91ad37019d8d98d3a9ce09 maps that sentinel to the same successful bounded-return status as the initial start call. The test now covers budget exhaustion, resume-to-return, and rejection of repeated calls.
 - Commit eab44bd4f0c56ff0e98bb27d587d8d8e508040f9 restores the lifecycle struct derive after adding the TLS callback validator. Latest workflow runs observed on that revision were queued; later source changes need a fresh CI result before validation.
 - Current state: fixes committed, but latest Rust tests, Android ARM64/JNI build and Android unit tests are still unverified. Block 3 remains open.
+
+
+## Block 3 — cerrado tras verificación CI (2026-12-11)
+
+Se cierra el Bloque 3 en el alcance de runtime sintético y arranque controlado del proceso invitado. La revisión CI para el commit de código `9f58551fae84726ffe91ad37019d8d98d3a9ce09` terminó con todos los trabajos relevantes en verde:
+
+- x64 decoder/formatting, run `48799782059`: PASS.
+- Android JNI + pruebas del traductor y Android, run `48799782090`: PASS; incluye compilación de la biblioteca JNI enlazada con el runtime Rust y ejecución de Android unit tests.
+- Compilación Android ARM64 + pruebas host del prototipo, run `48799782034`, job `150034408847`: PASS.
+- Inspector de paquetes Unreal, run `48799782034`, job `150034409340`: PASS.
+
+El alcance completado incluye la ruta sintética de carga/bootstrap/start/resume del EXE, el retorno controlado por sentinel y el rechazo fail-closed de callbacks/importaciones externas no resueltas. **Este cierre no significa que SurrounDead arranque ni que exista una APK jugable.** No se generó APK. Siguen pendientes la compatibilidad real con los binarios del juego, cobertura amplia de Win32/Unreal, VFS/Pak completo, gráficos, audio, entrada y validación en dispositivo.
+
+**Siguiente bloque: Bloque 4 — ampliar la ejecución y los servicios necesarios para el juego, empezando por una auditoría de imports/API reales y límites de compatibilidad; no crear APKs de diagnóstico.**
