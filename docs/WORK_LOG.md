@@ -1621,3 +1621,20 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Corrected scope classification: an x64 MSVC scope record with `HandlerAddress == 0` denotes a termination/finally funclet regardless of its `JumpTarget`. A catch-all decision cannot be inferred from the record; it depends on the filter funclet returning `EXCEPTION_EXECUTE_HANDLER`.
 - Added ControlPc-to-scope matching that validates the PC against its owning `RUNTIME_FUNCTION` and preserves compiler table order, plus tests for nested/overlapping scopes, finally records and out-of-function PCs.
 - This prevents the metadata layer from falsely classifying a cleanup record as a catch-all handler. Guest filter/finally invocation and two-pass SEH dispatch remain unimplemented.
+
+
+### 2026-12-11 — Block 5 task 2: bounded IoStore reconstruction
+
+- `d0b995c8e09c0e87e6966a61b542f50a6deaf8b5`: added `translator/src/iostore_decode.rs`, a bounded chunk reconstruction stage.
+- `44d8f9dd8b9d00b453bf6a963097aafdaed2e7d1`: added each overlap's source offset inside its decompressed block to the reader payload.
+- `9170c3d07da58d65b0efe46a8d511b9862618b56`: registered the decoder module.
+- `4e4a9c02868a9dad8b21c4f3f468bc0d2e6751af`: included decoder unit tests in the isolated IoStore harness.
+- `c80e6fd076faee628a571c0796e2125937819fb6`: added decoder and harness paths to focused workflow triggers.
+- `6d6415af6be9f205f976f47a2704a2952dab4d88` and `e36e8440104ab7902c871e015e05f351d1fb271a`: hardened compressed/uncompressed size validation, byte accounting, and regression cases.
+- `23576754938c61f1154d4512b0f54d2544d981e0`: added the decoder and harness paths to pull-request workflow triggers.
+- Implemented only the implicit `None` codec. Oodle/Zlib/Gzip/LZ4/Zstd and all other named codecs return an explicit unsupported-codec error; encrypted containers return an explicit encrypted-container error. No keys or decompression implementation were fabricated.
+- Tests authored: uncompressed multi-block reconstruction, encrypted rejection, named/unknown codec rejection, descriptor-size mismatch, block coverage gaps, and output caps.
+- CI for `e36e8440104ab7902c871e015e05f351d1fb271a` was observed queued (run `48830360027`, IoStore focused checks); no pass is claimed yet.
+- This work does not validate real game resources. The supplied package inventory had no `.utoc/.ucas`, so the actual `.pak` path remains a separate requirement.
+
+**Next Block 5 task:** inspect the existing Pak reader/probe and real package metadata; add a bounded, testable resource-processing path for the actual Pak format without changing the parallel Block 4/runtime integration work. Keep unsupported encryption/compression fail-closed.
