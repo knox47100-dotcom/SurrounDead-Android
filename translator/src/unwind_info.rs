@@ -160,6 +160,13 @@ pub fn parse_unwind_info(
         i += 1;
     }
 
+    if flags & 4 == 0 {
+        let has_set_frame = codes.iter().any(|code| code.operation == 3);
+        if (frame_register != 0) != has_set_frame {
+            return Err(UnwindError::InvalidFrameRegister);
+        }
+    }
+
     let aligned_slots = count.checked_add(1).ok_or(UnwindError::Truncated)? & !1;
     let trailer = header_end
         .checked_add(aligned_slots.checked_mul(2).ok_or(UnwindError::Truncated)?)
