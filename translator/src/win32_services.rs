@@ -1265,6 +1265,54 @@ mod tests {
     }
 
     #[test]
+    fn vcruntime_narrow_and_wide_search_services_return_guest_addresses() {
+        let mut services = Win32MemoryServices::new();
+        for (offset, service) in [
+            (0, Win32MemoryService::CrtStrstr),
+            (16, Win32MemoryService::CrtStrchr),
+            (32, Win32MemoryService::CrtStrrchr),
+            (48, Win32MemoryService::CrtWcsstr),
+            (64, Win32MemoryService::CrtWcschr),
+            (80, Win32MemoryService::CrtWcsrchr),
+        ] { services.register(BRIDGE + offset, service).unwrap(); }
+        let mut memory = stack_memory();
+        memory.map(0x9000, 32, GuestMemoryAccess::READ_WRITE, b"banana\0").unwrap();
+        memory.map(0x9100, 16, GuestMemoryAccess::READ_WRITE, b"na\0").unwrap();
+        memory.map(0x9200, 32, GuestMemoryAccess::READ_WRITE, &[b'b',0,b'a',0,b'n',0,b'a',0,b'n',0,b'a',0,0,0,0,0]).unwrap();
+        memory.map(0x9300, 16, GuestMemoryAccess::READ_WRITE, &[b'n',0,b'a',0,0,0,0,0]).unwrap();
+        let mut cpu = thread();
+
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0x9100;
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9002);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x2345).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = b'a' as u64;
+        services.dispatch_call(BRIDGE + 16, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9001);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x3456).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = b'a' as u64;
+        services.dispatch_call(BRIDGE + 32, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9005);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x4567).unwrap();
+        cpu.gpr[1] = 0x9200; cpu.gpr[2] = 0x9300;
+        services.dispatch_call(BRIDGE + 48, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9204);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x5678).unwrap();
+        cpu.gpr[1] = 0x9200; cpu.gpr[2] = b'a' as u64;
+        services.dispatch_call(BRIDGE + 64, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9202);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x6789).unwrap();
+        cpu.gpr[1] = 0x9200; cpu.gpr[2] = b'a' as u64;
+        services.dispatch_call(BRIDGE + 80, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9208);
+    }
+
+    #[test]
     fn bounded_crt_string_search_append_and_wide_compare_services_work() {
         let mut services = Win32MemoryServices::new();
         for (offset, service) in [
