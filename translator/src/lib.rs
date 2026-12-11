@@ -2,6 +2,8 @@ pub mod api_set_v6;
 pub mod code_cache;
 pub mod control_flow;
 pub mod pak_probe;
+/// Bounded parser for the fixed header of Unreal IoStore .utoc containers.
+pub mod iostore_toc;
 #[rustfmt::skip]
 pub mod arm64;
 pub mod base_reloc;
