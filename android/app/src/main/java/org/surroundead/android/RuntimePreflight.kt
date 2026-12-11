@@ -21,7 +21,7 @@ object RuntimePreflight {
     private const val MAX_THUNK_COUNT = 65536
     private const val MAX_READ = 1024 * 1024
 
-    data class Import(val name: String, val symbols: Int, val byOrdinal: Int)
+    data class Import(val name: String, val symbols: List<String>, val ordinals: List<Int>)
     data class PeModule(
         val path: String,
         val machine: Int,
@@ -179,16 +179,14 @@ object RuntimePreflight {
             }
             fun cString(rva: Long): String {
                 val offset = rvaOffset(rva)
-                val bytes = ByteArray(MAX_STRING)
-                var length = 0
-                while (length < bytes.size && offset + length < size) {
-                    val value = read(offset + length, 1)[0].toInt() and 0xff
-                    if (value == 0) break
-                    require(value in 32..126) { "Cadena PE no ASCII." }
-                    bytes[length++] = value.toByte()
+                val available = minOf(MAX_STRING.toLong(), size - offset).toInt()
+                val bytes = read(offset, available)
+                val terminator = bytes.indexOf(0)
+                require(terminator in 1 until MAX_STRING) { "Cadena PE vacía o demasiado larga." }
+                require(bytes.take(terminator).all { (it.toInt() and 0xff) in 32..126 }) {
+                    "Cadena PE no ASCII."
                 }
-                require(length in 1 until MAX_STRING) { "Cadena PE vacía o demasiado larga." }
-                return String(bytes, 0, length, Charsets.US_ASCII)
+                return String(bytes, 0, terminator, Charsets.US_ASCII)
             }
             fun imports(directoryIndex: Int, delay: Boolean): List<Import> {
                 if (directoryCount <= directoryIndex) return emptyList()
@@ -214,17 +212,21 @@ object RuntimePreflight {
                     require(nameRva != 0L && lookupRva != 0L) { "Descriptor de importación sin nombre o tabla thunk." }
                     val dllName = cString(nameRva)
                     val thunkStart = rvaOffset(lookupRva)
-                    var named = 0
-                    var ordinal = 0
+                    val symbolNames = ArrayList<String>()
+                    val ordinalValues = ArrayList<Int>()
                     var thunkIndex = 0
                     while (thunkIndex < MAX_THUNK_COUNT) {
                         val value = u64(thunkStart + thunkIndex * 8L)
                         if (value == 0L) break
-                        if (value < 0L) ordinal++ else named++
+                        if (value < 0L) {
+                            ordinalValues += (value and 0xffffL).toInt()
+                        } else {
+                            symbolNames += cString(value + 2L)
+                        }
                         thunkIndex++
                     }
                     require(thunkIndex < MAX_THUNK_COUNT) { "Tabla thunk no terminada o demasiado grande." }
-                    result += Import(dllName, named, ordinal)
+                    result += Import(dllName, symbolNames, ordinalValues)
                     require(result.size <= MAX_IMPORTS) { "Demasiadas DLL importadas." }
                 }
                 require(terminated || countLimit == 0) { "Tabla de importación sin descriptor final." }
@@ -251,6 +253,13 @@ object RuntimePreflight {
         appendLine("CIERRE DE DEPENDENCIAS ALCANZABLE")
         result.modules.forEach { module ->
             appendLine("${module.path}: imports=${module.imports.size}, delay=${module.delayImports.size}")
+            (module.imports + module.delayImports).forEach { dependency ->
+                appendLine("  ${dependency.name}: ${dependency.symbols.size} names, ${dependency.ordinals.size} ordinals")
+                dependency.symbols.take(80).forEach { appendLine("    $it") }
+                if (dependency.symbols.size > 80) appendLine("    ... nombres truncados")
+                dependency.ordinals.take(40).forEach { appendLine("    ordinal #$it") }
+                if (dependency.ordinals.size > 40) appendLine("    ... ordinales truncados")
+            }
         }
         appendLine()
         appendLine("DLL NO ENCONTRADAS EN LA CARPETA (${result.unresolved.size})")
