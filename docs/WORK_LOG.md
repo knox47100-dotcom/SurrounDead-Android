@@ -1382,3 +1382,10 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se añadió `docs/SURROUNDEAD_EXECUTABLE_IMPORT_AUDIT.md` para conservar el inventario y las condiciones de aceptación del Bloque 4.
 - **Estado de verificación:** decoder workflow del commit `6fe0667...` estaba en ejecución/cola en el último sondeo; Android/JNI, tests del traductor y prototipo ARM64 aún no habían terminado. No declarar estos cambios validados hasta tener los resultados.
 - **Estado del Bloque 4:** sigue abierto. Este trabajo añade CRT útil, pero no resuelve los 122 símbolos C++ decorados de MSVCP140, el conjunto completo de imports Win32, la compatibilidad MSVC EH/SEH, el loader de la dependencia real, ni el arranque del juego original. No se afirma que el EXE arranque ni que haya APK jugable.
+
+
+### Corrección de tests CRT tras primer CI (2026-12-11)
+
+- El primer job completo de tests del traductor, en la ejecución x64/decoder del commit `6fe0667...`, compiló el código pero terminó con **360 tests PASS y 2 FAIL**: las dos pruebas nuevas encadenaban varias llamadas interceptadas sin restaurar el RSP y el slot de retorno invitado; la segunda llamada leía fuera del stack de prueba. No era un fallo de compilación ni evidencia de que el heap CRT estuviera validado.
+- Commit `9570ae228b42719143bbddd21e44843462f3f7d0`: cada llamada sucesiva en ambas pruebas ahora prepara un nuevo slot de retorno en la pila invitada.
+- Nueva verificación pendiente en push runs `48809461048` (decoder) y `48809461365` (Android/JNI + Rust tests). Hasta que terminen, el resultado de la corrección sigue sin verificar.
