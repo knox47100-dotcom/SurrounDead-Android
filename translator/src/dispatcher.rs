@@ -1,7 +1,8 @@
-//! Bounded control-flow dispatcher for interpreter-backed guest code ranges.
+//! Bounded control-flow dispatcher for guest code ranges.
 //!
-//! This dispatcher executes only the explicit interpreter subset. It does not
-//! execute cached ARM64 bytes, resolve Windows imports, or start Unreal.
+//! The default process path remains interpreter-backed. With `unicorn-backend`,
+//! callers may explicitly execute a bounded translated x64 function on the ARM64
+//! backend; this is not yet automatic whole-process or cross-function dispatch.
 
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_pe_loader::GuestLoadedPeImage;
@@ -198,7 +199,8 @@ impl GuestProgram {
 
     /// Execute exactly one caller-bounded x64 function through the ARM64 translator/backend.
     /// The function bytes must be wholly contained in the registered executable region and
-    /// terminate in a plain RET. This is an opt-in function entry, not general block dispatch.
+    /// terminate in a plain RET or an internal direct JMP path that eventually reaches RET.
+    /// This is an opt-in bounded function entry, not automatic process/block dispatch.
     #[cfg(feature = "unicorn-backend")]
     pub fn run_translated_function_arm64(
         &self,
