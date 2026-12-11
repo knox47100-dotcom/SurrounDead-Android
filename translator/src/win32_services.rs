@@ -649,7 +649,7 @@ mod tests {
         services.register(BRIDGE + 40, Win32MemoryService::Memchr).unwrap();
         services.register(BRIDGE + 41, Win32MemoryService::Strnlen).unwrap();
         let mut memory = stack_memory();
-        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, b"abc\\0xyzz").unwrap();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, b"abc\0xyzz").unwrap();
         let mut cpu = thread();
 
         cpu.gpr[1] = 0x9000;
