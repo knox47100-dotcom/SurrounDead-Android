@@ -765,6 +765,10 @@ struct RuntimePeHandle {
     /// Bounded executable-only code map derived from the retained module set.
     /// It is not a permission to start guest process initialization.
     program: Option<dispatcher::GuestProgram>,
+    /// Explicit Windows guest process/initial-thread structures, created only
+    /// after the caller supplies a validated API-set namespace.
+    process_runtime: Option<guest_process::GuestProcessRuntime>,
+    process_bootstrap_attempted: bool,
 }
 
 /// Create an isolated guest address space for the JNI bridge.
@@ -777,6 +781,8 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
             loaded: Vec::new(),
             module_sets: Vec::new(),
             program: None,
+            process_runtime: None,
+            process_bootstrap_attempted: false,
         })) as *mut std::ffi::c_void
     }) {
         Ok(handle) => handle,
@@ -926,6 +932,125 @@ pub unsafe extern "C" fn surroundead_runtime_load_module_set(
         runtime.module_sets.push(loaded);
         runtime.program = Some(program);
         std::ptr::write(output, summary);
+        0
+    }));
+    result.unwrap_or(3)
+}
+
+/// Result of creating guest PEB/TEB/stack structures. No guest startup code ran.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RuntimeProcessBootstrapSummary {
+    pub process_id: u32,
+    pub thread_id: u32,
+    pub peb_base: u64,
+    pub api_set_base: u64,
+    pub teb_base: u64,
+    pub tls_vector_base: u64,
+    pub stack_base: u64,
+    pub stack_size: u64,
+    pub static_tls_module_count: u64,
+    pub attached_tls_block_count: u64,
+}
+
+/// Create one guest process and its initial thread around a previously loaded
+/// executable module set. API-set bytes must come from the caller; no synthetic
+/// Windows namespace is fabricated. TLS templates are registered as a batch
+/// and attached to the initial thread. This still does not invoke callbacks,
+/// DllMain or the executable entry point.
+///
+/// Status: 0 success, 1 invalid arguments/state/limits, 2 guest bootstrap
+/// rejected (session is closed to another bootstrap attempt), 3 caught panic.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_bootstrap_process(
+    handle: *mut std::ffi::c_void,
+    process_id: u32,
+    thread_id: u32,
+    peb_base: u64,
+    api_set_base: u64,
+    api_set_data: *const u8,
+    api_set_length: usize,
+    stack_base: u64,
+    stack_size: u64,
+    output: *mut RuntimeProcessBootstrapSummary,
+) -> i32 {
+    const MAX_API_SET_BYTES: usize = 16 * 1024 * 1024;
+    const MIN_STACK_BYTES: u64 = 64 * 1024;
+    const MAX_STACK_BYTES: u64 = 8 * 1024 * 1024;
+    if handle.is_null() || api_set_data.is_null() || output.is_null()
+        || process_id == 0 || thread_id == 0 || peb_base == 0 || api_set_base == 0
+        || api_set_length < 16 || api_set_length > MAX_API_SET_BYTES
+        || stack_size < MIN_STACK_BYTES || stack_size > MAX_STACK_BYTES
+        || stack_size % 0x1000 != 0 || stack_base % 0x1000 != 0
+    { return 1; }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        if runtime.process_bootstrap_attempted || runtime.process_runtime.is_some()
+            || runtime.module_sets.len() != 1 || runtime.program.is_none()
+        { return 1; }
+        runtime.process_bootstrap_attempted = true;
+        let namespace = std::slice::from_raw_parts(api_set_data, api_set_length);
+        let mut process = guest_process::GuestProcessRuntime::new(
+            0x0000_7000_0000_0000,
+            guest_process::DEFAULT_GUEST_TLS_SLOTS,
+            guest_tls::DEFAULT_GUEST_TLS_BASE,
+        );
+        let record = match process.create_process(
+            process_id, peb_base, api_set_base, namespace, &mut runtime.memory,
+        ) {
+            Ok(value) => value,
+            Err(_) => return 2,
+        };
+        let entry = runtime.module_sets[0].modules.iter()
+            .find(|module| module.name.to_ascii_lowercase().ends_with(".exe"))
+            .map(|module| module.loaded.image.entry_point)
+            .unwrap_or(0);
+        if entry == 0 {
+            let _ = process.destroy_process(process_id, &mut runtime.memory);
+            return 2;
+        }
+        if process.create_thread(
+            process_id, thread_id, entry, stack_base, stack_size, &mut runtime.memory,
+        ).is_err() {
+            let _ = process.destroy_process(process_id, &mut runtime.memory);
+            return 2;
+        }
+        let tls_count = match process.register_loaded_module_set_tls(
+            &runtime.module_sets[0], &mut runtime.memory,
+        ) {
+            Ok(count) => count,
+            Err(_) => {
+                let _ = process.destroy_thread(thread_id, &mut runtime.memory);
+                let _ = process.destroy_process(process_id, &mut runtime.memory);
+                return 2;
+            }
+        };
+        let tls_modules: Vec<u64> = runtime.module_sets[0].modules.iter()
+            .filter(|module| module.tls_template.is_some())
+            .map(|module| module.module_id).collect();
+        let mut attached = 0u64;
+        for module_id in tls_modules {
+            if process.attach_module_tls(module_id, thread_id, &mut runtime.memory).is_err() {
+                let _ = process.destroy_thread(thread_id, &mut runtime.memory);
+                let _ = process.destroy_process(process_id, &mut runtime.memory);
+                return 2;
+            }
+            attached += 1;
+        }
+        let thread = process.thread(thread_id).expect("initial thread inserted");
+        std::ptr::write(output, RuntimeProcessBootstrapSummary {
+            process_id,
+            thread_id,
+            peb_base: record.peb_base,
+            api_set_base: record.api_set_base,
+            teb_base: thread.teb.teb_base,
+            tls_vector_base: thread.teb.tls_vector_base,
+            stack_base,
+            stack_size,
+            static_tls_module_count: tls_count as u64,
+            attached_tls_block_count: attached,
+        });
+        runtime.process_runtime = Some(process);
         0
     }));
     result.unwrap_or(3)
