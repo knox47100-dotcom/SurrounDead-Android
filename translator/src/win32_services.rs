@@ -53,6 +53,11 @@ pub enum Win32MemoryService {
     HeapFree,
     HeapReAlloc,
     HeapSize,
+    /// Universal CRT allocation APIs backed by the process guest heap.
+    CrtMalloc,
+    CrtCalloc,
+    CrtRealloc,
+    CrtFree,
     GetModuleHandleA,
     GetModuleHandleW,
     GetProcAddress,
@@ -470,6 +475,63 @@ impl Win32MemoryServices {
                     Err(error) => return Err(ServiceError::GuestHeap(error)),
                 }
             }
+            Win32MemoryService::CrtMalloc => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                let heap = heaps.process_heap(memory, vm)?;
+                match heaps.allocate(memory, vm, heap, checked_virtual_size(destination)?, 0) {
+                    Ok(pointer) => Some(pointer),
+                    Err(GuestHeapError::OutOfMemory) => Some(0),
+                    Err(error) => return Err(ServiceError::GuestHeap(error)),
+                }
+            }
+            Win32MemoryService::CrtCalloc => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                let count = checked_virtual_size(destination)?;
+                let element_size = checked_virtual_size(second)?;
+                let size = count.checked_mul(element_size).ok_or(ServiceError::LengthLimitExceeded)?;
+                if size > MAX_VIRTUAL_ALLOCATION_BYTES {
+                    return Err(ServiceError::LengthLimitExceeded);
+                }
+                let heap = heaps.process_heap(memory, vm)?;
+                match heaps.allocate(memory, vm, heap, size, crate::guest_heap::HEAP_ZERO_MEMORY) {
+                    Ok(pointer) => Some(pointer),
+                    Err(GuestHeapError::OutOfMemory) => Some(0),
+                    Err(error) => return Err(ServiceError::GuestHeap(error)),
+                }
+            }
+            Win32MemoryService::CrtRealloc => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                let new_size = checked_virtual_size(second)?;
+                let heap = heaps.process_heap(memory, vm)?;
+                if destination == 0 {
+                    match heaps.allocate(memory, vm, heap, new_size, 0) {
+                        Ok(pointer) => Some(pointer),
+                        Err(GuestHeapError::OutOfMemory) => Some(0),
+                        Err(error) => return Err(ServiceError::GuestHeap(error)),
+                    }
+                } else if new_size == 0 {
+                    heaps.free(heap, destination, 0)?;
+                    Some(0)
+                } else {
+                    match heaps.reallocate(memory, vm, heap, destination, new_size, 0) {
+                        Ok(pointer) => Some(pointer),
+                        Err(GuestHeapError::InvalidPointer | GuestHeapError::OutOfMemory) => Some(0),
+                        Err(error) => return Err(ServiceError::GuestHeap(error)),
+                    }
+                }
+            }
+            Win32MemoryService::CrtFree => {
+                if destination != 0 {
+                    let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                    let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                    let heap = heaps.process_heap(memory, vm)?;
+                    heaps.free(heap, destination, 0)?;
+                }
+                None
+            }
             Win32MemoryService::GetModuleHandleA | Win32MemoryService::GetModuleHandleW => {
                 let registry = dll_registry.ok_or(ServiceError::DllRegistryRequired)?;
                 let result = if service == Win32MemoryService::GetModuleHandleA { registry.get_module_handle_a_from_guest(destination, memory) } else { registry.get_module_handle_w_from_guest(destination, memory) };
@@ -621,6 +683,46 @@ mod tests {
         stack[0xff8..0x1000].copy_from_slice(&0x1234u64.to_le_bytes());
         memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &stack).unwrap();
         memory
+    }
+
+    #[test]
+    fn universal_crt_allocators_use_checked_process_heap() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::CrtCalloc).unwrap();
+        services.register(BRIDGE + 16, Win32MemoryService::CrtRealloc).unwrap();
+        services.register(BRIDGE + 32, Win32MemoryService::CrtFree).unwrap();
+        let mut memory = stack_memory();
+        let mut cpu = thread();
+        let mut vm = GuestVirtualMemory::default();
+        let mut heaps = GuestHeapManager::new();
+
+        // calloc(4, 8): 32 zero-initialized guest bytes.
+        cpu.gpr[1] = 4;
+        cpu.gpr[2] = 8;
+        cpu.rip = BRIDGE;
+        services.dispatch_call_with_runtime(BRIDGE, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        let pointer = cpu.gpr[0];
+        assert_ne!(pointer, 0);
+        assert_eq!(memory.read(pointer, 32), Ok(vec![0; 32]));
+
+        // realloc(pointer, 64) preserves the original block contents.
+        memory.write(pointer, &[0x5a; 8]).unwrap();
+        cpu.gpr[1] = pointer;
+        cpu.gpr[2] = 64;
+        cpu.rip = BRIDGE + 16;
+        services.dispatch_call_with_runtime(BRIDGE + 16, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        let grown = cpu.gpr[0];
+        assert_ne!(grown, 0);
+        assert_eq!(memory.read(grown, 8), Ok(vec![0x5a; 8]));
+
+        // free(pointer) is void and accepts NULL.
+        cpu.gpr[1] = grown;
+        cpu.rip = BRIDGE + 32;
+        services.dispatch_call_with_runtime(BRIDGE + 32, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        assert_eq!(heaps.heap_count(), 1);
+        cpu.gpr[1] = 0;
+        cpu.rip = BRIDGE + 32;
+        services.dispatch_call_with_runtime(BRIDGE + 32, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
     }
 
     #[test]
