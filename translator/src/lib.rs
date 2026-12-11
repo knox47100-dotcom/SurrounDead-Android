@@ -1127,7 +1127,7 @@ pub unsafe extern "C" fn surroundead_runtime_bootstrap_process(
         if process.attach_loaded_module_set(
             &runtime.module_sets[0], &mut runtime.dll_lifecycle, thread_id,
             &mut runtime.memory, runtime.program.as_ref().expect("program checked above"),
-            100_000,
+            100_000, &mut runtime.virtual_memory, &mut runtime.heaps,
         ).is_err() {
             let _ = process.destroy_thread(thread_id, &mut runtime.memory);
             let _ = process.destroy_process(process_id, &mut runtime.memory);
