@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -26,6 +27,21 @@ struct RuntimeDecodeSummary {
 extern "C" int32_t surroundead_runtime_inventory_x64(
     const uint8_t* data, size_t length, uint64_t instruction_pointer,
     RuntimeDecodeSummary* output);
+extern "C" void* surroundead_runtime_create();
+struct RuntimePeLoadSummary {
+    uint64_t guest_base;
+    uint64_t entry_point;
+    uint64_t image_size;
+    uint64_t mapped_region_count;
+    uint64_t normal_import_count;
+    uint64_t delay_import_count;
+    uint32_t imports_bound;
+    uint32_t reserved;
+};
+extern "C" int32_t surroundead_runtime_load_pe(
+    void* handle, const uint8_t* data, size_t length, uint64_t guest_base,
+    RuntimePeLoadSummary* output);
+extern "C" void surroundead_runtime_destroy(void* handle);
 
 namespace {
 std::string versionString(uint32_t version) {
@@ -361,74 +377,49 @@ uint32_t u32(const uint8_t* p) {
 }
 std::string attemptPeImageLoad(int fd, jlong suppliedSize) {
     struct stat st{};
-    if (fd < 0 || fstat(fd, &st) != 0) return "ERROR: no se pudo consultar el ejecutable.";
+    if (fd < 0 || fstat(fd, &st) != 0)
+        return "ERROR: no se pudo consultar el ejecutable.";
     const uint64_t fileSize = suppliedSize > 0 ? static_cast<uint64_t>(suppliedSize) :
                               static_cast<uint64_t>(st.st_size);
-    if (fileSize < 256 || fileSize > 8ULL * 1024 * 1024 * 1024)
-        return "ERROR: tamaño de ejecutable inválido o fuera del límite experimental.";
-    uint8_t dos[64]{};
-    if (!readExactAt(fd, dos, sizeof(dos), 0) || dos[0] != 'M' || dos[1] != 'Z')
-        return "ERROR: el archivo seleccionado no contiene una cabecera MZ válida.";
-    const uint32_t peOffset = u32(dos + 0x3c);
-    if (peOffset > fileSize || fileSize - peOffset < 24)
-        return "ERROR: desplazamiento de cabecera PE fuera del archivo.";
-    uint8_t nt[24]{};
-    if (!readExactAt(fd, nt, sizeof(nt), peOffset) ||
-        nt[0] != 'P' || nt[1] != 'E' || nt[2] != 0 || nt[3] != 0)
-        return "ERROR: firma PE inválida.";
-    const uint16_t machine = u16(nt + 4);
-    const uint16_t sectionCount = u16(nt + 6);
-    const uint16_t optionalSize = u16(nt + 20);
-    if (machine != 0x8664)
-        return "ERROR: el ejecutable no es AMD64 x64 (Machine distinto de 0x8664).";
-    if (sectionCount == 0 || sectionCount > 96 || optionalSize < 64)
-        return "ERROR: tabla de secciones o cabecera opcional no válida.";
-    std::vector<uint8_t> optional(optionalSize);
-    const uint64_t optionalOffset = static_cast<uint64_t>(peOffset) + 24;
-    if (optionalOffset + optionalSize > fileSize ||
-        !readExactAt(fd, optional.data(), optional.size(), static_cast<off_t>(optionalOffset)))
-        return "ERROR: no se pudo leer la cabecera opcional.";
-    if (u16(optional.data()) != 0x20b)
-        return "ERROR: el ejecutable no utiliza PE32+.";
-    const uint32_t imageSize = u32(optional.data() + 56);
-    const uint32_t headersSize = u32(optional.data() + 60);
-    if (imageSize == 0 || imageSize > 512U * 1024U * 1024U ||
-        headersSize == 0 || headersSize > imageSize || headersSize > fileSize)
-        return "ERROR: SizeOfImage/SizeOfHeaders fuera de los límites experimentales.";
-    const uint64_t sectionTable = optionalOffset + optionalSize;
-    const uint64_t tableBytes = static_cast<uint64_t>(sectionCount) * 40;
-    if (sectionTable + tableBytes > fileSize)
-        return "ERROR: tabla de secciones truncada.";
-    std::vector<uint8_t> headers(headersSize);
-    if (!readExactAt(fd, headers.data(), headers.size(), 0))
-        return "ERROR: lectura de cabeceras incompleta.";
-    std::vector<uint8_t> mapped(imageSize, 0);
-    std::memcpy(mapped.data(), headers.data(), headers.size());
-    uint32_t mappedSections = 0;
-    for (uint16_t i = 0; i < sectionCount; ++i) {
-        uint8_t sh[40]{};
-        const uint64_t shOffset = sectionTable + static_cast<uint64_t>(i) * 40;
-        if (!readExactAt(fd, sh, sizeof(sh), static_cast<off_t>(shOffset)))
-            return "ERROR: no se pudo leer una cabecera de sección.";
-        const uint32_t rawSize = u32(sh + 16);
-        const uint32_t rawOffset = u32(sh + 20);
-        const uint32_t virtualAddress = u32(sh + 12);
-        if (rawSize == 0) continue;
-        if (rawOffset > fileSize || rawSize > fileSize - rawOffset ||
-            virtualAddress > imageSize || rawSize > imageSize - virtualAddress)
-            return "ERROR: sección PE fuera de los límites del archivo o de la imagen.";
-        if (!readExactAt(fd, mapped.data() + virtualAddress, rawSize, rawOffset))
-            return "ERROR: lectura de datos de sección incompleta.";
-        ++mappedSections;
+    constexpr uint64_t kMaxPeFileBytes = 256ULL * 1024 * 1024;
+    if (fileSize < 256 || fileSize > kMaxPeFileBytes ||
+        fileSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max()))
+        return "ERROR: tamaño PE inválido o superior al límite de 256 MiB.";
+
+    std::vector<uint8_t> fileBytes(static_cast<size_t>(fileSize));
+    if (!readExactAt(fd, fileBytes.data(), fileBytes.size(), 0))
+        return "ERROR: lectura completa del PE fallida.";
+
+    void* runtime = surroundead_runtime_create();
+    if (runtime == nullptr)
+        return "ERROR: no se pudo crear el espacio de memoria invitado Rust.";
+
+    RuntimePeLoadSummary summary{};
+    constexpr uint64_t kGuestBase = 0x0000000100000000ULL;
+    const int32_t status = surroundead_runtime_load_pe(
+        runtime, fileBytes.data(), fileBytes.size(), kGuestBase, &summary);
+    surroundead_runtime_destroy(runtime);
+
+    if (status != 0) {
+        std::ostringstream error;
+        error << "ERROR: el cargador PE Rust rechazó la imagen (estado " << status << "). "
+              << "No se ha ejecutado código del juego.";
+        return error.str();
     }
+
     std::ostringstream out;
-    out << "INTENTO DE CARGA EXPERIMENTAL PE\n"
-        << "Resultado: imagen PE32+ AMD64 preparada en memoria de análisis.\n"
-        << "SizeOfImage: " << imageSize << " bytes\n"
-        << "Secciones copiadas: " << mappedSections << " / " << sectionCount << "\n"
+    out << "CARGADOR PE RUST — MAPEO REAL EN MEMORIA INVITADA\n"
+        << "Resultado: imagen PE32+ AMD64 cargada en GuestMemory.\n"
+        << "Base invitada: 0x" << std::hex << summary.guest_base << "\n"
+        << "Entry point invitado: 0x" << summary.entry_point << "\n"
+        << std::dec
+        << "SizeOfImage: " << summary.image_size << " bytes\n"
+        << "Regiones mapeadas: " << summary.mapped_region_count << "\n"
+        << "Importaciones normales resueltas: " << summary.normal_import_count << "\n"
+        << "Importaciones delay resueltas: " << summary.delay_import_count << "\n"
+        << "IAT validada: " << (summary.imports_bound ? "sí" : "no") << "\n"
         << "Estado: DETENIDO ANTES DE EJECUTAR.\n"
-        << "Bloqueo real: falta el traductor x64->ARM64 integrado y el runtime Windows/Unreal. "
-        << "No se ha ejecutado código del juego.";
+        << "El runtime se destruyó al terminar esta prueba; no se ha iniciado el juego.";
     return out.str();
 }
 }
