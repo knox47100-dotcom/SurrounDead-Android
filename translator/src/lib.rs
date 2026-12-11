@@ -36,6 +36,8 @@ pub mod guest_peb;
 pub mod guest_dependency_graph;
 /// Two-phase, rollback-capable loader for a complete guest PE dependency closure.
 pub mod guest_module_set_loader;
+/// Bounded recursive PE module discovery over an abstract game-folder provider.
+pub mod guest_module_discovery;
 /// Validated per-module Windows x64 runtime-function and UNWIND_INFO registry.
 pub mod guest_unwind;
 /// Guest virtual stack bounds and exact architectural RSP updates.
