@@ -1511,6 +1511,40 @@ mod android_ffi_tests {
     }
 
     #[test]
+    fn c_abi_executes_x64_against_persistent_guest_memory() {
+        let handle = surroundead_runtime_create();
+        assert!(!handle.is_null());
+        let runtime = unsafe { &mut *(handle as *mut RuntimePeHandle) };
+        let code = [
+            0xC7, 0x04, 0x25, 0x00, 0x20, 0x00, 0x00,
+            0x78, 0x56, 0x34, 0x12,
+        ];
+        runtime.memory.map(
+            0x1000,
+            0x1000,
+            guest_memory::GuestMemoryAccess::READ_EXECUTE,
+            &code,
+        ).unwrap();
+        runtime.memory.map(
+            0x2000,
+            0x1000,
+            guest_memory::GuestMemoryAccess::READ_WRITE,
+            &[],
+        ).unwrap();
+
+        let mut state = guest_thread::GuestCpuState::default();
+        state.rip = 0x1000;
+        let status = unsafe {
+            surroundead_runtime_execute_x64(handle, &mut state, 1, 0)
+        };
+        assert_eq!(status, 0);
+        assert_eq!(state.rip, 0x100B);
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        assert_eq!(runtime.memory.read(0x2000, 4).unwrap(), 0x1234_5678u32.to_le_bytes());
+        unsafe { surroundead_runtime_destroy(handle); }
+    }
+
+    #[test]
     fn c_abi_decoder_inventory_rejects_null_and_oversized_inputs() {
         let mut output = RuntimeDecodeSummary::default();
         assert_eq!(unsafe {
