@@ -161,7 +161,7 @@ class MainActivity : Activity() {
                 background = rounded(SURFACE, 16)
             }
             pageHost.addView(launchDetails, spaced(0, 12))
-            if (result.contains("CARGA TRANSACCIONAL DEL CONJUNTO PE/DLL")) {
+            if (result.contains("CARGA TRANSACCIONAL DEL CONJUNTO PE/DLL") || result.startsWith("API_SET_INVALID:")) {
                 pageHost.addView(actionButton("Seleccionar volcado binario ApiSetNamespace") {
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
@@ -171,7 +171,7 @@ class MainActivity : Activity() {
                     startActivityForResult(intent, REQUEST_API_SET_DUMP)
                 }, spaced(0, 8))
                 pageHost.addView(label(
-                    "Este paso exige un volcado binario real de ApiSetNamespace extraído de un entorno Windows compatible. No selecciones apisetschema.dll: el DLL no es, por sí solo, el bloque de datos que espera el PEB.",
+                    "Selecciona un volcado binario real de ApiSetNamespace v6 extraído de un entorno Windows compatible. Si el archivo no es válido, puedes elegir otro aquí sin volver a cargar los módulos PE. No selecciones apisetschema.dll: el DLL no es, por sí solo, el bloque de datos que espera el PEB.",
                     12f, MUTED, false
                 ), spaced(0, 4))
             }
