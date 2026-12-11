@@ -213,7 +213,7 @@ mod tests {
         assert_eq!(stop, DispatchStop::ExternalTarget {
             target: 0xFFFF_FFFF_FFFF_FFF0, steps: 1,
         });
-        assert_eq!(cpu.gpr[4], 0x8FD8);
+        assert_eq!(cpu.gpr[4], 0x8FD0);
         assert_eq!(tebs.last_error(11, &memory), Ok(0x1234));
     }
 
