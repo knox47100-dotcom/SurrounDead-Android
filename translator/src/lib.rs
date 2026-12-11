@@ -788,7 +788,7 @@ pub unsafe extern "C" fn surroundead_runtime_load_pe(
             mapped_region_count: loaded.image.mapped_regions.len() as u64,
             normal_import_count: loaded.image.normal_import_count as u64,
             delay_import_count: loaded.image.delay_import_count as u64,
-            imports_bound: u32::from(loaded.image.imports_bound),
+            imports_bound: if loaded.image.imports_bound { 1 } else { 0 },
             reserved: 0,
         };
         runtime.loaded.push(loaded);
