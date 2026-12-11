@@ -183,7 +183,7 @@ impl GuestUnwindRegistry {
     fn unwind_one_frame_internal(
         &self,
         thread: &mut GuestThreadContext,
-        mut simd: Option<&mut GuestXmmContext>,
+        simd: Option<&mut GuestXmmContext>,
         memory: &GuestMemory,
     ) -> Result<u64, GuestUnwindError> {
         const MAX_CHAIN_DEPTH: usize = 32;
