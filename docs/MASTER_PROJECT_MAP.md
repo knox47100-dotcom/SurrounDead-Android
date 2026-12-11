@@ -1003,3 +1003,8 @@ The source revision through commit 77c59bdc2846ebd5d42075d3c7d9d20512243703 pass
 ## Translator increment — x64 NOT register form (2026-12-11)
 
 The bounded function translator now supports register-only x64 NOT for 32-bit and 64-bit GPRs using AArch64 ORN. This preserves flags because ORN does not update NZCV, matching x86 NOT's flag-preservation semantics. Memory forms and unsupported widths remain rejected. Exact encoding/rejection tests were added. CI for source commit ee18e732b87ff4fb94e89247adf61e018c0d981a is queued (run 48689527041), not yet validated. This is an isolated translator increment only; Stage 1 remains open and no game launch/APK is claimed.
+
+
+## CI confirmation — x64 NOT register translation (2026-12-11)
+
+Commit ee18e732b87ff4fb94e89247adf61e018c0d981a passed native ARM64 compilation, host translator tests and Unreal package-inspector tests (run 48689527041). Android/JNI source build, Rust translator tests and Android unit tests also passed (run 48689581876). No APK was packaged and no game startup was tested. The register-only NOT lowering is therefore validated as an isolated source/test increment only.
