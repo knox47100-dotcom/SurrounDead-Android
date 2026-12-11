@@ -119,7 +119,7 @@ impl GuestProgram {
         for image in images {
             let image_end = image.guest_base.checked_add(image.image_size as u64)
                 .ok_or(ProgramBuildError::InvalidImageRange)?;
-            if image.image_size == 0 || image.entry_point < image.guest_base || image.entry_point >= image_end {
+            if image.image_size == 0 || image.entry_point < image.guest_base || image.entry_point > image_end {
                 return Err(ProgramBuildError::InvalidImageRange);
             }
             let mut entry_is_executable = false;
@@ -144,7 +144,7 @@ impl GuestProgram {
                 }
                 program.add_region(base, bytes)?;
             }
-            if image.entry_point != 0 && !entry_is_executable {
+            if image.entry_point != image.guest_base && !entry_is_executable {
                 return Err(ProgramBuildError::MissingExecutableEntryPoint(image.entry_point));
             }
         }
@@ -571,10 +571,10 @@ mod tests {
             delay_import_count: 0,
             mapped_regions: vec![0x1500_0000, 0x1500_1000],
         };
-        assert_eq!(
+        assert!(matches!(
             GuestProgram::from_loaded_images(&memory, &[image]),
             Err(ProgramBuildError::MissingExecutableEntryPoint(0x1500_0008)),
-        );
+        ));
     }
 
     #[test]
@@ -595,7 +595,7 @@ mod tests {
             entry_point: 0x1700_0000, imports_bound: true, normal_import_count: 0,
             delay_import_count: 0, mapped_regions: vec![0x1700_0000],
         };
-        assert_eq!(GuestProgram::from_loaded_images(&huge, &[oversized]), Err(ProgramBuildError::ExecutableByteBudgetExceeded));
+        assert!(matches!(GuestProgram::from_loaded_images(&huge, &[oversized]), Err(ProgramBuildError::ExecutableByteBudgetExceeded)));
     }
 
     #[test]
