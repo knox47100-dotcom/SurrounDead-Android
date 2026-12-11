@@ -276,15 +276,18 @@ impl GuestProcessRuntime {
         memory: &mut GuestMemory,
         program: &crate::dispatcher::GuestProgram,
         instruction_budget: u64,
+        virtual_memory: &mut crate::guest_virtual_memory::GuestVirtualMemory,
+        heaps: &mut crate::guest_heap::GuestHeapManager,
     ) -> Result<(), crate::guest_dll_lifecycle::GuestDllLifecycleError> {
         let names = module_set.load_order.clone();
         let thread = self.threads.get_mut(&thread_id)
             .ok_or(crate::guest_dll_lifecycle::GuestDllLifecycleError::MissingProcessAttach(
                 format!("initial-thread:{thread_id}"),
             ))?;
-        lifecycle.process_attach(
+        lifecycle.process_attach_with_runtime(
             &names, &module_set.dll_registry, &mut self.tls, &self.tebs,
             &mut thread.context, memory, program, instruction_budget,
+            &module_set.win32_services, virtual_memory, heaps,
         )
     }
 
