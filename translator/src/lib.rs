@@ -912,6 +912,23 @@ mod android_ffi_tests {
         assert_eq!(summary.image_size, 0x2000);
         assert!(summary.mapped_region_count > 0);
         assert_eq!(summary.imports_bound, 1);
+
+        // The opaque handle owns the mapped image after the load call returns.
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        assert_eq!(runtime.loaded.len(), 1);
+        assert!(runtime.memory.region_count() > 0);
+
+        // A second mapping at the same guest base is rejected without losing
+        // the first image retained by this persistent session.
+        let second_status = unsafe {
+            surroundead_runtime_load_pe(
+                handle, bytes.as_ptr(), bytes.len(), 0x1_4000_0000, &mut summary,
+            )
+        };
+        assert_eq!(second_status, 2);
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        assert_eq!(runtime.loaded.len(), 1);
+        assert!(runtime.memory.region_count() > 0);
         unsafe { surroundead_runtime_destroy(handle) };
     }
 
