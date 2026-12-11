@@ -893,7 +893,7 @@ pub unsafe extern "C" fn surroundead_runtime_load_module_set(
             None => return 2,
         };
         let root_entry = loaded.modules.iter().find(|item| item.name == root_key)
-            .and_then(|item| item.loaded.image.entry_point)
+            .map(|item| item.loaded.image.entry_point)
             .unwrap_or(0);
         let summary = RuntimeModuleSetSummary {
             module_count: loaded.modules.len() as u64,
