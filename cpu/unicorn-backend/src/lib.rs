@@ -194,7 +194,7 @@ mod tests {
         // mov eax, 40 ; add eax, 2
         let code = [0xB8, 40, 0, 0, 0, 0x83, 0xC0, 0x02];
         cpu.write_memory(CODE, &code).unwrap();
-        cpu.run(CODE, CODE + code.len() as u64, 0, 2).unwrap();
+        cpu.run(CODE, CODE + code.len() as u64, 0, 1).unwrap();
         assert_eq!(cpu.gpr(RegisterX86::RAX).unwrap(), 42);
         assert_eq!(cpu.rip().unwrap(), CODE + code.len() as u64);
     }
