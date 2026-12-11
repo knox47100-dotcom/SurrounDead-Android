@@ -446,6 +446,7 @@ class MainActivity : Activity() {
     private external fun nativeCreateRuntime(): Long
     private external fun nativeDestroyRuntime(runtimeHandle: Long)
     private external fun nativeAttemptLoadPe(runtimeHandle: Long, fd: Int, fileSize: Long): String
+    private external fun nativeLoadModuleSet(runtimeHandle: Long, rootName: String, moduleNames: Array<String>, fileDescriptors: IntArray, fileSizes: LongArray): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
