@@ -813,8 +813,8 @@ mod tests {
         services.register(BRIDGE + 16, Win32MemoryService::CrtStrcpyS).unwrap();
         services.register(BRIDGE + 32, Win32MemoryService::CrtStricmp).unwrap();
         let mut memory = stack_memory();
-        memory.map(0x9000, 64, GuestMemoryAccess::READ_WRITE, b"Hi\\0").unwrap();
-        memory.map(0x9100, 64, GuestMemoryAccess::READ_WRITE, b" there\\0").unwrap();
+        memory.map(0x9000, 64, GuestMemoryAccess::READ_WRITE, b"Hi\0").unwrap();
+        memory.map(0x9100, 64, GuestMemoryAccess::READ_WRITE, b" there\0").unwrap();
         let mut cpu = thread();
 
         cpu.gpr[1] = 0x9000;
@@ -823,7 +823,7 @@ mod tests {
         cpu.rip = BRIDGE;
         services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
         assert_eq!(cpu.gpr[0], 0);
-        assert_eq!(memory.read(0x9000, 9), Ok(b"Hi there\\0".to_vec()));
+        assert_eq!(memory.read(0x9000, 9), Ok(b"Hi there\0".to_vec()));
 
         // Insufficient capacity returns ERANGE and clears the destination.
         cpu.gpr[1] = 0x9000;
@@ -834,8 +834,8 @@ mod tests {
         assert_eq!(cpu.gpr[0], 34);
         assert_eq!(memory.read(0x9000, 1), Ok(vec![0]));
 
-        memory.write(0x9000, b"AbC\\0").unwrap();
-        memory.write(0x9100, b"aBc\\0").unwrap();
+        memory.write(0x9000, b"AbC\0").unwrap();
+        memory.write(0x9100, b"aBc\0").unwrap();
         cpu.gpr[1] = 0x9000;
         cpu.gpr[2] = 0x9100;
         cpu.rip = BRIDGE + 32;
