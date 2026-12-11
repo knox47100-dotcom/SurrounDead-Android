@@ -1332,3 +1332,16 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Commits de corrección/pruebas: `23397ebe3018bd302ec1a039a26475bd8d19bf01`, `755b42d268c1d85ff082e1ca0d370c92bc56450e`.
 - Estado CI al registrar: x64 decoder run `48801499039` en ejecución; Android/JNI run `48801499074` en cola; native research run `48801499230` en cola. No afirmar que los nuevos servicios están validados hasta que terminen todos los gates.
 - Contexto de importaciones reales: hay constancia de un inventario de **38 dependencias Windows**, pero no se han recuperado nombres exactos de funciones importadas por el EXE/DLL. Por tanto `memchr` y `strnlen` son cobertura CRT genérica y no se deben presentar como APIs confirmadas del juego.
+
+
+### Bloque 4 — ampliación conjunta de CRT wide y memoria RTL (2026-12-11)
+
+- Se añadieron servicios acotados `wcsnlen`, `wcsncmp` y `RtlCompareMemory` al dispatcher invitado.
+- `wcsnlen` y `wcsncmp` respetan el límite de unidades UTF-16 y leen desde memoria invitada; no convierten punteros invitados en punteros del host.
+- `RtlCompareMemory` devuelve el número de bytes idénticos desde el comienzo de ambos rangos, con longitud máxima validada y lecturas incrementales.
+- Se añadieron bindings para `wcsnlen`/`wcsncmp` de UCRT/MSVCRT y `RtlCompareMemory` de NTDLL, además de pruebas sintéticas de dispatch y resolución.
+- Commits: `9e2dabf89f86c39b3547485fca9a18cbf75862b2`, `b65b9d5b609de37a8c3830bbfa437c66a239bc9e`, `4fb1a67889a8ca2afe9be22e8e48a667621f5f1a`.
+- CI está en ejecución/en cola en runs `48802099190`, `48802098060`, `48802097994`, `48802131045`, `48802131263`, `48802131202` y sus PR checks. No marcar como verificado hasta que terminen.
+- Estas APIs son cobertura general del runtime; no hay evidencia de que SurrounDead importe estas funciones concretas. El inventario de 38 dependencias no contiene los nombres exactos de funciones importadas.
+
+**Siguiente conjunto de trabajo:** completar semántica del loader/imports y servicios de proceso con pruebas; mantener APIs no implementadas en fail-closed. No generar APKs de diagnóstico ni atribuir estos shims a imports reales sin el inventario PE detallado.
