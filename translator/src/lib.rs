@@ -1921,8 +1921,6 @@ mod android_ffi_tests {
 
     #[cfg(feature = "unicorn-backend")]
     #[test]
-    #[cfg(feature = "unicorn-backend")]
-    #[test]
     fn translated_arm64_conditional_branch_preserves_x64_compare_flags() {
         let mut memory = guest_memory::GuestMemory::new();
         memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
@@ -1968,6 +1966,8 @@ mod android_ffi_tests {
         assert_eq!(state.gpr[4], 0x2808);
     }
 
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
     fn translated_arm64_memory_writes_are_committed_to_guest_memory() {
         let mut memory = guest_memory::GuestMemory::new();
         memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
