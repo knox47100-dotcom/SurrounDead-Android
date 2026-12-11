@@ -131,7 +131,31 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
         });
     }
 
-    let is_crt = matches!(dll.as_str(), "ucrtbase.dll" | "msvcrt.dll");
+    // The real SurrounDead image imports the Universal CRT through API-set
+    // contract DLLs (api-ms-win-crt-*) and imports low-level memory routines
+    // from VCRUNTIME140. These contracts must resolve to the same checked
+    // guest CRT services as ucrtbase/msvcrt; treating them as unrelated DLLs
+    // would reject otherwise-supported imports before execution.
+    let is_crt = matches!(
+        dll.as_str(),
+        "ucrtbase.dll"
+            | "msvcrt.dll"
+            | "vcruntime140.dll"
+            | "vcruntime140_1.dll"
+            | "api-ms-win-crt-string-l1-1-0.dll"
+            | "api-ms-win-crt-heap-l1-1-0.dll"
+            | "api-ms-win-crt-convert-l1-1-0.dll"
+            | "api-ms-win-crt-math-l1-1-0.dll"
+            | "api-ms-win-crt-stdio-l1-1-0.dll"
+            | "api-ms-win-crt-utility-l1-1-0.dll"
+            | "api-ms-win-crt-runtime-l1-1-0.dll"
+            | "api-ms-win-crt-locale-l1-1-0.dll"
+            | "api-ms-win-crt-environment-l1-1-0.dll"
+            | "api-ms-win-crt-conio-l1-1-0.dll"
+            | "api-ms-win-crt-filesystem-l1-1-0.dll"
+            | "api-ms-win-crt-time-l1-1-0.dll"
+            | "api-ms-win-crt-multibyte-l1-1-0.dll"
+    );
     if is_crt {
         return Some(match name {
             "memcpy" => Win32MemoryService::Memcpy,
@@ -242,6 +266,22 @@ mod tests {
             process_services.merge_from(first.services()),
             Err(ServiceError::DuplicateBridgeAddress),
         );
+    }
+
+    #[test]
+    fn resolves_surroundead_universal_crt_api_set_and_vcruntime_contracts() {
+        let imports = [
+            named("api-ms-win-crt-string-l1-1-0.dll", "strcmp", 0x100),
+            named("api-ms-win-crt-string-l1-1-0.dll", "wcsncmp", 0x108),
+            named("vcruntime140.dll", "memcpy", 0x110),
+            named("vcruntime140.dll", "memchr", 0x118),
+            named("api-ms-win-crt-runtime-l1-1-0.dll", "memset", 0x120),
+        ];
+        let registry = Win32ImportRegistry::build(&imports).unwrap();
+        assert_eq!(registry.bindings().len(), imports.len());
+        for import in imports {
+            assert!(registry.contains(*registry.bindings().get(&import_key(&import)).unwrap()));
+        }
     }
 
     #[test]
