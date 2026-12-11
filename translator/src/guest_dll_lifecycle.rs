@@ -525,4 +525,31 @@ mod tests {
             &mut memory, &program, 16).unwrap();
         assert!(!lifecycle.thread_is_attached("game.dll", 3));
     }
+    #[test]
+    fn tls_callback_validation_accepts_only_private_return_sentinel() {
+        assert_eq!(
+            validate_tls_callback_stops(
+                "game.dll",
+                vec![DispatchStop::ExternalTarget {
+                    target: GUEST_RETURN_SENTINEL,
+                    steps: 3,
+                }],
+            ),
+            Ok(()),
+        );
+        assert!(matches!(
+            validate_tls_callback_stops(
+                "game.dll",
+                vec![DispatchStop::ExternalTarget {
+                    target: 0x7000_1234,
+                    steps: 2,
+                }],
+            ),
+            Err(GuestDllLifecycleError::UnexpectedDispatchStop {
+                module,
+                stop: DispatchStop::ExternalTarget { target: 0x7000_1234, .. },
+            }) if module == "game.dll"
+        ));
+    }
+
 }
