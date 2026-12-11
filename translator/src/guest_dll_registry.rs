@@ -209,6 +209,25 @@ impl GuestDllRegistry {
             virtual_memory, heaps, gs_base).map(Some).map_err(GuestDllError::Dispatch)
     }
 
+    /// Invoke DllMain with the process-wide import table, VM/heap managers,
+    /// DLL export registry and the calling thread's GS base.
+    pub fn invoke_entry_point_with_full_runtime_and_gs_base(
+        &self, name: &str, program: &GuestProgram, thread: &mut GuestThreadContext,
+        memory: &mut crate::guest_memory::GuestMemory, reason: u32, reserved: u64,
+        budget: u64, services: &crate::win32_services::Win32MemoryServices,
+        virtual_memory: &mut crate::guest_virtual_memory::GuestVirtualMemory,
+        heaps: &mut crate::guest_heap::GuestHeapManager,
+        registry: &GuestDllRegistry, gs_base: u64,
+    ) -> Result<Option<(DispatchStop, bool)>, GuestDllError> {
+        let key = normalize_module(name)?;
+        let module = self.modules.get(&key).ok_or(GuestDllError::UnknownModule(key))?;
+        let Some(entry_point) = module.entry_point else { return Ok(None); };
+        program.run_dll_main_with_full_runtime_and_gs_base(
+            thread, memory, entry_point, module.guest_base, reason, reserved, budget,
+            services, virtual_memory, heaps, registry, gs_base,
+        ).map(Some).map_err(GuestDllError::Dispatch)
+    }
+
     pub fn entry_point(&self, name: &str) -> Result<Option<u64>, GuestDllError> {
         let key = normalize_module(name)?;
         self.modules.get(&key).map(|module| module.entry_point)
