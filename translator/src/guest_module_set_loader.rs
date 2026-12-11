@@ -152,12 +152,12 @@ pub fn load_dependency_closure(
             if tls_rva == 0 || tls_size < 40 {
                 return Err(GuestModuleSetLoadError::Tls(TlsRuntimeError::InvalidRawDataRange));
             }
-            Some(build_tls_thread_template(
+            build_tls_thread_template(
                 &mapped.image, file.guest_base, tls_rva,
                 u32::try_from(module_position + 1)
                     .map_err(|_| GuestModuleSetLoadError::AddressRangeOverflow)?,
                 128, 1024 * 1024,
-            )?)
+            )?
         };
         tls_templates.push(template);
 
