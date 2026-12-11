@@ -1449,3 +1449,14 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se añadieron pruebas sintéticas de dispatch para concatenación, búsqueda de caracteres y comparación wide case-insensitive.
 - Commits: `78557f2b07f882b091d51fc058d824c6f6897bd6`, `2b80321a814d895cd01202eb809212e89ed17b68`, `6473bbb734dd491e48b7c1440f3efa8ffed2770b`, `132c17990b6f8a010efbe1f4eb95535f8f54e577`, `75b84be1a8c55b9079c64bc2eb85d1eb2dd7b329`, `006d658092fc1a62a5cfe0fa22d4f5dc192ac81a`.
 - CI del código ampliado: Android/JNI run `48815686875` en cola al registrar esta nota. No extrapolar los 366 PASS del commit anterior a esta revisión hasta que finalice esta CI.
+
+
+### Bloque 4 — VCRUNTIME string search y CRT character classification (2026-12-11)
+
+- Implementados servicios invitados acotados para `strstr`, `strchr`, `strrchr`, `wcsstr`, `wcschr` y `wcsrchr`; devuelven direcciones del espacio invitado, no punteros host.
+- Añadidos `isspace`, `isupper`, `isxdigit`, `iscntrl`, `isalnum`, `isdigit`, `isalpha`, `isprint`, `toupper`, y las variantes wide `iswupper`, `iswlower`, `iswalnum`, `iswalpha`, `iswspace`, `iswxdigit`, `iswdigit`.
+- Añadidas pruebas de dispatch para búsquedas narrow/wide, clasificación ASCII y conversión a mayúsculas; añadidas pruebas de resolución de imports exactos VCRUNTIME/CRT.
+- Limitación deliberada: las funciones narrow usan clasificación ASCII; las funciones wide usan predicados Unicode de Rust. No se declara compatibilidad completa con locales de Windows/UCRT.
+- Commits de código: `a72066c0840a637ad3d5e0127c93ff53150ca71c`, `3f2cc197b8eab7c811e7f16f42d0601bfccc9043`, `26e2b5985773b56867dc7629bdb51afdaf1ef3c7`, `3dfcf2873f818fb98742df891334478aef83d1ea`, `e72dd874150efe9103e18f8db23e2cc12d417727`, `365470629815dd649723756034aefd52a33a9d79`, `33b7a8e0c17be8e9751563d2d6667d9d92b8d7a4`, `262f513fac1f0cd7101fd2fdd606e1ffc3db8294`, `238b56c3d131a44b8bcf82041ee26dd396735a90`.
+- Snapshot estático: 96/996 imports normales enlazados por el puente; 900 fuera del allowlist. Los 112 delay imports siguen separados.
+- CI de commit `238b56c3...` está pendiente al registrar esta nota: x64 `48817008642`, Android/JNI `48817008636`, native ARM64 `48817008668`.
