@@ -487,7 +487,7 @@ mod tests {
         // Parent function: PUSH_NONVOL RBX at prolog offset 1.
         image[0x80..0x88].copy_from_slice(&[1, 1, 1, 0, 1, 0x30, 0, 0]);
         // Chained fragment: PUSH_NONVOL RSI, followed by CHAININFO to parent.
-        image[0x90..0xA0].copy_from_slice(&[
+        image[0x90..0xA4].copy_from_slice(&[
             0x21, 1, 1, 0, 1, 0x60, 0, 0,
             0x20, 0, 0, 0, 0x60, 0, 0, 0,
         ]);
