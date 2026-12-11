@@ -687,6 +687,41 @@ mod tests {
     }
 
     #[test]
+    fn rtl_copy_move_zero_and_fill_services_obey_guest_memory_contracts() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 60, Win32MemoryService::RtlCopyMemory).unwrap();
+        services.register(BRIDGE + 61, Win32MemoryService::RtlMoveMemory).unwrap();
+        services.register(BRIDGE + 62, Win32MemoryService::RtlZeroMemory).unwrap();
+        services.register(BRIDGE + 63, Win32MemoryService::RtlFillMemory).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 32, GuestMemoryAccess::READ_WRITE, b"abcdefgh0123456789abcdefghijklmn").unwrap();
+        let mut cpu = thread();
+
+        // RtlMoveMemory must preserve overlapping source bytes.
+        cpu.gpr[1] = 0x9001; cpu.gpr[2] = 0x9000; cpu.gpr[8] = 5;
+        services.dispatch_call(BRIDGE + 61, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9000, 6).unwrap(), b"aabcde");
+
+        // RtlCopyMemory uses (destination, source, length).
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9010; cpu.gpr[2] = 0x9000; cpu.gpr[8] = 6;
+        services.dispatch_call(BRIDGE + 60, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9010, 6).unwrap(), b"aabcde");
+
+        // RtlFillMemory uses (destination, length, fill byte).
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9010; cpu.gpr[2] = 3; cpu.gpr[8] = 0x5a;
+        services.dispatch_call(BRIDGE + 63, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9010, 3).unwrap(), vec![0x5a; 3]);
+
+        // RtlZeroMemory uses (destination, length).
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9010; cpu.gpr[2] = 3;
+        services.dispatch_call(BRIDGE + 62, &mut cpu, &mut memory).unwrap();
+        assert_eq!(memory.read(0x9010, 3).unwrap(), vec![0; 3]);
+    }
+
+    #[test]
     fn wide_bounded_crt_and_rtl_compare_services_use_guest_memory() {
         let mut services = Win32MemoryServices::new();
         services.register(BRIDGE + 50, Win32MemoryService::Wcsnlen).unwrap();
