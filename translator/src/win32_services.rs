@@ -313,7 +313,6 @@ impl Win32MemoryServices {
         let destination = thread.gpr[1]; // RCX
         let second = thread.gpr[2]; // RDX
         let third = thread.gpr[8]; // R8
-        let mut output_rdx = None;
         let return_value = match service {
             Win32MemoryService::RtlLookupFunctionEntry => {
                 let registry = unwind_registry.ok_or(ServiceError::UnwindRegistryRequired)?;
@@ -322,7 +321,6 @@ impl Win32MemoryServices {
                         if second != 0 {
                             memory.write_u64(second, image_base)?;
                         }
-                        output_rdx = Some(image_base);
                         Some(function_entry)
                     }
                     None => Some(0),
@@ -1079,7 +1077,6 @@ impl Win32MemoryServices {
 
         thread.stack = next_stack;
         thread.gpr[4] = next_stack.rsp;
-        if let Some(value) = output_rdx { thread.gpr[2] = value; }
         thread.rip = return_address;
         if let Some(value) = return_value {
             thread.gpr[0] = value;
