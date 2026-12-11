@@ -38,6 +38,24 @@ impl From<GuestTlsCallbackError> for GuestDllLifecycleError { fn from(v: GuestTl
 impl From<GuestMemoryError> for GuestDllLifecycleError { fn from(v: GuestMemoryError) -> Self { Self::Memory(v) } }
 
 #[derive(Debug, Default)]
+const GUEST_RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
+
+fn validate_tls_callback_stops(
+    module: &str,
+    stops: Vec<DispatchStop>,
+) -> Result<(), GuestDllLifecycleError> {
+    for stop in stops {
+        match stop {
+            DispatchStop::ExternalTarget { target, .. } if target == GUEST_RETURN_SENTINEL => {}
+            other => return Err(GuestDllLifecycleError::UnexpectedDispatchStop {
+                module: module.to_owned(),
+                stop: other,
+            }),
+        }
+    }
+    Ok(())
+}
+
 pub struct GuestDllLifecycle {
     process_attached: BTreeSet<String>,
     thread_attached: BTreeSet<(String, u32)>,
@@ -145,12 +163,19 @@ impl GuestDllLifecycle {
         let has_tls = tls.module_tls_index(base).is_some();
         if has_tls {
             tebs.attach_module_tls(base, thread.thread_id, tls, memory)?;
-            if let Err(error) = tls.invoke_callbacks_with_full_runtime_and_gs_base(
+            let callback_stops = match tls.invoke_callbacks_with_full_runtime_and_gs_base(
                 base, thread, memory, program, reason, reserved, budget,
                 services, virtual_memory, heaps, registry, gs,
             ) {
+                Ok(stops) => stops,
+                Err(error) => {
+                    let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory);
+                    return Err(error.into());
+                }
+            };
+            if let Err(error) = validate_tls_callback_stops(name, callback_stops) {
                 let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory);
-                return Err(error.into());
+                return Err(error);
             }
         }
         let entry_result = if name.to_ascii_lowercase().ends_with(".exe") {
@@ -175,7 +200,8 @@ impl GuestDllLifecycle {
                     module: name.to_owned(), reason: reason as u32,
                 });
             }
-            Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
+            Some((DispatchStop::ExternalTarget { target, .. }, true)) if target == GUEST_RETURN_SENTINEL => {}
+            None => {}
             Some((stop, true)) => {
                 if has_tls { let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory); }
                 return Err(GuestDllLifecycleError::UnexpectedDispatchStop {
@@ -205,17 +231,19 @@ impl GuestDllLifecycle {
                 Some((_stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected {
                     module: name.to_owned(), reason: reason as u32,
                 }),
-                Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
+                Some((DispatchStop::ExternalTarget { target, .. }, true)) if target == GUEST_RETURN_SENTINEL => {}
+                None => {}
                 Some((stop, true)) => return Err(GuestDllLifecycleError::UnexpectedDispatchStop {
                     module: name.to_owned(), stop,
                 }),
             }
         }
         if has_tls {
-            tls.invoke_callbacks_with_full_runtime_and_gs_base(
+            let callback_stops = tls.invoke_callbacks_with_full_runtime_and_gs_base(
                 base, thread, memory, program, reason, reserved, budget,
                 services, virtual_memory, heaps, registry, gs,
             )?;
+            validate_tls_callback_stops(name, callback_stops)?;
             tebs.detach_module_tls(base, thread.thread_id, tls, memory)?;
         }
         Ok(())
