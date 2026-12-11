@@ -27,8 +27,11 @@ object PakDirectoryIndexProbe {
         val encodedEntryCount: Int,
         val deletedEntryCount: Int,
         val samplePaths: List<String>,
+        val sampleEntryRefs: List<EntryRef>,
         val bytesConsumed: Int
     )
+
+    data class EntryRef(val path: String, val encodedOffset: Int)
 
     private class Reader(private val data: ByteArray) {
         var position = 0
@@ -69,7 +72,10 @@ object PakDirectoryIndexProbe {
         bytes: ByteArray,
         expectedSha1: ByteArray,
         expectedEncodedEntriesSize: Int? = null,
-        expectedEntryCount: Int? = null
+        expectedEntryCount: Int? = null,
+        encodedEntries: ByteArray? = null,
+        compressionMethodCount: Int = 0,
+        expectedArchiveSize: Long? = null
     ): Result? {
         if (bytes.isEmpty() || bytes.size > MAX_DIRECTORY_INDEX_BYTES || expectedSha1.size != 20) return null
         if (!MessageDigest.getInstance("SHA-1").digest(bytes).contentEquals(expectedSha1)) return null
@@ -81,6 +87,7 @@ object PakDirectoryIndexProbe {
             var encodedEntryCount = 0
             var deletedEntryCount = 0
             val samples = ArrayList<String>(MAX_SAMPLE_PATHS)
+            val sampleRefs = ArrayList<EntryRef>(MAX_SAMPLE_PATHS)
             repeat(directories) {
                 val directory = reader.fString()
                 val count = reader.int32()
@@ -103,13 +110,22 @@ object PakDirectoryIndexProbe {
                         if (samples.size < MAX_SAMPLE_PATHS) {
                             val path = if (directory.isEmpty()) filename else "$directory/$filename"
                             samples.add(path)
+                            sampleRefs.add(EntryRef(path, entryOffset))
                         }
                     }
                 }
             }
             require(reader.remaining() == 0)
             if (expectedEntryCount != null) require(encodedEntryCount == expectedEntryCount)
-            Result(directories, totalFiles.toInt(), encodedEntryCount, deletedEntryCount, samples, bytes.size)
+            if (encodedEntries != null) {
+                require(expectedEncodedEntriesSize == encodedEntries.size)
+                require(compressionMethodCount in 0..5)
+                sampleRefs.forEach { ref ->
+                    require(PakEncodedEntryProbe.parse(encodedEntries, ref.encodedOffset,
+                        compressionMethodCount, expectedArchiveSize) != null)
+                }
+            }
+            Result(directories, totalFiles.toInt(), encodedEntryCount, deletedEntryCount, samples, sampleRefs, bytes.size)
         } catch (_: Exception) {
             null
         }
@@ -123,7 +139,10 @@ object PakDirectoryIndexProbe {
         indexSize: Long?,
         indexSha1: ByteArray?,
         encodedEntriesSize: Int,
-        entryCount: Int
+        entryCount: Int,
+        encodedEntries: ByteArray,
+        compressionMethodCount: Int,
+        archiveSize: Long
     ): String {
         if (footer.version != 11L) return "Índice de directorios: solo se admite inicialmente Pak v11."
         if (footer.encryptedIndex != false) return "Índice de directorios: bloqueado porque el índice está cifrado."
@@ -149,7 +168,8 @@ object PakDirectoryIndexProbe {
             return "Índice de directorios: error de lectura ${error.javaClass.simpleName}: ${error.message ?: "sin detalle"}"
         }
         val parsed = parse(bytes, indexSha1, expectedEncodedEntriesSize = encodedEntriesSize,
-            expectedEntryCount = entryCount)
+            expectedEntryCount = entryCount, encodedEntries = encodedEntries,
+            compressionMethodCount = compressionMethodCount, expectedArchiveSize = archiveSize)
             ?: return "Índice de directorios: SHA-1, offsets de entradas o cantidad de registros no coinciden; no se listaron rutas."
         return buildString {
             appendLine("ÍNDICE DE DIRECTORIOS PAK (SOLO METADATOS)")
@@ -159,9 +179,19 @@ object PakDirectoryIndexProbe {
             appendLine("Entradas codificadas válidas: ${parsed.encodedEntryCount}")
             appendLine("Registros eliminados: ${parsed.deletedEntryCount}")
             appendLine("Bytes consumidos: ${parsed.bytesConsumed}/${bytes.size}")
-            appendLine("Muestra de rutas:")
-            parsed.samplePaths.forEach { appendLine(" - $it") }
-            append("No se leyeron registros FPakEntry ni se extrajeron o descomprimieron datos.")
+            appendLine("Muestra de rutas y metadatos FPakEntry:")
+            parsed.sampleEntryRefs.forEach { ref ->
+                val entry = PakEncodedEntryProbe.parse(encodedEntries, ref.encodedOffset,
+                    compressionMethodCount, archiveSize)
+                if (entry == null) {
+                    appendLine(" - ${ref.path}: registro FPakEntry no válido")
+                } else {
+                    appendLine(" - ${ref.path}: offset=${entry.offset}, almacenado=${entry.storedSize}, " +
+                        "descomprimido=${entry.uncompressedSize}, método=${entry.compressionMethodIndex}, " +
+                        "bloques=${entry.compressedBlockCount}, cifrado=${entry.encrypted}")
+                }
+            }
+            append("Se decodificaron metadatos de hasta ${parsed.sampleEntryRefs.size} entradas; no se leyeron payloads ni se extrajeron o descomprimieron datos.")
         }
     }
 }
