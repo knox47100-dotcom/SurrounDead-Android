@@ -6,6 +6,8 @@ pub mod pak_probe;
 pub mod iostore_toc;
 /// Bounded read-only reader for compressed IoStore chunk payloads and UCAS partitions.
 pub mod iostore_reader;
+/// Bounded IoStore chunk reconstruction with fail-closed codec handling.
+pub mod iostore_decode;
 #[rustfmt::skip]
 pub mod arm64;
 pub mod base_reloc;
