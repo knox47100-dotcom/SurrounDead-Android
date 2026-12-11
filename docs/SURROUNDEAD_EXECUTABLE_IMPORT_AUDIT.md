@@ -52,6 +52,7 @@ The Win32 import bridge now recognizes the observed Universal CRT API-set contra
 
 - `strcpy_s`, `wcscpy_s`, `strcat_s`
 - `_stricmp`, `_wcsicmp`, `_strnicmp`
+- `_strdup`/`strdup` and `_wcsdup`/`wcsdup`, allocated from the process guest heap
 
 These are deliberately limited implementations, not a claim of complete MSVC/UCRT compatibility. Unsupported symbols still fail closed; do not silently bind unimplemented APIs to dummy stubs.
 
