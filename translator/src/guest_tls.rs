@@ -173,6 +173,30 @@ impl GuestTlsManager {
         Ok(outcomes)
     }
 
+    /// Invoke callbacks with the full process Win32 service and DLL export context.
+    pub fn invoke_callbacks_with_full_runtime_and_gs_base(
+        &self, module_id: u64, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        program: &GuestProgram, reason: GuestTlsCallbackReason, reserved: u64,
+        budget: u64, services: &crate::win32_services::Win32MemoryServices,
+        virtual_memory: &mut crate::guest_virtual_memory::GuestVirtualMemory,
+        heaps: &mut crate::guest_heap::GuestHeapManager,
+        registry: &crate::guest_dll_registry::GuestDllRegistry, gs_base: u64,
+    ) -> Result<Vec<DispatchStop>, GuestTlsCallbackError> {
+        let attachment = self.attachments.get(&(module_id, thread.thread_id))
+            .ok_or(GuestTlsCallbackError::NotAttached { module_id, thread_id: thread.thread_id })?;
+        let module_base = self.modules.get(&module_id)
+            .ok_or(GuestTlsCallbackError::UnknownModule(module_id))?.image_base;
+        let callbacks = attachment.callback_addresses.clone();
+        let mut outcomes = Vec::with_capacity(callbacks.len());
+        for callback in callbacks {
+            outcomes.push(program.run_tls_callback_with_full_runtime_and_gs_base(
+                thread, memory, callback, module_base, reason as u32, reserved, budget,
+                services, virtual_memory, heaps, registry, gs_base,
+            ).map_err(GuestTlsCallbackError::Dispatch)?);
+        }
+        Ok(outcomes)
+    }
+
     /// Parse the PE TLS data directory from a DLL/EXE file and register its
     /// initialized static-TLS template against an image already mapped in GuestMemory.
     pub fn register_pe_file_module(
