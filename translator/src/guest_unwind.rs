@@ -456,7 +456,8 @@ fn apply_unwind_codes(
                 let displacement = if code.operation == 4 {
                     u64::from(code.extra) * 8
                 } else { u64::from(code.extra) };
-                let address = next.gpr[4].checked_add(displacement)
+                let base = unwind_frame_base(info, next)?;
+                let address = base.checked_add(displacement)
                     .ok_or(GuestUnwindError::AddressOverflow)?;
                 next.gpr[usize::from(code.info)] =
                     memory.read_u64(address).map_err(GuestUnwindError::Memory)?;
@@ -469,7 +470,8 @@ fn apply_unwind_codes(
                 let displacement = if code.operation == 8 {
                     u64::from(code.extra).checked_mul(16).ok_or(GuestUnwindError::AddressOverflow)?
                 } else { u64::from(code.extra) };
-                let address = next.gpr[4].checked_add(displacement)
+                let base = unwind_frame_base(info, next)?;
+                let address = base.checked_add(displacement)
                     .ok_or(GuestUnwindError::AddressOverflow)?;
                 let bytes = memory.read(address, 16).map_err(GuestUnwindError::Memory)?;
                 let mut value = [0u8; 16];
@@ -494,6 +496,16 @@ fn apply_unwind_codes(
         }
     }
     Ok(())
+}
+
+fn unwind_frame_base(info: &UnwindInfo, thread: &GuestThreadContext) -> Result<u64, GuestUnwindError> {
+    if info.frame_register == 0 {
+        return Ok(thread.gpr[4]);
+    }
+    validate_nonvolatile_register(info.frame_register)?;
+    let frame = thread.gpr[usize::from(info.frame_register)];
+    let displacement = u64::from(info.frame_offset) * 16;
+    frame.checked_sub(displacement).ok_or(GuestUnwindError::AddressOverflow)
 }
 
 fn validate_nonvolatile_register(register: u8) -> Result<(), GuestUnwindError> {
