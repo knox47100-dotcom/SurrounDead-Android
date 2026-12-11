@@ -3,7 +3,7 @@ name = "surroundead-unicorn-backend"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-2.0-only"
-description = "Isolated x86-64 CPU backend experiment for the SurrounDead Android runtime"
+description = "Isolated x86-64 and AArch64 CPU execution backends for the SurrounDead Android runtime"
 
 [lib]
 crate-type = ["rlib"]
