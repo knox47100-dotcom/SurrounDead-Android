@@ -20,7 +20,9 @@ pub enum Win32MemoryService {
     Memmove,
     Memset,
     Memcmp,
+    Memchr,
     Strlen,
+    Strnlen,
     Strcmp,
     Strncmp,
     Wcslen,
@@ -217,6 +219,14 @@ impl Win32MemoryServices {
                 }
                 Some(destination)
             }
+            Win32MemoryService::Memchr => {
+                let length = checked_length(third)?;
+                let needle = second as u8;
+                let bytes = memory.read(destination, length)?;
+                Some(bytes.iter().position(|byte| *byte == needle)
+                    .map(|offset| destination.saturating_add(offset as u64))
+                    .unwrap_or(0))
+            }
             Win32MemoryService::Memcmp => {
                 let length = checked_length(third)?;
                 let left = memory.read(destination, length)?;
@@ -228,6 +238,10 @@ impl Win32MemoryServices {
             }
             Win32MemoryService::Strlen => {
                 Some(read_guest_c_string(memory, destination)?.len() as u64)
+            }
+            Win32MemoryService::Strnlen => {
+                let limit = checked_length(second)?;
+                Some(read_guest_c_string_prefix(memory, destination, limit)?.len() as u64)
             }
             Win32MemoryService::Strcmp | Win32MemoryService::Strncmp => {
                 let limit = if service == Win32MemoryService::Strncmp {
@@ -627,6 +641,38 @@ mod tests {
         cpu.gpr[1] = 0xA000; cpu.gpr[2] = 0xB000;
         services.dispatch_call(BRIDGE + 35, &mut cpu, &mut memory).unwrap();
         assert_ne!(cpu.gpr[0], 0);
+    }
+
+    #[test]
+    fn memchr_and_strnlen_are_bounded_to_guest_memory_ranges() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 40, Win32MemoryService::Memchr).unwrap();
+        services.register(BRIDGE + 41, Win32MemoryService::Strnlen).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, b"abc\\0xyzz").unwrap();
+        let mut cpu = thread();
+
+        cpu.gpr[1] = 0x9000;
+        cpu.gpr[2] = b'c' as u64;
+        cpu.gpr[8] = 3;
+        services.dispatch_call(BRIDGE + 40, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0x9002);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000;
+        cpu.gpr[2] = 2;
+        services.dispatch_call(BRIDGE + 41, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 2);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000;
+        cpu.gpr[2] = 6;
+        services.dispatch_call(BRIDGE + 41, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 3);
     }
 
     #[test]
