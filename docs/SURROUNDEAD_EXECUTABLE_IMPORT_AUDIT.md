@@ -83,3 +83,10 @@ Code commit: `e50ed4747ff58dfff670da0d18243a044ce6a34b`. CI is running; do not m
 The transactional module-set loader now pre-maps each supplied PE during its preflight pass, reuses that mapped image for TLS-template extraction, and registers every nonempty validated x64 runtime-function table in a process-set-owned GuestUnwindRegistry before any module pages are committed. The registry is returned in LoadedGuestModuleSet.unwind_registry. This prevents a module set from reaching its mapped state with malformed .pdata/.xdata metadata and makes the validated unwind index available to the next execution integration step.
 
 This is still not complete exception support: the registry is not yet wired into guest exception dispatch, RtlLookupFunctionEntry/RtlVirtualUnwind service calls, language-handler invocation, or the MSVC C++ exception personality. CI for code commit e4f332799d0bc92bfa40603683be12f021bbc447 must pass before treating the change as validated.
+
+
+## Runtime unwind supervisor API (2026-12-11)
+
+The validated guest unwind registry now exposes an RtlLookupFunctionEntry-style lookup returning a copied RUNTIME_FUNCTION and guest image base, plus a supervisor-side RtlVirtualUnwind-style operation that restores supported integer and nonvolatile XMM state transactionally and reports the registered language-handler metadata. The guest execution layer exposes unwind_guest_thread_with_registry so the process-owned registry returned by dependency loading can be consumed by the execution supervisor. This is not yet the Win32 imported-call ABI: guest CONTEXT memory serialization, RtlLookupFunctionEntry pointer return into guest .pdata, RtlVirtualUnwind handler invocation, and MSVC C++ personality/SEH dispatch remain required before claiming full exception compatibility.
+
+The change is covered by tests for function lookup, XMM restoration, handler metadata, and execution-layer consumption. Code commits: 7cad5c7f4a1e4231989df0f355774d90d1e08355 and 122f67f43acd6342320268bc6c84039db0c1d781.
