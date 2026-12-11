@@ -1345,3 +1345,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Estas APIs son cobertura general del runtime; no hay evidencia de que SurrounDead importe estas funciones concretas. El inventario de 38 dependencias no contiene los nombres exactos de funciones importadas.
 
 **Siguiente conjunto de trabajo:** completar semántica del loader/imports y servicios de proceso con pruebas; mantener APIs no implementadas en fail-closed. No generar APKs de diagnóstico ni atribuir estos shims a imports reales sin el inventario PE detallado.
+
+
+### Bloque 4 — corrección detectada por CI en cadenas UTF-16 acotadas (2026-12-11)
+
+- Los primeros tests de la ampliación fallaron en `wide_bounded_crt_and_rtl_compare_services_use_guest_memory`: el helper de lectura UTF-16 devolvía error cuando se agotaba exactamente el límite, aunque `wcsnlen`/`wcsncmp` deben aceptar ese prefijo.
+- Se corrigió el helper para devolver los caracteres leídos al alcanzar el límite; la lectura no acotada sigue rechazando una cadena que no termina dentro del máximo global.
+- Commit de corrección: `2693c778b3e88fb5fdf58eedca38e6ac3aa74621`.
+- CI del commit de corrección: push runs `48802446074` (decoder), `48802442527` (Android/JNI) y `48802442410` (native); PR runs `48802453301`, `48802453202`, `48802453197` y `48802453637`. En el último sondeo seguían en ejecución o cola; no marcar el conjunto como verificado hasta que todos los gates relevantes terminen.
