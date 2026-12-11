@@ -23,6 +23,7 @@ pub mod guest_memory;
 pub mod guest_pe_loader;
 /// Guest DLL export registry with bounded forwarder resolution.
 pub mod guest_dll_registry;
+pub mod guest_execution;
 /// Per-module, per-thread guest static-TLS block allocation and detach lifecycle.
 pub mod guest_tls;
 /// Per-thread guest Windows x64 TEB and TLS-vector memory model.
