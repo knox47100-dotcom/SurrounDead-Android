@@ -1155,10 +1155,12 @@ fn dispatch_rtl_virtual_unwind(
     if context_pointers != 0 {
         return Err(ServiceError::UnsupportedContextPointers);
     }
-    if context_pointer == 0 { return Err(ServiceError::LengthLimitExceeded); }
+    if context_pointer == 0 || establisher_pointer == 0 {
+        return Err(ServiceError::LengthLimitExceeded);
+    }
 
     memory.check_write(context_pointer, X64_CONTEXT_SIZE)?;
-    if establisher_pointer != 0 { memory.check_write(establisher_pointer, 8)?; }
+    memory.check_write(establisher_pointer, 8)?;
     let mut bytes = memory.read(context_pointer, X64_CONTEXT_SIZE)?;
     let mut guest = caller.clone();
     for index in 0..16 {
@@ -1200,10 +1202,8 @@ fn dispatch_rtl_virtual_unwind(
         bytes[offset..offset + 16].copy_from_slice(&guest.ymm[index][..16]);
     }
     memory.write(context_pointer, &bytes)?;
-    if establisher_pointer != 0 {
-        if let Some(establisher) = result.establisher_frame {
-            memory.write_u64(establisher_pointer, establisher)?;
-        }
+    if let Some(establisher) = result.establisher_frame {
+        memory.write_u64(establisher_pointer, establisher)?;
     }
 
     let handler = result.language_handler.filter(|handler| match handler_type {
