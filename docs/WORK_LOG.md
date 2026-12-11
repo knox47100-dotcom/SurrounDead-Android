@@ -1286,3 +1286,12 @@ Next implementation block: integrate the retained module set with ordered DLL pr
 - Commit 20a9ef1b9dd0f3287d5abbbf6b0b9c4098cce3d6 strengthens the test: the first call exhausts its one-instruction budget after NOP, the resume call executes RET and returns to the private sentinel, and subsequent start/resume attempts are rejected. This verifies the bounded C-ABI start/resume state machine against a synthetic image; it does not validate the real game or complete Windows execution.
 - CI status for these newest commits is not yet available from GitHub Actions/status queries. Do not mark the test passing until the host translator tests and Android ARM64/JNI workflow execute on this source revision.
 - Block 3 remains open. Next: inspect CI, fix concrete failures, and add coverage for unresolved external targets during DLL/TLS attach before considering this block ready to close.
+
+
+### CI failure diagnosis and follow-up fixes — Block 3 (2026-12-11)
+
+- The first completed Rust/decoder CI runs for commit 7bb79a151b5fbdc4dc379a2e69e46dfe2b584e52 failed one translator test: the Wcslen fixture encoded each UTF-16 character with three zero bytes (UTF-32-like layout), so the correct Windows UTF-16 routine returned 1 rather than the test's expected 4. The other 352 Rust tests passed in that run; Android/JNI build steps were skipped after the Rust test failure.
+- Commit 7411e8f6324c77c87ff227820f4aa6cf2f43d4a2 corrects the test data to UTF-16LE and compares two distinct wide strings. This corrects the test fixture, not the service implementation.
+- Review of the new start/resume integration test found a real C-ABI reporting bug: resume classified the private return sentinel as an unresolved external target. Commit 9f58551fae84726ffe91ad37019d8d98d3a9ce09 maps that sentinel to the same successful bounded-return status as the initial start call. The test now covers budget exhaustion, resume-to-return, and rejection of repeated calls.
+- Commit eab44bd4f0c56ff0e98bb27d587d8d8e508040f9 restores the lifecycle struct derive after adding the TLS callback validator. Latest workflow runs observed on that revision were queued; later source changes need a fresh CI result before validation.
+- Current state: fixes committed, but latest Rust tests, Android ARM64/JNI build and Android unit tests are still unverified. Block 3 remains open.
