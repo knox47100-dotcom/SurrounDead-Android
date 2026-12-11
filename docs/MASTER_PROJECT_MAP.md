@@ -972,3 +972,9 @@ This is a source-level coordinator, not a complete Windows loader. It still requ
 ## Android game-folder ingestion and PE dependency preflight (2026-12-10/11)
 
 The Android home action now invokes a read-only SAF-backed scanner that recursively finds PE32+ AMD64 EXE/DLL files, parses bounded normal and RVA-based delay-import tables, and reports the executable's reachable DLL closure, duplicate basenames, malformed modules, and dependencies absent from the selected game folder. This is an inventory/preflight connection only. It does not load or execute guest modules, implement missing Windows APIs, start threads, translate the complete x64 ISA, mount Pak content, or render the game. See [WORK_LOG.md](WORK_LOG.md) for commits and current validation status.
+
+
+
+## Rust translator / Android JNI connection (2026-12-11; CI pending)
+
+The Rust crate now exports a bounded C ABI for x64 instruction inventory and is configured as an Android ARM64 static library. Android CMake builds that library with the NDK clang linker and links it into the JNI shared library. The native device report invokes a small decoder smoke sequence to verify the link. CI was updated to build the JNI library without packaging an APK. This verifies only a narrow decoder call path; it does not make the interpreter a complete x64 CPU or execute the game. See [WORK_LOG.md](WORK_LOG.md) for exact commits and CI status.
