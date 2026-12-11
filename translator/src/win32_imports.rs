@@ -102,6 +102,13 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
     let dll = import.dll.to_ascii_lowercase();
     let name = name.as_str();
 
+    if dll == "ntdll.dll" {
+        return match name {
+            "RtlLookupFunctionEntry" => Some(Win32MemoryService::RtlLookupFunctionEntry),
+            _ => None,
+        };
+    }
+
     let is_kernel = matches!(dll.as_str(), "kernel32.dll" | "kernelbase.dll");
     if is_kernel {
         return Some(match name {
@@ -321,6 +328,7 @@ mod tests {
             named("ucrtbase.dll", "wcscmp", 0x128),
             named("ucrtbase.dll", "wcsnlen", 0x130),
             named("ucrtbase.dll", "wcsncmp", 0x138),
+            named("ntdll.dll", "RtlLookupFunctionEntry", 0x138),
             named("ntdll.dll", "RtlCompareMemory", 0x140),
             named("ntdll.dll", "RtlCopyMemory", 0x148),
             named("ntdll.dll", "RtlMoveMemory", 0x150),
