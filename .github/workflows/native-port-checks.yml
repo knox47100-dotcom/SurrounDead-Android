@@ -89,5 +89,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install Android ARM64 Rust standard library
+        run: rustup target add aarch64-linux-android
+      - name: Compile IoStore reader for Android ARM64
+        run: rustc --edition=2021 --target aarch64-linux-android --crate-type lib --emit=metadata tests/iostore_reader_harness.rs -o /tmp/iostore_reader_android.rmeta
       - name: Run IoStore-specific tests
         run: rustc --edition=2021 --test tests/iostore_reader_harness.rs -o /tmp/iostore_reader_tests && /tmp/iostore_reader_tests
