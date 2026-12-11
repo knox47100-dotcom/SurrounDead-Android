@@ -799,6 +799,7 @@ pub unsafe extern "C" fn surroundead_runtime_load_pe(
     }
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let runtime = &mut *(handle as *mut RuntimePeHandle);
+        if !runtime.module_sets.is_empty() { return 1; }
         let bytes = std::slice::from_raw_parts(data, length);
         let loaded = match guest_pe_loader::load_pe_into_guest_with_win32_imports(
             bytes, guest_base, &mut runtime.memory,
@@ -879,6 +880,9 @@ pub unsafe extern "C" fn surroundead_runtime_load_module_set(
             .map(|(name, bytes)| guest_module_set_loader::GuestModuleSource { name, bytes })
             .collect();
         let runtime = &mut *(handle as *mut RuntimePeHandle);
+        // A session owns one coherent address-space load mode. Mixing individual
+        // PE maps with module-set transactions could otherwise overlap guest VA ranges.
+        if !runtime.loaded.is_empty() || !runtime.module_sets.is_empty() { return 1; }
         let (loaded, addresses) = match guest_module_set_loader::load_dependency_closure_auto(
             &graph, &[root], &sources, &mut runtime.memory, 65_536, 0x0000_0001_0000_0000,
         ) {
