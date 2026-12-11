@@ -807,6 +807,43 @@ mod tests {
     }
 
     #[test]
+    fn secure_crt_copy_append_and_casefold_services_are_bounded() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::CrtStrcatS).unwrap();
+        services.register(BRIDGE + 16, Win32MemoryService::CrtStrcpyS).unwrap();
+        services.register(BRIDGE + 32, Win32MemoryService::CrtStricmp).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 64, GuestMemoryAccess::READ_WRITE, b"Hi\\0").unwrap();
+        memory.map(0x9100, 64, GuestMemoryAccess::READ_WRITE, b" there\\0").unwrap();
+        let mut cpu = thread();
+
+        cpu.gpr[1] = 0x9000;
+        cpu.gpr[2] = 64;
+        cpu.gpr[8] = 0x9100;
+        cpu.rip = BRIDGE;
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
+        assert_eq!(memory.read(0x9000, 9), Ok(b"Hi there\\0".to_vec()));
+
+        // Insufficient capacity returns ERANGE and clears the destination.
+        cpu.gpr[1] = 0x9000;
+        cpu.gpr[2] = 4;
+        cpu.gpr[8] = 0x9100;
+        cpu.rip = BRIDGE + 16;
+        services.dispatch_call(BRIDGE + 16, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 34);
+        assert_eq!(memory.read(0x9000, 1), Ok(vec![0]));
+
+        memory.write(0x9000, b"AbC\\0").unwrap();
+        memory.write(0x9100, b"aBc\\0").unwrap();
+        cpu.gpr[1] = 0x9000;
+        cpu.gpr[2] = 0x9100;
+        cpu.rip = BRIDGE + 32;
+        services.dispatch_call(BRIDGE + 32, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
+    }
+
+    #[test]
     fn memset_writes_guest_memory_and_completes_guest_call() {
         let mut services = Win32MemoryServices::new();
         services.register(BRIDGE, Win32MemoryService::Memset).unwrap();
