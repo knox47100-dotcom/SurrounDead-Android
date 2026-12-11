@@ -595,7 +595,8 @@ mod tests {
         services.register(BRIDGE + 35, Win32MemoryService::Wcscmp).unwrap();
         let mut memory = stack_memory();
         memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"hello\0help\0\0\0\0\0\0").unwrap();
-        memory.map(0xA000, 16, GuestMemoryAccess::READ_WRITE, b"h\0\0\0e\0\0\0l\0\0\0p\0\0\0").unwrap();
+        memory.map(0xA000, 16, GuestMemoryAccess::READ_WRITE, b"h\0e\0l\0l\0o\0\0\0").unwrap();
+        memory.map(0xB000, 16, GuestMemoryAccess::READ_WRITE, b"h\0e\0l\0p\0\0\0").unwrap();
         let mut cpu = thread();
 
         cpu.gpr[1] = 0x9000;
@@ -620,12 +621,12 @@ mod tests {
         cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
         cpu.gpr[1] = 0xA000;
         services.dispatch_call(BRIDGE + 34, &mut cpu, &mut memory).unwrap();
-        assert_eq!(cpu.gpr[0], 4);
+        assert_eq!(cpu.gpr[0], 5);
 
         cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
-        cpu.gpr[1] = 0xA000; cpu.gpr[2] = 0xA000;
+        cpu.gpr[1] = 0xA000; cpu.gpr[2] = 0xB000;
         services.dispatch_call(BRIDGE + 35, &mut cpu, &mut memory).unwrap();
-        assert_eq!(cpu.gpr[0], 0);
+        assert_ne!(cpu.gpr[0], 0);
     }
 
     #[test]
