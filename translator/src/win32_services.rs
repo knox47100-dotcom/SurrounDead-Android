@@ -585,6 +585,50 @@ mod tests {
     }
 
     #[test]
+    fn bounded_crt_string_and_memory_comparisons_use_guest_addresses() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 30, Win32MemoryService::Strlen).unwrap();
+        services.register(BRIDGE + 31, Win32MemoryService::Strcmp).unwrap();
+        services.register(BRIDGE + 32, Win32MemoryService::Strncmp).unwrap();
+        services.register(BRIDGE + 33, Win32MemoryService::Memcmp).unwrap();
+        services.register(BRIDGE + 34, Win32MemoryService::Wcslen).unwrap();
+        services.register(BRIDGE + 35, Win32MemoryService::Wcscmp).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"hello\0help\0\0\0\0\0\0").unwrap();
+        memory.map(0xA000, 16, GuestMemoryAccess::READ_WRITE, b"h\0\0\0e\0\0\0l\0\0\0p\0\0\0").unwrap();
+        let mut cpu = thread();
+
+        cpu.gpr[1] = 0x9000;
+        services.dispatch_call(BRIDGE + 30, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 5);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0x9006;
+        services.dispatch_call(BRIDGE + 31, &mut cpu, &mut memory).unwrap();
+        assert!(cpu.gpr[0] > 0); // 'o' > 'h'
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0x9006; cpu.gpr[8] = 3;
+        services.dispatch_call(BRIDGE + 32, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0); // first three bytes match
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0x9006; cpu.gpr[8] = 5;
+        services.dispatch_call(BRIDGE + 33, &mut cpu, &mut memory).unwrap();
+        assert!(cpu.gpr[0] > 0);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0xA000;
+        services.dispatch_call(BRIDGE + 34, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 4);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0xA000; cpu.gpr[2] = 0xA000;
+        services.dispatch_call(BRIDGE + 35, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
+    }
+
+    #[test]
     fn memmove_handles_overlapping_guest_ranges() {
         let mut services = Win32MemoryServices::new();
         services.register(BRIDGE, Win32MemoryService::Memmove).unwrap();
