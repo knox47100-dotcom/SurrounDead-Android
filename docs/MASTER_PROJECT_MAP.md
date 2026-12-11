@@ -1142,3 +1142,13 @@ This component is explicitly separate from the main MIT translator/runtime and c
 
 
 Validation: host CI run `48711745347` passed for the isolated backend's compile and three synthetic tests. An Android ARM64 cross-compilation job was added afterward, but no run result is available yet. No Android JNI/runtime linkage or guest memory/thread state synchronization exists at this checkpoint. Step 1 remains OPEN.
+
+## Latest verified checkpoint — 2026-12-11
+
+**Block 2 complete at the bounded runtime/lifecycle layer.** The C ABI process bootstrap now integrates ordered TLS block attachment, TLS callback dispatch, and dependency-first DLL_PROCESS_ATTACH through `GuestDllLifecycle`; rollback is retained on attach failure. The EXE's AddressOfEntryPoint is deliberately not called using the DllMain ABI. A regression test covers this distinction.
+
+Verified source commits: `e497b4df7901f0453aff3be5f14dd88a8ec2ce75` (lifecycle regression test) and `ea362737be4b98283cf2c6fc0518c122674b64b1` (CI policy). Push checks passed: Android JNI build + translator/Android unit tests `48794050649`; native Android ARM64 compile + host/Python tests `48794039975`; x64 formatting/decoder tests `48794039947`.
+
+The Android CI workflow now builds/tests the JNI library and runs Android unit tests without assembling or uploading any APK. **No diagnostic APK is produced.**
+
+**Still not complete:** the actual SurrounDead executable entry point has not been dispatched; real game TLS callbacks/DllMain have not been validated against the user's PE files; unsupported Win32 imports/instructions remain; there is no renderer, Pak VFS, audio/input integration or playable APK. Next engineering block is controlled EXE entry-point execution with a correct Windows x64 startup frame and explicit fail-closed handling. This checkpoint does not establish game playability or POCO C71 performance.
