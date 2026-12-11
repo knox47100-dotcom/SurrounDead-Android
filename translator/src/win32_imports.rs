@@ -105,6 +105,7 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
     if dll == "ntdll.dll" {
         return match name {
             "RtlLookupFunctionEntry" => Some(Win32MemoryService::RtlLookupFunctionEntry),
+            "RtlVirtualUnwind" => Some(Win32MemoryService::RtlVirtualUnwind),
             "RtlCompareMemory" => Some(Win32MemoryService::RtlCompareMemory),
             "RtlCopyMemory" => Some(Win32MemoryService::RtlCopyMemory),
             "RtlMoveMemory" => Some(Win32MemoryService::RtlMoveMemory),
