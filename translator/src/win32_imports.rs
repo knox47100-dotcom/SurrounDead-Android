@@ -133,6 +133,18 @@ pub fn audit_import_support(imports: &[PeImport]) -> ImportSupportAudit {
     }
 }
 
+/// Audit the complete static import surface of a PE image, including
+/// delay-load imports. Delay-load symbols are not treated as optional: they
+/// still require a real export/service before the corresponding call occurs.
+pub fn audit_image_import_support(
+    normal_imports: &[PeImport],
+    delay_imports: &[PeImport],
+) -> ImportSupportAudit {
+    let combined: Vec<PeImport> = normal_imports.iter()
+        .chain(delay_imports.iter()).cloned().collect();
+    audit_import_support(&combined)
+}
+
 fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
     let ImportedSymbol::Name { name, .. } = &import.symbol else { return None };
     let dll = import.dll.to_ascii_lowercase();
@@ -327,6 +339,22 @@ mod tests {
             symbol: ImportedSymbol::Name { hint: 0, name: name.into() },
             iat_rva: slot,
         }
+    }
+
+    #[test]
+    fn image_import_audit_includes_delay_load_dependencies() {
+        let normal = [named("kernel32.dll", "VirtualAlloc", 0x100)];
+        let delay = [
+            named("XINPUT1_4.dll", "XInputGetState", 0x200),
+            named("libvorbis_64.dll", "ov_open", 0x208),
+        ];
+        let audit = audit_image_import_support(&normal, &delay);
+        assert_eq!(audit.total_unique(), 3);
+        assert_eq!(audit.supported, vec!["kernel32.dll!VirtualAlloc"]);
+        assert_eq!(audit.unsupported, vec![
+            "libvorbis_64.dll!ov_open",
+            "xinput1_4.dll!XInputGetState",
+        ]);
     }
 
     #[test]
