@@ -4,6 +4,8 @@ pub mod control_flow;
 pub mod pak_probe;
 /// Bounded parser for the fixed header of Unreal IoStore .utoc containers.
 pub mod iostore_toc;
+/// Bounded read-only reader for compressed IoStore chunk payloads and UCAS partitions.
+pub mod iostore_reader;
 #[rustfmt::skip]
 pub mod arm64;
 pub mod base_reloc;

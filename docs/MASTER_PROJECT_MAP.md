@@ -1255,3 +1255,8 @@ Commit `11ef57ffcde76df51544be63f95ce58566836811` adds a bounded parser for the 
 ### Block 5 update — IoStore inventory and container pairing
 
 The read-only Python package inspector now validates the fixed 144-byte header of each discovered .utoc and reports its basic metadata and validation problems. It also lists same-stem .ucas candidates, including partition-style suffixes, without reading payloads. Two regression tests cover valid headers/pairing and truncated headers. Commits: ebde7093d8dd8a8e03e83b5eaa66f5235eedc688 and 4d28edfc4e1a04da8c9e6ad70ba784cd3e4a04ca; work-log commit 6a43c52f88f88c31a7af65b47e019826d68a9deb. CI run 1518 is queued; this is not yet verified. No new real-game inventory has been performed, so IoStore presence remains unknown.
+
+
+### Block 5 — Task 1 implementation: partition-aware IoStore payload reads
+
+`translator/src/iostore_reader.rs` connects parsed TOC chunk ranges and compressed-block descriptors to a read-only `.ucas` partition source. It resolves logical offsets into the base `.ucas` and `_sN.ucas` partitions using the TOC partition size, supports block reads spanning a partition boundary, and returns full compressed block payloads plus chunk-overlap ranges for the next decompression stage. It fails closed on absent/truncated partitions, invalid indexes, arithmetic overflow, uncovered chunk ranges and oversized reads. Synthetic tests cover supported paths and failures. It does not decrypt/decompress or decode directory indexes. The supplied SurrounDead inventory reported Pak files but no IoStore pair, so real-game applicability remains unverified; existing Pak support still only probes footer metadata. Task 1 is implementation-complete but remains CI- and real-container-validation-gated.

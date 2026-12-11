@@ -1527,3 +1527,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Commit 4d28edfc4e1a04da8c9e6ad70ba784cd3e4a04ca adds two Python tests: valid version-3 header plus multi-partition filename pairing/read-only behavior, and truncated-header reporting.
 - Validation pending: CI is the source of truth for Python tests and Rust tests; the last observed workflow was queued. No real game folder was re-scanned during this change.
 - This closes the first inventory gap: the inspector can now tell whether actual .utoc files exist and whether matching .ucas names are present. It still does not establish that SurrounDead has IoStore containers until the user's folder is inspected with this updated tool.
+
+
+### Block 5 — Task 1: partition-aware IoStore payload reader (2026-12-11)
+
+- Added `translator/src/iostore_reader.rs`, registered from `translator/src/lib.rs`. It maps each TOC chunk's uncompressed stream range to its compressed blocks and reads each complete compressed block from the correct `.ucas` partition through a read-only random-access source trait. It supports single-file layouts and partitioned layouts using the TOC partition size/count, including blocks crossing a partition boundary.
+- The reader returns compressed block bytes plus per-block chunk-overlap metadata. It does not decrypt or decompress (Task 2). It enforces checked arithmetic, partition-count limits, a 256 MiB per-chunk compressed-read cap, file-length checks, and fail-closed handling of missing/truncated partitions and uncovered ranges.
+- Added synthetic Rust tests for multi-block chunks, partition-boundary reads, missing/truncated partitions, invalid chunk indexes, uncovered ranges, out-of-partition offsets and read caps.
+- The supplied game inventory reported Pak files and no IoStore files; no actual `.utoc/.ucas` pair has been inspected. Thus this completes reusable reader implementation and synthetic coverage, but does not establish that SurrounDead uses IoStore or prove compatibility with its shipped assets. Existing Pak code still probes footer metadata only; actual Pak index parsing is not claimed.
+- CI must run against this commit before Task 1 is called validated. Decryption, decompression, directory-index decoding and VFS integration remain outside Task 1.
