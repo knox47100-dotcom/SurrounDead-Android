@@ -1552,3 +1552,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Commits: ff74c4c2f0be61c085269f9cc7df444539297875 (fixtures), 209a22eb84ed6efa4352d1596209ff5e9f642765 (checklist).
 - Estado de validación: pendiente de observar CI para el commit con las correcciones. No se afirma que el build Android o la suite completa hayan pasado.
 - Límite fundamental que sigue abierto: el dispatcher Android ejecuta el subconjunto x64 interpretado; no ejecuta el código ARM64 producido por el lowering. No se conectará ese camino de forma ficticia ni se declarará un arranque jugable sin una implementación y pruebas reales.
+
+
+## 2026-12-11 — guest RtlLookupFunctionEntry ABI wiring
+
+- Added the ntdll import mapping for `RtlLookupFunctionEntry` and a checked Win32 service implementation backed by the process `GuestUnwindRegistry`.
+- The service returns the guest `RUNTIME_FUNCTION` address inside the mapped `.pdata` table and writes the guest image base through the optional output pointer; it never exposes a host pointer.
+- Added a combined service-dispatch path and routed the dispatcher / loaded-module guest-execution entry point through the same unwind registry retained by the transactional module-set loader.
+- Added a focused service test for lookup, guest pointer identity, and image-base output.
+- This is not full Windows exception support: `RtlVirtualUnwind` guest ABI / CONTEXT serialization, SEH dispatch, MSVC C++ personality handling, remaining import/dependency closure, and real EXE startup validation remain open. Block 4 stays open until those are implemented and tested.
