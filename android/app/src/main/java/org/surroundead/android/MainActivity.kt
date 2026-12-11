@@ -434,7 +434,7 @@ class MainActivity : Activity() {
                         if (!bootstrapResult.startsWith("BOOTSTRAP DEL PROCESO INVITADO COMPLETADO")) {
                             nativeDestroyRuntime(runtimeHandle)
                             runtimeHandle = 0L
-                            bootstrapResult + "\\n\\nLa sesión se cerró para evitar reutilizar un bootstrap fallido. Vuelve a preparar el conjunto PE antes de otro intento."
+                            bootstrapResult + "\n\nLa sesión se cerró para evitar reutilizar un bootstrap fallido. Vuelve a preparar el conjunto PE antes de otro intento."
                         } else {
                             bootstrapResult
                         }
