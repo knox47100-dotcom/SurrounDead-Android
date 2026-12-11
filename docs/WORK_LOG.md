@@ -1421,3 +1421,13 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se añadieron bindings y una prueba que comprueba `logbf(8)=3` y `modff(3.25)` devuelve 0.25 y escribe 3.0 en el puntero invitado.
 - Commits: `623198c0c0f468f00531f89aa0fd8fa4976d8b17`, `a8aaa83b64b3a6dd8cac0320786a5fb144d4057b`, `cc977076e03d97d0cf42b1c024a67ae7f8221c9a`.
 - CI para esta ampliación sigue pendiente. Este bridge cubre solo las funciones listadas; aún no se han implementado todas las 56 importaciones matemáticas ni los detalles completos de errno/fenv/locale de la UCRT.
+
+
+### Bloque 4 — ampliación CRT basada en el inventario completo (2026-12-11)
+
+- El archivo `surroundead_imports_completos.txt` quedó disponible y fue leído completo: contiene nombres de importaciones normales y diferidas del EXE principal. El análisis anterior que decía que solo había nombres de DLL queda superado por este inventario.
+- Se añadieron servicios invitados acotados para `wcscat_s`, `strncpy`, `wcsncpy` y `strncpy_s`; se conectaron al allowlist CRT y se agregó una prueba de dispatch para las variantes de copia/append narrow y wide.
+- Los servicios respetan límites de lectura/escritura de memoria invitada y devuelven códigos EINVAL/ERANGE para los casos cubiertos. No se debe interpretar esto como implementación total de la semántica UCRT, locale o invalid-parameter handlers.
+- Commits de esta ampliación: `f22d4f417cb28b7225b6bdd7ae097e69aa47ed81`, `2fe48506dd62be31ada125ed5e5e3cad45c3942d`, `9a7a32ae29d986ed334b64f17aaf13f06c61b40b`, `832bfb7d7a12c740de7d631dd0e8f9cae3b4d246`, `f832f841f335f32525324c10e4c9cc027a68c5ea`.
+- CI del último commit `f832f841...`: Android/JNI run `48814223875`, x64 inspector `48814223799`, native research `48814223746`; los tres estaban en cola/en ejecución en el último sondeo. No declarar PASS hasta obtener conclusión.
+- Sigue abierto el trabajo principal: cientos de imports Win32/UI, ABI MSVCP140, unwind/SEH, dependencias DLL reales, ejecución integrada del EXE y validación ARM64/dispositivo.
