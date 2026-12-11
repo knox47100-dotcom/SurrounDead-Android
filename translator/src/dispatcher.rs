@@ -355,6 +355,17 @@ impl GuestProgram {
             Some(virtual_memory), Some(heaps), None, Some(registry))
     }
 
+    /// Registry-aware runtime path that also supplies the active thread TEB as GS.
+    pub fn run_with_services_and_runtime_and_dll_registry_and_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        instruction_budget: u64, services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager,
+        registry: &crate::guest_dll_registry::GuestDllRegistry, gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal_with_dll_registry(thread, memory, instruction_budget, Some(services),
+            Some(virtual_memory), Some(heaps), Some(gs_base), Some(registry))
+    }
+
     fn run_internal_with_dll_registry(
         &self,
         thread: &mut GuestThreadContext,
