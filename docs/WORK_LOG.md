@@ -1469,3 +1469,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - `PeImage.runtime_functions` exposes the parsed records for the unwind registry integration stage. Tests cover valid and malformed synthetic directories.
 - This is not full unwind/SEH: registration into the process registry, XMM state integration, language-handler execution, C++ personality routines, and real EXE validation remain open.
 - Code commit: `e50ed4747ff58dfff670da0d18243a044ce6a34b`; CI running at the time of this log update.
+
+
+### Block 4 — unwind metadata pre-registration in PE dependency closure (2026-12-11)
+
+- The transactional module-set loader now maps each dependency during preflight, reuses the mapped image for TLS extraction, and registers nonempty x64 runtime-function tables in a GuestUnwindRegistry before committing any module mappings.
+- LoadedGuestModuleSet retains the validated registry. Malformed .pdata/.xdata therefore fails before the first module is mapped.
+- Code commit: e4f332799d0bc92bfa40603683be12f021bbc447.
+- Still missing: connect this registry to guest exception dispatch and implement/test imported RtlLookupFunctionEntry, RtlVirtualUnwind, MSVC C++ exception personalities and language-handler invocation. This change alone does not make SEH complete.
