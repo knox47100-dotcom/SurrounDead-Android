@@ -1,0 +1,31 @@
+name: Unicorn x64 backend checks
+
+on:
+  push:
+    branches:
+      - "work/**"
+    paths:
+      - "cpu/unicorn-backend/**"
+      - ".github/workflows/unicorn-backend.yml"
+  pull_request:
+    paths:
+      - "cpu/unicorn-backend/**"
+      - ".github/workflows/unicorn-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Build and test isolated x64 CPU backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Unicorn backend
+        run: cargo test --manifest-path cpu/unicorn-backend/Cargo.toml
