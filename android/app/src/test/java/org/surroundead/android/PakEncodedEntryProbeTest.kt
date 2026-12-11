@@ -73,6 +73,14 @@ class PakEncodedEntryProbeTest {
         assertEquals(0, parsed.compressedBlockCount)
     }
 
+    @Test fun rejectsUncompressedEntryWithCompressionBlockSizeBits() {
+        val out = ByteArrayOutputStream()
+        u32(out, flags(method = 0, blocks = 0, blockSizeCode = 1))
+        u32(out, 64)
+        u32(out, 1234)
+        assertNull(PakEncodedEntryProbe.parse(out.toByteArray(), 0, 0, 10_000))
+    }
+
     @Test fun rejectsUnknownCodecAndOutOfArchiveRange() {
         val out = ByteArrayOutputStream()
         u32(out, flags(method = 3))
