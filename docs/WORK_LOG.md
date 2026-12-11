@@ -1518,3 +1518,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Important limitations: directory index is retained as opaque bytes (not decoded to paths yet); no .ucas reads, partition routing, AES decryption, codec decompression, per-chunk metadata decoding, or VFS. The parser does not claim actual SurrounDead compatibility until tested against its real containers.
 - Validation: GitHub workflow file `.github/workflows/native-port-checks.yml` covers `translator/**` and runs host Rust tests plus Android ARM64 cargo check. A workflow run has not yet been observed for this commit; do not mark tests passed until a run reports success.
 - Format cross-checks: r6e/paksmith IoStore TOC format documentation, with its field layout cross-checked against CUE4Parse/retoc. Exact references: https://github.com/r6e/paksmith/blob/main/docs/formats/container/iostore-utoc.md and https://github.com/trumank/retoc.
+
+
+### 2026-12-11 — Block 5 delivery 3: Android/game-folder inventory recognizes IoStore
+
+- Commit ebde7093d8dd8a8e03e83b5eaa66f5235eedc688 extends scripts/inspect_unreal_package.py to inspect only the first 144 bytes of each discovered .utoc, validate basic header fields and report version, chunk/block counts, compression block size, flags, encryption method and bounded errors.
+- The report now lists candidate .ucas companions sharing the TOC stem, including partition-style _sN suffixes. It never reads .ucas payload bytes and does not claim that a matching filename proves a valid partition.
+- Commit 4d28edfc4e1a04da8c9e6ad70ba784cd3e4a04ca adds two Python tests: valid version-3 header plus multi-partition filename pairing/read-only behavior, and truncated-header reporting.
+- Validation pending: CI is the source of truth for Python tests and Rust tests; the last observed workflow was queued. No real game folder was re-scanned during this change.
+- This closes the first inventory gap: the inspector can now tell whether actual .utoc files exist and whether matching .ucas names are present. It still does not establish that SurrounDead has IoStore containers until the user's folder is inspected with this updated tool.
