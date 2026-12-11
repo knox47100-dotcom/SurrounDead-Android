@@ -64,7 +64,6 @@ pub fn run_guest_thread_with_runtime(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::guest_memory::{GuestMemoryAccess, GuestMemoryError};
     use crate::guest_stack::GuestStack;
     use crate::guest_thread::ThreadState;
 
@@ -102,7 +101,5 @@ mod tests {
         assert_eq!(tebs.last_error(3, &memory), Ok(0x1234));
         assert_ne!(tebs.gs_base(3).unwrap(), 0);
         assert_eq!(memory.read_u32(tebs.gs_base(3).unwrap() + 0x68), Ok(0x1234));
-        let _ = GuestMemoryError::UnmappedAddress;
-        let _ = GuestMemoryAccess::READ_WRITE;
     }
 }
