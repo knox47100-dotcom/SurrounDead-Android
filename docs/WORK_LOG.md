@@ -1406,3 +1406,10 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se añadieron bindings y tests de dispatch para sin f64, powf, _finite y acosf. Los servicios implementan un subconjunto escalar de libm; no equivalen a la UCRT completa ni a su comportamiento de locale/errno/excepciones.
 - Commits: `bb6bf52610195cd2b3ec021ea2f2828c28e86e36`, `90d59c50eb6e4abffbc81c099ef3c041c0741760`, `a7d7536a0a578abf851c95aa7891b2463c7fcbd0`, `b6fd4343e6a9a6790202b76c1c91efb1edaef26a`, `bca6a198682ce8db7e6f47286243b96b01576363`, `f3fbe67565153ef20b9a15150fe593512177023a`.
 - CI de esta ampliación sigue pendiente; el último PASS 362/362 corresponde al commit anterior `9570ae2...` y no cubre este código nuevo.
+
+
+### Corrección del fixture de strdup tras CI (2026-12-11)
+
+- El run decoder `48809699357` del commit `9d91fc0...` compiló y ejecutó 363 pruebas: 362 PASS, 1 FAIL. El único fallo fue que el lado esperado del test contenía los dos caracteres `\\0` en vez de un terminador NUL; el resultado real del servicio era correcto.
+- Commit `57a7f946d6cc8c0c073830220c9ca2f96b810c5c`: corregido el fixture esperado.
+- La revisión más reciente que incluye este arreglo y el puente matemático XMM necesita nueva CI antes de validarse.
