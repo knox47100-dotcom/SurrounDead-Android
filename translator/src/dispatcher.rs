@@ -72,6 +72,8 @@ pub enum DispatchError {
     GuestMemory(GuestMemoryError),
     TlsCallbackDidNotReturn { target: u64 },
     InvalidCallbackStack,
+    #[cfg(feature = "unicorn-backend")]
+    TranslatedExecution(&'static str),
 }
 
 impl From<InterpreterError> for DispatchError {
@@ -192,6 +194,54 @@ impl GuestProgram {
         instruction_budget: u64,
     ) -> Result<DispatchStop, DispatchError> {
         self.run_internal(thread, memory, instruction_budget, None, None, None, None)
+    }
+
+    /// Execute exactly one caller-bounded x64 function through the ARM64 translator/backend.
+    /// The function bytes must be wholly contained in the registered executable region and
+    /// terminate in a plain RET. This is an opt-in function entry, not general block dispatch.
+    #[cfg(feature = "unicorn-backend")]
+    pub fn run_translated_function_arm64(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        function_length: usize,
+        instruction_budget: u64,
+        timeout_micros: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        use crate::guest_thread::GuestCpuState;
+        if instruction_budget == 0 || instruction_budget > 100_000 {
+            return Err(DispatchError::TranslatedExecution("invalid translated instruction budget"));
+        }
+        let region = self.region_for(thread.rip)
+            .ok_or(DispatchError::TranslatedExecution("RIP is outside registered executable code"))?;
+        let offset = usize::try_from(thread.rip - region.start)
+            .map_err(|_| DispatchError::TranslatedExecution("guest code offset overflow"))?;
+        let end = offset.checked_add(function_length)
+            .filter(|end| *end <= region.bytes.len())
+            .ok_or(DispatchError::TranslatedExecution("function crosses executable region boundary"))?;
+        let mut state = GuestCpuState {
+            gpr: thread.gpr,
+            rip: thread.rip,
+            rflags: thread.rflags,
+            ymm: thread.ymm,
+            mxcsr: thread.mxcsr,
+            fs_base: thread.fs_base,
+            gs_base: thread.gs_base,
+        };
+        let execution = crate::execute_translated_x64_function_arm64(
+            memory, &mut state, &region.bytes[offset..end], instruction_budget as usize, timeout_micros,
+        ).map_err(DispatchError::TranslatedExecution)?;
+        thread.gpr = state.gpr;
+        thread.rip = state.rip;
+        thread.rflags = state.rflags;
+        thread.ymm = state.ymm;
+        thread.mxcsr = state.mxcsr;
+        thread.fs_base = state.fs_base;
+        thread.gs_base = state.gs_base;
+        Ok(DispatchStop::ExternalTarget {
+            target: execution.return_address,
+            steps: execution.translated_guest_instructions as u64,
+        })
     }
 
     /// Run guest code with an explicit per-thread guest TEB base for GS-relative operands.
@@ -731,6 +781,22 @@ mod tests {
         let mut memory = GuestMemory::new();
         memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory
+    }
+
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
+    fn dispatcher_can_opt_into_real_translated_arm64_function_execution() {
+        let mut program = GuestProgram::new();
+        // mov eax, 42; ret
+        program.add_region(0x4000, vec![0xB8, 0x2A, 0, 0, 0, 0xC3]).unwrap();
+        let mut cpu = thread(0x4000);
+        let mut memory = stack_memory();
+        memory.write_u64(0x8000, 0x5000).unwrap();
+        let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 8, 100_000).unwrap();
+        assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 2 });
+        assert_eq!(cpu.gpr[0], 42);
+        assert_eq!(cpu.gpr[4], 0x8008);
+        assert_eq!(cpu.rip, 0x5000);
     }
 
     #[test]
