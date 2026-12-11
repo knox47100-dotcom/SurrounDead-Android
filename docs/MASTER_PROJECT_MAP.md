@@ -1152,3 +1152,10 @@ Verified source commits: `e497b4df7901f0453aff3be5f14dd88a8ec2ce75` (lifecycle r
 The Android CI workflow now builds/tests the JNI library and runs Android unit tests without assembling or uploading any APK. **No diagnostic APK is produced.**
 
 **Still not complete:** the actual SurrounDead executable entry point has not been dispatched; real game TLS callbacks/DllMain have not been validated against the user's PE files; unsupported Win32 imports/instructions remain; there is no renderer, Pak VFS, audio/input integration or playable APK. Next engineering block is controlled EXE entry-point execution with a correct Windows x64 startup frame and explicit fail-closed handling. This checkpoint does not establish game playability or POCO C71 performance.
+
+
+## 2026-12-11 — Block 3 continuation status
+
+The process-start path now has a bounded EXE entry dispatcher and explicit Android JNI start/resume calls. A review then found that DLL/TLS initialization accepted any external dispatch stop as successful. Commits 939f09666e4e8f4359686f113f7776e9714ce58f and 7b870f1fb69bacf55a1ee772acba305f39b87659 correct this: only the private return sentinel is accepted; unresolved external targets fail closed, and a TLS attach failure releases the attached TLS block. A regression test covers accepted sentinel versus rejected unresolved target.
+
+This hardening is source-complete but awaits CI. Block 3 remains open. Next: add a synthetic end-to-end retained-runtime test covering module-set load, process bootstrap, ordered DLL/TLS attach and EXE entry dispatch. Do not move to Block 4 until the Block 3 integration test and required host/Android CI gates pass. Passing CI still does not mean SurrounDead itself is playable.
