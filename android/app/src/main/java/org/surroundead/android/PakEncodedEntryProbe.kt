@@ -105,7 +105,9 @@ object PakEncodedEntryProbe {
             }
 
             if (method == 0) {
-                require(blockCount == 0 && !encrypted)
+                // The implicit uncompressed method has no compression-block size field.
+                // Reject non-zero block-size bits instead of silently normalizing them.
+                require(blockCount == 0 && !encrypted && blockSizeCode == 0)
                 blockSize = 0
             } else {
                 require(blockCount > 0)
