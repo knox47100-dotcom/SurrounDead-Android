@@ -1585,3 +1585,13 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Added a focused regression test for the x64 CONTEXT register offsets, stack arguments, caller RIP/RSP restoration, and establisher-frame output; added import-resolver coverage.
 - Commit series: 1fa2bfd, f7c9ae8, 1365240, 2c32ffe, 333241f, 8de936c, edf154d.
 - Important limits remain: epilogue/prologue-specific Windows unwinder behavior and ContextPointers are not implemented; the supplied HistoryTable is not consumed; this does not dispatch SEH or MSVC C++ handlers. Existing unwind op coverage is partial. CI for this exact change must pass before the ABI bridge is considered validated, and Block 4 remains open.
+
+
+### Block 5 — Task 1 validation checkpoint (2026-12-11)
+
+- Added identity-based chunk lookup (`find_iostore_chunk_index` / `read_iostore_chunk_by_id`) so callers can resolve the full FIoChunkId rather than relying only on TOC array positions.
+- Focused isolated Rust harness result: workflow run `48826050370`, IoStore test job **PASS** — 13 tests passed, 0 failed. This includes TOC parsing, chunk identity lookup, multi-block reads, partition-boundary reads, truncated/missing partitions, invalid indexes, uncovered ranges and read caps.
+- Android unit-test result: workflow run `48826050370`, Android SAF/unit-test job **PASS** — Gradle `:android:app:testDebugUnitTest` completed successfully, including the new partition-layout tests.
+- Android ARM64 isolated compile result: workflow run `48826435941`, `rustc --target aarch64-linux-android` compile of the standalone IoStore reader harness **PASS**; the same run's focused Rust tests **PASS** and Android unit tests **PASS**.
+- The full translator suite is currently independently blocked by parallel Block 4 edits in `dispatcher.rs` (calls supply 12 arguments to `run_tls_callback_internal`, which now requires 13); a previous full-suite run also showed an unrelated `RtlCompareMemory` resolver test failure. These are not failures in the isolated IoStore reader, and are not changed in this Block 5 task.
+- Scope truth: the supplied SurrounDead inventory reported Pak archives but no `.utoc/.ucas` pair. The repository already has bounded Pak v11 primary-index and directory-index probes; no real game container has been provided/re-scanned with those probes. Task 1 implementation and isolated tests are complete, but compatibility with the game's actual archive version remains unverified until its inventory is run against the user's folder.
