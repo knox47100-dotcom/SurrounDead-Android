@@ -94,7 +94,10 @@ fn discover_guest_module_files<P: GuestModuleFileProvider>(
 
     while let Some(name) = pending.pop_front() {
         if !attempted.insert(name.clone()) { continue; }
-        if files.len() >= MAX_GUEST_MODULE_COUNT {
+        // Count missing external modules too: otherwise an adversarial import
+        // graph could enqueue an unbounded number of absent DLL names while
+        // keeping files.len() small.
+        if attempted.len() > MAX_GUEST_MODULE_COUNT {
             return Err(GuestModuleDiscoveryError::ModuleCountLimit);
         }
         let Some(bytes) = provider.read_module(&name)? else {
