@@ -1759,3 +1759,5 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - Follow-up correctness tests now execute a translated conditional branch and verify x64 ZF/CF restoration. In particular, x86 CF is the inverse of AArch64 C after SUBS/CMP; the bridge now handles that inversion and preserves unmodeled PF/AF bits.
 - CI caught four compile errors in TLS callback wrappers after the unwind-registry parameter was introduced. Fixed all four call sites and forwarded the optional registry into the internal dispatcher in `11d8224b384cb3252b382cdd736ed3f02cfa01f1`.
 - The isolated Unicorn backend CI completed successfully after enabling `arch_aarch64`: both Android ARM64 cross-compilation and backend tests passed on commit `10d44c5a62a71b2d9158045d8153aa2f009225d8`. Translator integration tests and the latest full build remain pending; the earlier inspector run failed on the TLS-wrapper compile error described above.
+
+- Added a translated conditional-branch integration test for `CMP/JE` and x64 ZF/CF restoration (`c8f6a9c`), plus a stable C ABI fallback returning backend-unavailable when the optional CPU feature is disabled (`be77d25`).
