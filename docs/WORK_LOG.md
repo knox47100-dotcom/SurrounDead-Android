@@ -1046,3 +1046,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Run `48707456658` x64 instruction inspector checks: **PASS**.
 - Run `48707456721` Android source tests: still in progress. The Rust x64-to-ARM64 research component tests passed; Android SDK setup was still running. JNI linking and Android unit tests have not yet run.
 - No APK has been packaged. Do not label the Android/JNI stage complete until its remaining workflow steps pass.
+
+
+### Transactional module-set static TLS registration — 2026-12-11
+
+- Commit `ce7815ef13616bb8de4e8728fffcc321e40e2299` adds `GuestTlsManager::register_modules_batch`. It prevalidates module-ID uniqueness, aggregate module capacity, template bounds, and readable+writable TLS index slots before writing any index. It snapshots prior slot values and restores already-written slots if a later write unexpectedly fails. New tests cover all-or-nothing rejection and successful multi-module registration.
+- Commit `16166997e20a7f03a056119e7cd78c0238212e2b` adds `GuestProcessRuntime::register_loaded_module_set_tls`, which consumes the exact retained templates and stable IDs from `LoadedGuestModuleSet` and submits them as one batch. Modules without static TLS are skipped; the method reports the number registered.
+- This is a coordinator API only. It is not yet called by the persistent C ABI runtime or Android JNI session. A real loaded PE TLS index slot must be mapped writable; the existing extraction fixture intentionally tests metadata only and is not a valid writable-slot registration fixture. No TLS callbacks, DllMain or EXE entry point are invoked.
+- CI was queried for the process-bridge commit but no push workflow runs were returned at the time of this log update. Treat this increment as unvalidated until fresh CI completes.
