@@ -82,3 +82,22 @@ El puntero nulo se trata como una cadena inválida. El servicio devuelve cero y 
 
 ### Estado
 Hallazgo estático confirmado siguiendo el dispatch completo. No se modificaron `guest_dll_registry.rs` ni `win32_services.rs` para respetar el trabajo del bloque 4. No se ejecutaron pruebas ni CI para este hallazgo.
+
+
+## Cuarto hallazgo: GetProcAddress omite API Set al seguir forwarders
+
+Archivos auditados:
+- `translator/src/guest_dll_registry.rs`: `get_proc_address_from_guest` delega en `get_proc_address`; este termina llamando a `resolve_name` sin namespace. Existe una ruta separada `resolve_name_from_peb`, pero no se usa desde GetProcAddress.
+- `translator/src/win32_services.rs`: el servicio `GetProcAddress` invoca `get_proc_address_from_guest` y no entrega PEB ni namespace API Set.
+
+### Consecuencia
+Si una exportación solicitada dinámicamente está reenviada a un contrato `api-ms-win-*` o `ext-ms-win-*`, la resolución intenta abrir el nombre del contrato como módulo literal. Aunque el PEB contenga un namespace válido y el host DLL invitado esté registrado, la llamada puede fallar por `UnknownModule`. Esto es distinto de las importaciones estáticas del cargador: afecta a resolución dinámica en tiempo de ejecución.
+
+### Corrección propuesta
+1. Pasar el PEB o una referencia validada al namespace API Set al contexto del servicio GetProcAddress.
+2. Usar `resolve_name_with_api_set` o `resolve_ordinal_with_api_set` para resolver forwarders, preservando el módulo que contiene el forwarder como contexto de alias.
+3. No cargar DLL del host Android; resolver solo contra módulos invitados registrados.
+4. Añadir pruebas para forwarder normal, forwarder API Set por nombre y por ordinal, contrato desconocido y host DLL no registrado.
+
+### Estado
+Hallazgo estático confirmado por la cadena GetProcAddress → `get_proc_address_from_guest` → `get_proc_address` → `resolve_name`. No se modificó código del bloque 4. Sin pruebas/CI para este hallazgo.
