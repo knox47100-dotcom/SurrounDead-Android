@@ -224,7 +224,8 @@ pub fn plan_guest_module_addresses(
         let reserved_size = align_module_size(image_size)?;
         let preferred_end = preferred.checked_add(reserved_size)
             .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
-        let preferred_available = preferred % GUEST_MODULE_GRANULARITY == 0
+        let preferred_available = preferred != 0
+            && preferred % GUEST_MODULE_GRANULARITY == 0
             && preferred_end <= GUEST_MODULE_ADDRESS_LIMIT
             && !overlaps_any(preferred, preferred_end, &reserved);
 
@@ -276,17 +277,19 @@ pub fn load_dependency_closure_auto(
     fallback_base: u64,
 ) -> Result<(LoadedGuestModuleSet, Vec<GuestModuleAddress>), GuestModuleSetLoadError> {
     let addresses = plan_guest_module_addresses(graph, roots, files, fallback_base)?;
-    let by_name: BTreeMap<String, &GuestModuleSource<'_>> = files.iter()
-        .map(|file| (normalize_module_name(file.name).expect("validated during address planning"), file))
-        .collect();
+    let mut by_name: BTreeMap<String, &GuestModuleSource<'_>> = BTreeMap::new();
+    for file in files {
+        by_name.insert(normalize_module_name(file.name)?, file);
+    }
     let mapped_inputs: Vec<GuestModuleFile<'_>> = addresses.iter().map(|address| {
-        let source = by_name.get(&address.name).expect("address plan references supplied source");
-        GuestModuleFile {
+        let source = by_name.get(&address.name)
+            .ok_or_else(|| GuestModuleSetLoadError::MissingImage(address.name.clone()))?;
+        Ok(GuestModuleFile {
             name: source.name,
             bytes: source.bytes,
             guest_base: address.base,
-        }
-    }).collect();
+        })
+    }).collect::<Result<_, GuestModuleSetLoadError>>()?;
     let loaded = load_dependency_closure(
         graph, roots, &mapped_inputs, memory, max_exports_per_module,
     )?;
@@ -360,5 +363,14 @@ mod tests {
         let result = load_dependency_closure(&graph, &["game.exe"], &files, &mut memory, 1000);
         assert!(matches!(result, Err(GuestModuleSetLoadError::DuplicateBase(base)) if base == 0x1_4000_0000));
         assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
+    fn module_address_alignment_is_checked_and_deterministic() {
+        assert_eq!(align_module_address(0x10001), Ok(0x20000));
+        assert_eq!(align_module_size(0x20000), Ok(0x20000));
+        assert_eq!(align_module_address(u64::MAX), Err(GuestModuleSetLoadError::AddressRangeOverflow));
+        assert!(overlaps_any(0x18000, 0x28000, &[(0x20000, 0x30000)]));
+        assert!(!overlaps_any(0x10000, 0x20000, &[(0x20000, 0x30000)]));
     }
 }
