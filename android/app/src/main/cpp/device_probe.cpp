@@ -640,7 +640,7 @@ Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_org_surroundead_android_MainActivity_nativeStartProcess(
+Java_org_surroundead_android_probe_MainActivity_nativeStartProcess(
     JNIEnv* env, jobject, jlong runtimeHandle, jlong instructionBudget) {
     void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
     if (runtime == nullptr || instructionBudget <= 0 || instructionBudget > 10000000)
