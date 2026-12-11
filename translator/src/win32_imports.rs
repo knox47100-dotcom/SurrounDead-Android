@@ -183,6 +183,21 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "_stricmp" => Win32MemoryService::CrtStricmp,
             "_wcsicmp" => Win32MemoryService::CrtWcsicmp,
             "_strnicmp" => Win32MemoryService::CrtStrnicmp,
+            "sin" => Win32MemoryService::CrtSin,
+            "sinf" => Win32MemoryService::CrtSinf,
+            "cos" => Win32MemoryService::CrtCos,
+            "cosf" => Win32MemoryService::CrtCosf,
+            "sqrt" => Win32MemoryService::CrtSqrt,
+            "sqrtf" => Win32MemoryService::CrtSqrtf,
+            "fabs" => Win32MemoryService::CrtFabs,
+            "fabsf" => Win32MemoryService::CrtFabsf,
+            "log" => Win32MemoryService::CrtLog,
+            "logf" => Win32MemoryService::CrtLogf,
+            "exp" => Win32MemoryService::CrtExp,
+            "expf" => Win32MemoryService::CrtExpf,
+            "pow" => Win32MemoryService::CrtPow,
+            "powf" => Win32MemoryService::CrtPowf,
+            "_finite" => Win32MemoryService::CrtFinite,
             _ => return None,
         });
     }
@@ -300,6 +315,10 @@ mod tests {
             named("api-ms-win-crt-string-l1-1-0.dll", "_stricmp", 0x160),
             named("api-ms-win-crt-string-l1-1-0.dll", "_wcsicmp", 0x168),
             named("api-ms-win-crt-string-l1-1-0.dll", "_strnicmp", 0x170),
+            named("api-ms-win-crt-math-l1-1-0.dll", "sin", 0x178),
+            named("api-ms-win-crt-math-l1-1-0.dll", "cosf", 0x180),
+            named("api-ms-win-crt-math-l1-1-0.dll", "pow", 0x188),
+            named("api-ms-win-crt-math-l1-1-0.dll", "_finite", 0x190),
         ];
         let registry = Win32ImportRegistry::build(&imports).unwrap();
         assert_eq!(registry.bindings().len(), imports.len());
