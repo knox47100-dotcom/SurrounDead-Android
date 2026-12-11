@@ -93,7 +93,7 @@ mod tests {
         let mut gpr = [0; 16];
         gpr[4] = 0x8ff8;
         GuestThreadContext {
-            gpr, rip: 0x2000, rflags: 2, last_error: 0x1234,
+            gpr, rip: 0x2000, rflags: 2, ymm: [[0; 32]; 16], mxcsr: 0x1F80, fs_base: 0, gs_base: 0, last_error: 0x1234,
             process_id: 7, thread_id: id,
             stack: GuestStack::new(0x8000, 0x1000, 0x8ff8).unwrap(),
             state: ThreadState::Running, exit_code: None,
