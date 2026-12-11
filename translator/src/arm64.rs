@@ -1005,7 +1005,10 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(short_words, [
-            0x92800010, // MOVN X16, #0
+            0xD29FFFEF, // MOVZ X16, #0xFFFF
+            0xF2BFFFEF, // MOVK X16, #0xFFFF, LSL #16
+            0xF2DFFFEF, // MOVK X16, #0xFFFF, LSL #32
+            0xF2FFFFEF, // MOVK X16, #0xFFFF, LSL #48
             0xD1002084, // SUB X4, X4, #8
             0xF9000090, // STR X16, [X4]
             0xD65F03C0,
@@ -1018,9 +1021,8 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(words, [
-            0xD2800CF0, // MOVZ X16, #0x67
-            0xF2A68ACF, // MOVK X16, #0x3456, LSL #16
-            0xF2C0024F, // MOVK X16, #0x12, LSL #32
+            0xD28ACF10, // MOVZ X16, #0x5678
+            0xF2A24690, // MOVK X16, #0x1234, LSL #16
             0xD1002084, 0xF9000090, 0xD65F03C0,
         ]);
     }
