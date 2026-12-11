@@ -930,8 +930,9 @@ pub struct TranslatedArm64Execution {
 }
 
 /// Execute one bounded x64 function by translating it and running the emitted
-/// AArch64 instructions in the isolated ARM64 CPU backend. This is not the
-/// Windows process dispatcher: only functions ending in plain RET are accepted.
+/// AArch64 instructions in the isolated ARM64 CPU backend. Internal direct
+/// conditional/unconditional branches are supported; execution must eventually
+/// reach a plain RET. This is not automatic whole-process dispatch.
 #[cfg(feature = "unicorn-backend")]
 pub fn execute_translated_x64_function_arm64(
     memory: &mut guest_memory::GuestMemory,
@@ -952,8 +953,11 @@ pub fn execute_translated_x64_function_arm64(
 
     let mut decoder = Decoder::with_ip(64, x64_code, state.rip, DecoderOptions::NONE);
     let mut last = None;
+    let mut last_is_internal_unconditional_branch = false;
     let mut flags_written = false;
     let mut carry_inverted = false;
+    let function_end = state.rip.checked_add(x64_code.len() as u64)
+        .ok_or("translated function address range overflow")?;
     while decoder.can_decode() {
         let instruction = decoder.decode();
         if instruction.is_invalid() {
@@ -969,9 +973,19 @@ pub fn execute_translated_x64_function_arm64(
             _ => {}
         }
         last = Some((instruction.mnemonic(), instruction.op_count()));
+        last_is_internal_unconditional_branch =
+            instruction.mnemonic() == Mnemonic::Jmp
+            && instruction.op_count() == 1
+            && instruction.flow_control() == FlowControl::UnconditionalBranch
+            && matches!(instruction.op0_kind(),
+                iced_x86::OpKind::NearBranch16
+                | iced_x86::OpKind::NearBranch32
+                | iced_x86::OpKind::NearBranch64)
+            && instruction.near_branch_target() >= state.rip
+            && instruction.near_branch_target() < function_end;
     }
-    if last != Some((Mnemonic::Ret, 0)) {
-        return Err("translated execution currently requires a terminal plain RET");
+    if last != Some((Mnemonic::Ret, 0)) && !last_is_internal_unconditional_branch {
+        return Err("translated function must terminate with RET or an internal direct JMP");
     }
 
     let translated = arm64::translate_x64_function_subset(x64_code, state.rip)
