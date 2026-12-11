@@ -1095,3 +1095,12 @@ The input is deliberately not guessed: `apisetschema.dll` is not accepted as tho
 ### SAF/API-set validation hardening (2026-12-11)
 
 The Android SAF bridge reads API-set data through a bounded input stream (maximum 16 MiB), then passes a byte array through JNI. This avoids assuming document-provider descriptors are seekable. A new non-mutating Rust C ABI validator checks the supported API-set v6 namespace before process creation. Invalid or unsupported files return `API_SET_INVALID` without consuming the one-shot process bootstrap or destroying the already loaded PE module set; a different file can be selected without reloading the modules. The Rust validator has valid/malformed/null-input tests. Fresh Android/JNI, Rust, and APK-assembly CI is pending.
+
+
+## 2026-12-11 implementation checkpoint — LEA and Android bootstrap validation
+
+- Guest interpreter commit `29d3f40021874dfb5ec543605bf5dc51bd40eb41` adds bounded 32/64-bit `LEA` execution: base/index/scale/displacement and RIP-relative forms; no guest-memory read is performed. Segment overrides and unsupported destination forms fail closed. Tests cover effective-address semantics, 32-bit zero extension, flags preservation and rejection without partial mutation.
+- LEA CI runs `48709872737` (Android/translator), `48709872745` (x64 inspector), and `48709872758` (native research) were still running/queued when this checkpoint was written. Do not mark the change verified until they finish.
+- Earlier bootstrap/JNI CI runs `48709660880` and `48709656454` had progressed through SDK setup; one was linking the JNI library and the other was running Android unit tests. APK assembly and artifact upload had not completed at the last poll.
+- The JNI/API-set integration remains only a bootstrap attempt. A real compatible API-set namespace dump is still an external prerequisite; the test fixture is not usable game input.
+- No TLS callbacks, DLL attach callbacks, EXE entry point, complete Windows API surface, DirectX/Vulkan renderer, Unreal Pak VFS, audio/input integration or actual game launch are implemented. There is no demonstrated playable APK.
