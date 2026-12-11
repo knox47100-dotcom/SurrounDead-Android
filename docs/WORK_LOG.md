@@ -1277,3 +1277,12 @@ Next implementation block: integrate the retained module set with ordered DLL pr
 - This is fail-closed correctness hardening, not proof of game startup. The new source/test commit still needs formatting, host tests, Android ARM64/JNI compilation and Android unit tests. No APK was generated.
 - The previously observed CI runs for commit 7bb79a151b5fbdc4dc379a2e69e46dfe2b584e52 were still running/queued at the last poll; they do not include these later commits.
 - Next task: add a synthetic end-to-end process-start test that exercises module-set load, process bootstrap, DLL/TLS attach and EXE entry dispatch through the retained runtime handle. Keep unsupported imports/instructions fail-closed. Block 3 remains open.
+
+
+### 2026-12-11 — Block 3: retained-runtime startup/resume regression test
+
+- Commit a24142eb888cf6da7da42d0c8d763ba9e776b083 adds a C-ABI integration test that loads a synthetic PE module set, bootstraps the process/initial thread with a validated API-set namespace, and dispatches the EXE entry point through the retained runtime handle.
+- Commit 9c9c5a98c64669cc17c2292cbc7ff47f1590a2e8 corrects the expected architectural RSP after the synthetic entry returns.
+- Commit 20a9ef1b9dd0f3287d5abbbf6b0b9c4098cce3d6 strengthens the test: the first call exhausts its one-instruction budget after NOP, the resume call executes RET and returns to the private sentinel, and subsequent start/resume attempts are rejected. This verifies the bounded C-ABI start/resume state machine against a synthetic image; it does not validate the real game or complete Windows execution.
+- CI status for these newest commits is not yet available from GitHub Actions/status queries. Do not mark the test passing until the host translator tests and Android ARM64/JNI workflow execute on this source revision.
+- Block 3 remains open. Next: inspect CI, fix concrete failures, and add coverage for unresolved external targets during DLL/TLS attach before considering this block ready to close.
