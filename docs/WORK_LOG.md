@@ -1088,3 +1088,6 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Only failures after valid input reaches process construction consume/close the one-shot runtime session. This avoids wasting large module-set reloads on an incorrect file selection.
 - The Kotlin/C++ signatures now pass a bounded byte array; this is compatible with SAF providers backed by pipes or cloud document streams, unlike `pread` on a non-seekable descriptor.
 - Fresh CI for these commits is running; do not claim this increment passes until the Android JNI build, Kotlin tests, Rust tests and diagnostic APK assembly finish.
+
+
+- Follow-up UI correction: the API-set picker remains visible after an `API_SET_INVALID` response, allowing another file to be selected without rebuilding/reloading the PE module set.
