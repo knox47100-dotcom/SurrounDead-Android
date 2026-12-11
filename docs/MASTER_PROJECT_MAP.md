@@ -1174,3 +1174,8 @@ CI del commit de código `9f58551fae84726ffe91ad37019d8d98d3a9ce09`: x64 decoder
 Este cierre **no** acredita arranque del juego, compatibilidad completa de Windows/Unreal, rendimiento en POCO C71 ni APK jugable. No se empaquetó APK. Continúan pendientes los servicios Win32/Unreal que requiera el juego, el sistema completo de archivos Pak/VFS, renderizado, audio, entrada y pruebas con los binarios originales.
 
 **Siguiente: Bloque 4 — auditoría priorizada de imports y servicios reales requeridos por el ejecutable y sus DLL, seguida de implementación comprobable; mantener el fallo cerrado para APIs aún no implementadas.**
+
+
+### Bloque 4 — estado actual
+
+Se añadieron servicios CRT acotados `memchr` y `strnlen`, con bindings de imports y pruebas. `memchr` lee incrementalmente y se detiene en la primera coincidencia, sin exigir que la cola completa esté mapeada. Commits: `c887224280b5769ac14dc60d08d2aa2e196cf6dd`, `3a469f02473a3951174db089ceb595335bcf951f`, `23397ebe3018bd302ec1a039a26475bd8d19bf01`, `755b42d268c1d85ff082e1ca0d370c92bc56450e`. CI del código más reciente aún pendiente (runs `48801499039`, `48801499074`, `48801499230`). Existe referencia a 38 dependencias Windows en el inventario, pero no se han recuperado nombres exactos de las funciones importadas; no atribuir estos dos servicios al import table real del juego.
