@@ -327,6 +327,7 @@ mod tests {
         };
         let mut cpu = X64Cpu::with_memory_provider(&mut memory).unwrap();
         cpu.run(CODE, CODE + 11, 0, 1).unwrap();
+        drop(cpu);
         assert_eq!(
             u32::from_le_bytes(memory.pages.get(&0x2000).unwrap().bytes[..4].try_into().unwrap()),
             0x1234_5678
