@@ -974,3 +974,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The module set is mapped and retained only. It still does not prepare a full Windows process environment, execute TLS/DllMain or the EXE entry point, translate the complete x64 ISA, or launch Unreal/gameplay.
 
 - Follow-up hardening: the persistent handle now rejects mixing standalone PE loads with module-set transactions, and rejects a second module-set transaction in the same address space. This prevents overlapping mappings and ambiguous ownership until a real multi-process/address-space allocator exists. Latest guard change is awaiting CI.
+
+
+### 2026-12-11 — runtime load-mode isolation regression coverage
+
+- Commit `f33e63ce41cf8ae359822cd22a54e32437513a12`: added an FFI regression test proving a runtime session cannot mix standalone PE mapping with transactional module-set loading, cannot load a second module set into the same guest address space, and preserves the original loaded mode after rejected calls.
+- Android/JNI CI for the SAF bridge revision completed successfully: run `48705694134`, job `149716155632`; the Android JNI library linked with the Rust runtime and Android unit tests both passed. A subsequent docs-only run `48705726151`, job `149716263650`, also completed successfully.
+- The isolation regression test is newly added on top of those CI-verified revisions and still requires a fresh CI run for commit `f33e63c`.
+- Current boundary: SAF discovers and hands the bounded dependency closure to JNI; Rust transactionally maps and retains the module set. There is still no integrated process session owning a populated executable code map, PEB/TEB/TLS initialization, dispatcher state and Win32 service runtime. In particular, do not invoke TLS callbacks, DllMain or the EXE entry point from this state.
+- No APK was packaged and no original game executable was run. Next single task: build a safe, tested bridge from loaded PE section metadata to executable-only GuestProgram regions, then attach process/thread setup behind explicit initialization gates.
