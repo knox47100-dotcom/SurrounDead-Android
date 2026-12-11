@@ -989,3 +989,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - The first isolation-test revision `f33e63ce41cf8ae359822cd22a54e32437513a12` exposed a fixture issue: the standalone PE test attempted to rebase an image that intentionally has no relocation directory, so the loader correctly rejected it. This was a test setup error, not a runtime regression.
 - Corrected the standalone fixture to load at its preferred image base in commit `c10cec288d1d599f6598678a558cb24073719da7`. The corrected commit must pass host tests and Android ARM64 compilation before this regression is considered closed. The earlier failure remains recorded; do not treat it as a pass.
+
+
+### 2026-12-11 — executable-only dispatcher map integration
+
+- Commit `580755360262af77633354fccc1381dbe34316d1` adds an exact mapped-region-size query to checked guest memory; interior addresses are not accepted as region bases.
+- Commit `637985139f299e5a1082b658cc8cbcd3bfbbee25` adds `GuestProgram::from_loaded_images`: it copies only read+execute, non-writable PE mappings into the interpreter map, validates every mapping against its owning image range, requires nonzero PE entry points to land in executable code, and enforces a 128 MiB aggregate executable-byte cap. Tests cover data/header exclusion, invalid entrypoint, image-range escape and budget rejection.
+- Commit `114d1ce709178b758bb082415d33a92661295bce` connects this builder to the persistent Rust module-set session. The runtime retains the dispatcher map alongside mapped modules and import registries; if code-map construction fails, it unloads the whole module set and rejects the transaction. It still does not start guest threads, invoke TLS/DllMain, or call the EXE entry point.
+- CI for the preceding corrected load-mode test passed: commit `c10cec288d1d599f6598678a558cb24073719da7` passed native x64-to-ARM64 compile/tests and inspector tests; the Android source run for that exact commit remained pending at last inspection. CI for the executable-map integration commit `114d1ce` has just been queued and must be checked before considering this increment validated.
+- Memory tradeoff: dispatcher currently owns a bounded copy of executable bytes in addition to guest mapped memory. This is deliberately capped at 128 MiB; it is a bring-up gate, not proof that the full SurrounDead image fits the POCO C71 memory budget.
