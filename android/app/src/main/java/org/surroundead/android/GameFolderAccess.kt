@@ -184,7 +184,8 @@ class GameFolderAccess private constructor(
         private const val PREFS = "surroundead_game_folder"
         private const val TREE_URI = "tree_uri"
         private const val DIRECTORY_MIME = "vnd.android.document/directory"
-        private const val MAX_READ_BYTES = 1024 * 1024
+        internal const val MAX_POSITIONAL_READ = 1024 * 1024
+        private const val MAX_READ_BYTES = MAX_POSITIONAL_READ
 
         /** Call with the URI returned by ACTION_OPEN_DOCUMENT_TREE. */
         fun remember(context: Context, uri: Uri): GameFolderAccess {
