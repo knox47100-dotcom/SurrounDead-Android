@@ -371,6 +371,7 @@ impl GuestProgram {
         virtual_memory: Option<&mut GuestVirtualMemory>,
         heaps: Option<&mut GuestHeapManager>,
         dll_registry: Option<&crate::guest_dll_registry::GuestDllRegistry>,
+        unwind_registry: Option<&crate::guest_unwind::GuestUnwindRegistry>,
     ) -> Result<DispatchStop, DispatchError> {
         const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
         let original = thread.clone();
@@ -538,7 +539,7 @@ impl GuestProgram {
         heaps: Option<&mut GuestHeapManager>,
         gs_base: Option<u64>,
     ) -> Result<DispatchStop, DispatchError> {
-        self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, None)
+        self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, None, None)
     }
 
     pub fn run_with_services_and_runtime_and_dll_registry(
@@ -548,7 +549,7 @@ impl GuestProgram {
         registry: &crate::guest_dll_registry::GuestDllRegistry,
     ) -> Result<DispatchStop, DispatchError> {
         self.run_internal_with_dll_registry(thread, memory, instruction_budget, Some(services),
-            Some(virtual_memory), Some(heaps), None, Some(registry))
+            Some(virtual_memory), Some(heaps), None, Some(registry), None)
     }
 
     /// Registry-aware runtime path that also supplies the active thread TEB as GS.
@@ -559,7 +560,19 @@ impl GuestProgram {
         registry: &crate::guest_dll_registry::GuestDllRegistry, gs_base: u64,
     ) -> Result<DispatchStop, DispatchError> {
         self.run_internal_with_dll_registry(thread, memory, instruction_budget, Some(services),
-            Some(virtual_memory), Some(heaps), Some(gs_base), Some(registry))
+            Some(virtual_memory), Some(heaps), Some(gs_base), Some(registry), None)
+    }
+
+    /// Full guest runtime path with the exact loaded-module unwind registry.
+    pub fn run_with_services_and_runtime_and_dll_registry_and_unwind_registry_and_gs_base(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        instruction_budget: u64, services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager,
+        registry: &crate::guest_dll_registry::GuestDllRegistry,
+        unwind: &crate::guest_unwind::GuestUnwindRegistry, gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal_with_dll_registry(thread, memory, instruction_budget, Some(services),
+            Some(virtual_memory), Some(heaps), Some(gs_base), Some(registry), Some(unwind))
     }
 
     fn run_internal_with_dll_registry(
@@ -597,7 +610,13 @@ impl GuestProgram {
                             if let Some(dll_registry) = dll_registry {
                                 if let Some(virtual_memory) = virtual_memory.as_deref_mut() {
                                     if let Some(heaps) = heaps.as_deref_mut() {
-                                        services.dispatch_call_with_runtime_and_dll_registry(target, thread, memory, virtual_memory, heaps, dll_registry)?;
+                                        if let Some(unwind) = unwind_registry {
+                                            services.dispatch_call_with_runtime_and_dll_registry_and_unwind_registry(
+                                                target, thread, memory, virtual_memory, heaps, dll_registry, unwind,
+                                            )?;
+                                        } else {
+                                            services.dispatch_call_with_runtime_and_dll_registry(target, thread, memory, virtual_memory, heaps, dll_registry)?;
+                                        }
                                     } else {
                                         services.dispatch_call_with_dll_registry(target, thread, memory, dll_registry)?;
                                     }
