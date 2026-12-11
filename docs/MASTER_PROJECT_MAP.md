@@ -184,7 +184,9 @@ Only call this a port when the dedicated APK reads the user's external original 
 
 ## 7. Immediate next task
 
-Replace the root-only SAF-to-JNI mapping path with a bounded recursive SAF-backed module provider feeding the persistent Rust runtime handle. Feed only the root executable and recursively reachable local DLLs, not the whole directory; enforce per-file, aggregate and module-count limits before retaining buffers or mapping guest images. Keep the loaded module set alive for later dispatcher calls. Validate on synthetic fixtures and CI before testing the user's real executable. In parallel only where dependencies permit, verify real Pak metadata through SAF. Record each real-file result and CI run in WORK_LOG.md before advancing.
+The bounded recursive SAF-to-JNI-to-Rust module-set loading block is implemented and CI-validated on the current branch tip (see WORK_LOG.md, “Recursive SAF-to-JNI module-set loading checkpoint”). Do not rebuild this path.
+
+Next block: connect the retained module set to a real guest-process startup transaction: initialize the process/thread runtime, run dependency-ordered TLS callbacks and DllMain through the existing lifecycle coordinator, and provide a bounded initial-thread dispatcher call. Keep execution fail-closed for unsupported instructions/imports and do not call this game startup until a synthetic executable can complete the full load → process bootstrap → DLL attach → entrypoint dispatch sequence. The manual API-set v6 input remains a prerequisite for process bootstrap until a trustworthy source is available. No actual SurrounDead EXE has been validated in this environment.
 
 ## 8. Fixed project rules / update protocol
 
