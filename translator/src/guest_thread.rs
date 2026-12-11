@@ -18,12 +18,45 @@ pub struct GuestThreadContext {
     pub gpr: [u64; 16],
     pub rip: u64,
     pub rflags: u64,
+    /// YMM stores XMM low halves and AVX upper halves.
+    pub ymm: [[u8; 32]; 16],
+    pub mxcsr: u32,
+    /// Windows x64 thread-local segment bases.
+    pub fs_base: u64,
+    pub gs_base: u64,
     pub last_error: u32,
     pub process_id: u32,
     pub thread_id: u32,
     pub stack: GuestStack,
     pub state: ThreadState,
     pub exit_code: Option<u32>,
+}
+
+/// Stable CPU-only state packet shared with the isolated x86-64 backend.
+#[repr(C)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestCpuState {
+    pub gpr: [u64; 16],
+    pub rip: u64,
+    pub rflags: u64,
+    pub ymm: [[u8; 32]; 16],
+    pub mxcsr: u32,
+    pub fs_base: u64,
+    pub gs_base: u64,
+}
+
+impl Default for GuestCpuState {
+    fn default() -> Self {
+        Self {
+            gpr: [0; 16],
+            rip: 0,
+            rflags: 2,
+            ymm: [[0; 32]; 16],
+            mxcsr: 0x1F80,
+            fs_base: 0,
+            gs_base: 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +88,10 @@ impl GuestThreadContext {
             gpr,
             rip: entry_rip,
             rflags: 2,
+            ymm: [[0; 32]; 16],
+            mxcsr: 0x1F80,
+            fs_base: 0,
+            gs_base: 0,
             last_error: 0,
             process_id,
             thread_id,
@@ -62,6 +99,34 @@ impl GuestThreadContext {
             state: ThreadState::Running,
             exit_code: None,
         }
+    }
+
+    /// Export the architectural CPU state for the isolated x86-64 backend.
+    pub fn cpu_state(&self) -> GuestCpuState {
+        GuestCpuState {
+            gpr: self.gpr,
+            rip: self.rip,
+            rflags: self.rflags,
+            ymm: self.ymm,
+            mxcsr: self.mxcsr,
+            fs_base: self.fs_base,
+            gs_base: self.gs_base,
+        }
+    }
+
+    /// Apply a CPU snapshot atomically; validate RSP before changing any state.
+    pub fn apply_cpu_state(&mut self, state: &GuestCpuState) -> Result<(), ThreadExecutionError> {
+        let mut stack = self.stack.clone();
+        stack.set_rsp(state.gpr[4]).map_err(ThreadExecutionError::GuestStack)?;
+        self.gpr = state.gpr;
+        self.rip = state.rip;
+        self.rflags = state.rflags;
+        self.ymm = state.ymm;
+        self.mxcsr = state.mxcsr;
+        self.fs_base = state.fs_base;
+        self.gs_base = state.gs_base;
+        self.stack = stack;
+        Ok(())
     }
 
     /// Evaluate an x86 conditional branch from architectural RFLAGS.
@@ -237,6 +302,36 @@ mod tests {
         assert_eq!(t.add_gpr(0, 1, 24), Err(ThreadExecutionError::Flags(FlagError::InvalidOperandWidth)));
         assert_eq!(t.gpr, [0; 16]);
         assert_eq!(t.rflags, 2);
+    }
+
+    #[test]
+    fn cpu_state_round_trip_preserves_avx_and_segment_registers() {
+        let stack = GuestStack::new(0x1000, 0x1000, 0x2000).unwrap();
+        let mut thread = GuestThreadContext::new(0x1400_1000, stack, 1, 1);
+        let mut state = GuestCpuState::default();
+        state.gpr[4] = 0x1FF0;
+        state.gpr[0] = 0x1122_3344_5566_7788;
+        state.rip = 0x1400_1234;
+        state.rflags = 0x246;
+        state.ymm[0] = [0xA5; 32];
+        state.ymm[15] = [0x5A; 32];
+        state.fs_base = 0x7000_0000;
+        state.gs_base = 0x7100_0000;
+        thread.apply_cpu_state(&state).unwrap();
+        assert_eq!(thread.cpu_state(), state);
+        assert_eq!(thread.stack.rsp, 0x1FF0);
+    }
+
+    #[test]
+    fn invalid_cpu_snapshot_does_not_partially_mutate_thread() {
+        let stack = GuestStack::new(0x1000, 0x1000, 0x2000).unwrap();
+        let mut thread = GuestThreadContext::new(0x1400_1000, stack, 1, 1);
+        let before = thread.clone();
+        let mut invalid = thread.cpu_state();
+        invalid.gpr[0] = 99;
+        invalid.gpr[4] = 0x0FFF;
+        assert!(thread.apply_cpu_state(&invalid).is_err());
+        assert_eq!(thread, before);
     }
 
     #[test]
