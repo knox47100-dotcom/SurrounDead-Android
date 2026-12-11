@@ -864,7 +864,7 @@ mod tests {
         let mut services = Win32MemoryServices::new();
         services.register(BRIDGE, Win32MemoryService::CrtStrdup).unwrap();
         let mut memory = stack_memory();
-        memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"SurrounDead\\0").unwrap();
+        memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"SurrounDead\0").unwrap();
         let mut cpu = thread();
         let mut vm = GuestVirtualMemory::default();
         let mut heaps = GuestHeapManager::new();
