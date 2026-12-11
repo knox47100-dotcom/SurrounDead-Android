@@ -1038,3 +1038,14 @@ The persistent Rust handle now has a separate retained `module_sets` collection 
 ## Android SAF module-closure handoff (2026-12-11)
 
 The existing `RuntimePreflight.scan` dependency closure is now the source for a new MainActivity path: open each reachable PE file read-only through SAF, enforce a 256-module / 256-MiB aggregate input cap, and call `nativeLoadModuleSet` with names, descriptors and sizes. JNI reads the files and invokes Rust's transactional module-set C ABI. All descriptors are closed in `finally`. The older single-root-PE load path is superseded in this preparation flow. Android/JNI CI is pending for the latest C++/Kotlin changes. The mapped set is retained in the runtime, but no process entry point or Unreal code is run.
+
+
+### Runtime integration checkpoint — 2026-12-11
+
+The Android SAF → JNI → Rust transactional dependency-closure path is implemented. Android CI run `48705694134` completed successfully, including the JNI library build linked with the Rust runtime and Android unit tests. The docs-only follow-up run `48705726151` also passed. Commit `f33e63ce41cf8ae359822cd22a54e32437513a12` adds a regression test for exclusive load modes; this exact commit still needs a fresh CI pass.
+
+The runtime now rejects mixed standalone/module-set loads and duplicate module-set loads in a single guest address space. This prevents overlapping/ambiguous session state. The loaded dependency closure and DLL registry remain owned by the runtime handle.
+
+**Not yet integrated:** loaded PE executable sections are not yet converted into a dispatcher GuestProgram; there is no complete process-session owner for PEB/TEB/TLS, thread stack/context and Win32 services; TLS callbacks, DllMain and the EXE entry point remain intentionally uncalled. Therefore this is a validated source/JNI loading milestone, not a runnable Windows process and not a playable SurrounDead port. APK packaging and device launch remain future gates.
+
+**Next engineering task:** derive executable-only code regions from validated PE section metadata and map them into the dispatcher without copying data sections as code. Add fixture tests for section permissions, bounds and entry-point containment before wiring process initialization.
