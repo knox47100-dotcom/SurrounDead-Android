@@ -86,6 +86,141 @@ impl GuestDllLifecycle {
         Ok(())
     }
 
+    /// Process attach variant that routes TLS callbacks and DllMain through
+    /// the same process-wide Win32 dispatcher used by the EXE entry point.
+    pub fn process_attach_with_runtime(
+        &mut self,
+        modules: &[String],
+        registry: &GuestDllRegistry,
+        tls: &mut GuestTlsManager,
+        tebs: &GuestTebManager,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        program: &GuestProgram,
+        instruction_budget: u64,
+        services: &crate::win32_services::Win32MemoryServices,
+        virtual_memory: &mut crate::guest_virtual_memory::GuestVirtualMemory,
+        heaps: &mut crate::guest_heap::GuestHeapManager,
+    ) -> Result<(), GuestDllLifecycleError> {
+        let keys = validate_unique_modules(modules)?;
+        for key in &keys {
+            if self.process_attached.contains(key) {
+                return Err(GuestDllLifecycleError::DuplicateProcessAttach(key.clone()));
+            }
+        }
+        let mut committed: Vec<String> = Vec::with_capacity(keys.len());
+        for key in keys {
+            if let Err(error) = self.attach_one_with_runtime(
+                &key, registry, tls, tebs, thread, memory, program,
+                GuestTlsCallbackReason::ProcessAttach, 1, instruction_budget,
+                services, virtual_memory, heaps,
+            ) {
+                for loaded in committed.iter().rev() {
+                    if self.detach_one_with_runtime(
+                        loaded, registry, tls, tebs, thread, memory, program,
+                        GuestTlsCallbackReason::ProcessDetach, 0, instruction_budget,
+                        services, virtual_memory, heaps,
+                    ).is_ok() {
+                        self.process_attached.remove(loaded);
+                    }
+                }
+                return Err(error);
+            }
+            self.process_attached.insert(key.clone());
+            committed.push(key);
+        }
+        Ok(())
+    }
+
+    fn attach_one_with_runtime(
+        &self, name: &str, registry: &GuestDllRegistry, tls: &mut GuestTlsManager,
+        tebs: &GuestTebManager, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        program: &GuestProgram, reason: GuestTlsCallbackReason, reserved: u64,
+        budget: u64, services: &crate::win32_services::Win32MemoryServices,
+        virtual_memory: &mut crate::guest_virtual_memory::GuestVirtualMemory,
+        heaps: &mut crate::guest_heap::GuestHeapManager,
+    ) -> Result<(), GuestDllLifecycleError> {
+        let base = registry.module_handle(name)?;
+        let gs = tebs.gs_base(thread.thread_id)?;
+        let has_tls = tls.module_tls_index(base).is_some();
+        if has_tls {
+            tebs.attach_module_tls(base, thread.thread_id, tls, memory)?;
+            if let Err(error) = tls.invoke_callbacks_with_runtime_and_gs_base(
+                base, thread, memory, program, reason, reserved, budget,
+                services, virtual_memory, heaps, gs,
+            ) {
+                let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory);
+                return Err(error.into());
+            }
+        }
+        let entry_result = if name.to_ascii_lowercase().ends_with(".exe") {
+            Ok(None)
+        } else {
+            registry.invoke_entry_point_with_runtime_and_gs_base(
+                name, program, thread, memory, reason as u32, reserved, budget,
+                services, virtual_memory, heaps, gs,
+            )
+        };
+        let entry_result = match entry_result {
+            Ok(value) => value,
+            Err(error) => {
+                if has_tls { let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory); }
+                return Err(error.into());
+            }
+        };
+        match entry_result {
+            Some((_stop, false)) => {
+                if has_tls { let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory); }
+                return Err(GuestDllLifecycleError::DllMainRejected {
+                    module: name.to_owned(), reason: reason as u32,
+                });
+            }
+            Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
+            Some((stop, true)) => {
+                if has_tls { let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory); }
+                return Err(GuestDllLifecycleError::UnexpectedDispatchStop {
+                    module: name.to_owned(), stop,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn detach_one_with_runtime(
+        &self, name: &str, registry: &GuestDllRegistry, tls: &mut GuestTlsManager,
+        tebs: &GuestTebManager, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        program: &GuestProgram, reason: GuestTlsCallbackReason, reserved: u64,
+        budget: u64, services: &crate::win32_services::Win32MemoryServices,
+        virtual_memory: &mut crate::guest_virtual_memory::GuestVirtualMemory,
+        heaps: &mut crate::guest_heap::GuestHeapManager,
+    ) -> Result<(), GuestDllLifecycleError> {
+        let base = registry.module_handle(name)?;
+        let gs = tebs.gs_base(thread.thread_id)?;
+        let has_tls = tls.module_tls_index(base).is_some();
+        if !name.to_ascii_lowercase().ends_with(".exe") {
+            match registry.invoke_entry_point_with_runtime_and_gs_base(
+                name, program, thread, memory, reason as u32, reserved, budget,
+                services, virtual_memory, heaps, gs,
+            )? {
+                Some((_stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected {
+                    module: name.to_owned(), reason: reason as u32,
+                }),
+                Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
+                Some((stop, true)) => return Err(GuestDllLifecycleError::UnexpectedDispatchStop {
+                    module: name.to_owned(), stop,
+                }),
+            }
+        }
+        if has_tls {
+            tls.invoke_callbacks_with_runtime_and_gs_base(
+                base, thread, memory, program, reason, reserved, budget,
+                services, virtual_memory, heaps, gs,
+            )?;
+            tebs.detach_module_tls(base, thread.thread_id, tls, memory)?;
+        }
+        Ok(())
+    }
+
     /// Detach in reverse dependency order: DllMain first, then TLS callbacks,
     /// then release the per-thread TLS block and clear the TEB vector slot.
     pub fn process_detach(
