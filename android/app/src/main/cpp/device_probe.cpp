@@ -375,7 +375,7 @@ uint32_t u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
            (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
-std::string attemptPeImageLoad(int fd, jlong suppliedSize) {
+std::string attemptPeImageLoad(void* runtime, int fd, jlong suppliedSize) {
     struct stat st{};
     if (fd < 0 || fstat(fd, &st) != 0)
         return "ERROR: no se pudo consultar el ejecutable.";
@@ -390,16 +390,13 @@ std::string attemptPeImageLoad(int fd, jlong suppliedSize) {
     if (!readExactAt(fd, fileBytes.data(), fileBytes.size(), 0))
         return "ERROR: lectura completa del PE fallida.";
 
-    void* runtime = surroundead_runtime_create();
     if (runtime == nullptr)
-        return "ERROR: no se pudo crear el espacio de memoria invitado Rust.";
+        return "ERROR: la sesión persistente del runtime no está disponible.";
 
     RuntimePeLoadSummary summary{};
     constexpr uint64_t kGuestBase = 0x0000000100000000ULL;
     const int32_t status = surroundead_runtime_load_pe(
         runtime, fileBytes.data(), fileBytes.size(), kGuestBase, &summary);
-    surroundead_runtime_destroy(runtime);
-
     if (status != 0) {
         std::ostringstream error;
         error << "ERROR: el cargador PE Rust rechazó la imagen (estado " << status << "). "
@@ -419,14 +416,27 @@ std::string attemptPeImageLoad(int fd, jlong suppliedSize) {
         << "Importaciones delay resueltas: " << summary.delay_import_count << "\n"
         << "IAT validada: " << (summary.imports_bound ? "sí" : "no") << "\n"
         << "Estado: DETENIDO ANTES DE EJECUTAR.\n"
-        << "El runtime se destruyó al terminar esta prueba; no se ha iniciado el juego.";
+        << "La imagen permanece retenida en la sesión del runtime; todavía no se ejecuta código del juego.";
     return out.str();
 }
 }
 
+extern "C" JNIEXPORT jlong JNICALL
+Java_org_surroundead_android_probe_MainActivity_nativeCreateRuntime(JNIEnv*, jobject) {
+    void* runtime = surroundead_runtime_create();
+    return static_cast<jlong>(reinterpret_cast<intptr_t>(runtime));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_surroundead_android_probe_MainActivity_nativeDestroyRuntime(JNIEnv*, jobject, jlong runtimeHandle) {
+    void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
+    if (runtime != nullptr) surroundead_runtime_destroy(runtime);
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_surroundead_android_probe_MainActivity_nativeAttemptLoadPe(
-    JNIEnv* env, jobject, jint fd, jlong fileSize) {
-    const std::string result = attemptPeImageLoad(fd, fileSize);
+    JNIEnv* env, jobject, jlong runtimeHandle, jint fd, jlong fileSize) {
+    void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
+    const std::string result = attemptPeImageLoad(runtime, fd, fileSize);
     return env->NewStringUTF(result.c_str());
 }
