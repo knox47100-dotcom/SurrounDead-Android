@@ -1361,3 +1361,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se añadieron pruebas agrupadas que validan firmas y orden de argumentos, movimiento con rangos solapados, copia, relleno y puesta a cero sobre memoria invitada.
 - Commits: `2b2a41b356f045aeecb81251e7036a72ad9b6d70` (bindings) y `8f746d4a8611831f6e39226dadecfe7e2aa560ed` (pruebas).
 - El conjunto es cobertura NTDLL genérica del runtime; no se afirma que esas funciones estén en el import table de SurrounDead. CI pendiente para el commit de pruebas.
+
+
+### Bloque 4 — consolidación de memoria RTL y estado real de cierre (2026-12-11)
+
+- El conjunto NTDLL RTL cubre `RtlCopyMemory`, `RtlMoveMemory`, `RtlZeroMemory`, `RtlFillMemory` y `RtlCompareMemory`; las pruebas incluyen solapamiento de origen/destino, copia, relleno y puesta a cero en memoria invitada. Commits `2b2a41b356f045aeecb81251e7036a72ad9b6d70` y `8f746d4a8611831f6e39226dadecfe7e2aa560ed`.
+- CI del conjunto: x64 decoder push run `48803117914` PASS; CPU Unicorn aislado host y cross-compile ARM64 run `48803150079` PASS; inspector Unreal PR run `48803150068` PASS. En el último sondeo, Android/JNI run `48803150152` y native translator/ARM64 job de `48803150068` seguían en ejecución. Unicorn se valida como backend aislado de investigación y no se integra en el APK; la licencia GPL-2.0-only sigue siendo una barrera para integrarlo en el proyecto MIT.
+- No se puede cerrar el Bloque 4: siguen sin implementarse el loader EXE/DLL completo, la ejecución x64 suficiente para el binario real, threads/scheduling/synchronization Windows, servicios de archivos/loader requeridos, unwind/SEH y validación con el EXE/DLL originales. El inventario disponible solo enumera 38 dependencias Windows, sin nombres exactos de funciones importadas, y no se encontró un EXE/DLL ni un informe PE con import table detallado en los archivos accesibles para esta sesión.
+- Por ello no se añadirán más shims Windows al azar ni se afirmará que el bloque está terminado. El siguiente paso determinante es obtener el ejecutable y DLL originales o un informe completo de imports/exports/relocations/TLS/exception directory, y ejecutar el loader contra esos datos. Los servicios CRT/RTL añadidos son cobertura genérica, no imports confirmados del juego.
