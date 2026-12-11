@@ -107,6 +107,12 @@ impl GuestMemory {
         self.regions.get(&base).map(|region| region.access).ok_or(GuestMemoryError::UnmappedAddress)
     }
 
+    /// Return the exact mapped region length for a region base. Interior addresses are rejected.
+    pub fn region_size(&self, base: u64) -> Result<usize, GuestMemoryError> {
+        let region = self.regions.get(&base).ok_or(GuestMemoryError::UnmappedAddress)?;
+        usize::try_from(region.end - base).map_err(|_| GuestMemoryError::AddressOverflow)
+    }
+
     /// Write the old protection output before changing the target region. All
     /// fallible checks happen before either mutation, including when the output
     /// pointer resides inside the region being protected.
