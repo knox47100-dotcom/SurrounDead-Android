@@ -760,6 +760,9 @@ struct RuntimePeHandle {
     memory: guest_memory::GuestMemory,
     loaded: Vec<guest_pe_loader::GuestLoadedPeRuntime>,
     module_sets: Vec<guest_module_set_loader::LoadedGuestModuleSet>,
+    /// Bounded executable-only code map derived from the retained module set.
+    /// It is not a permission to start guest process initialization.
+    program: Option<dispatcher::GuestProgram>,
 }
 
 /// Create an isolated guest address space for the JNI bridge.
@@ -771,6 +774,7 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
             memory: guest_memory::GuestMemory::new(),
             loaded: Vec::new(),
             module_sets: Vec::new(),
+            program: None,
         })) as *mut std::ffi::c_void
     }) {
         Ok(handle) => handle,
@@ -899,6 +903,16 @@ pub unsafe extern "C" fn surroundead_runtime_load_module_set(
         let root_entry = loaded.modules.iter().find(|item| item.name == root_key)
             .map(|item| item.loaded.image.entry_point)
             .unwrap_or(0);
+        let images: Vec<guest_pe_loader::GuestLoadedPeImage> = loaded.modules.iter()
+            .map(|item| item.loaded.image.clone())
+            .collect();
+        let program = match dispatcher::GuestProgram::from_loaded_images(&runtime.memory, &images) {
+            Ok(value) => value,
+            Err(_) => {
+                let _ = guest_module_set_loader::unload_dependency_closure(loaded, &mut runtime.memory);
+                return 2;
+            }
+        };
         let summary = RuntimeModuleSetSummary {
             module_count: loaded.modules.len() as u64,
             cycle_edge_count: loaded.cycle_edges.len() as u64,
@@ -908,6 +922,7 @@ pub unsafe extern "C" fn surroundead_runtime_load_module_set(
             root_image_size: root_image.image_size,
         };
         runtime.module_sets.push(loaded);
+        runtime.program = Some(program);
         std::ptr::write(output, summary);
         0
     }));
@@ -1036,6 +1051,7 @@ mod android_ffi_tests {
         assert_eq!(summary.total_file_bytes, bytes.len() as u64);
         let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
         assert_eq!(runtime.module_sets.len(), 1);
+        assert!(runtime.program.is_some());
         assert_eq!(runtime.module_sets[0].modules.len(), 1);
         assert!(runtime.memory.region_count() > 0);
         unsafe { surroundead_runtime_destroy(handle); }
