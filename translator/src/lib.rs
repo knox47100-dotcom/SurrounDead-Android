@@ -770,6 +770,8 @@ struct RuntimePeHandle {
     /// Explicit Windows guest process/initial-thread structures, created only
     /// after the caller supplies a validated API-set namespace.
     process_runtime: Option<guest_process::GuestProcessRuntime>,
+    /// Retains process/thread DLL notification state for this guest session.
+    dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle,
     process_bootstrap_attempted: bool,
 }
 
@@ -784,6 +786,7 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
             module_sets: Vec::new(),
             program: None,
             process_runtime: None,
+            dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle::new(),
             process_bootstrap_attempted: false,
         })) as *mut std::ffi::c_void
     }) {
@@ -1109,18 +1112,18 @@ pub unsafe extern "C" fn surroundead_runtime_bootstrap_process(
                 return 2;
             }
         };
-        let tls_modules: Vec<u64> = runtime.module_sets[0].modules.iter()
-            .filter(|module| module.tls_template.is_some())
-            .map(|module| module.module_id).collect();
-        let mut attached = 0u64;
-        for module_id in tls_modules {
-            if process.attach_module_tls(module_id, thread_id, &mut runtime.memory).is_err() {
-                let _ = process.destroy_thread(thread_id, &mut runtime.memory);
-                let _ = process.destroy_process(process_id, &mut runtime.memory);
-                return 2;
-            }
-            attached += 1;
+        // TLS blocks, TLS callbacks and DLL_PROCESS_ATTACH must be one ordered
+        // operation. Do not pre-attach TLS here: the lifecycle coordinator owns it.
+        if process.attach_loaded_module_set(
+            &runtime.module_sets[0], &mut runtime.dll_lifecycle, thread_id,
+            &mut runtime.memory, runtime.program.as_ref().expect("program checked above"),
+            100_000,
+        ).is_err() {
+            let _ = process.destroy_thread(thread_id, &mut runtime.memory);
+            let _ = process.destroy_process(process_id, &mut runtime.memory);
+            return 2;
         }
+        let attached = tls_count as u64;
         let thread = match process.thread(thread_id) {
             Some(value) => value,
             None => {
