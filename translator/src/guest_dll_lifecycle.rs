@@ -167,8 +167,16 @@ impl GuestDllLifecycle {
                 return Err(error.into());
             }
         }
-        match registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
-            reason as u32, reserved, budget, gs)? {
+        let entry_result = registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
+            reason as u32, reserved, budget, gs);
+        let entry_result = match entry_result {
+            Ok(value) => value,
+            Err(error) => {
+                if has_tls { let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory); }
+                return Err(error.into());
+            }
+        };
+        match entry_result {
             Some((_stop, false)) => {
                 if has_tls {
                     let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory);
