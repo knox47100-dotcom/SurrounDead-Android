@@ -142,3 +142,8 @@ A further batch adds 22 explicit math services for the exact normal-import names
 The static resolver count consequently moves from **96/996 to 118/996 matched**, leaving **878/996 unmatched** by the current Win32 allowlist. This is not a requirement to write 878 generic stubs: guest DLL export resolution and runtime reachability must be assessed before each import is assigned to a native bridge. The **112 delay imports remain a separate inventory** and are not included in the 118 normal-import matches.
 
 CI for the math batch is running on commit `7656d2044399b937e1f78cae3f0b7913c975a169`; do not treat this source change as validated until Android/JNI, x64 inspector, and native ARM64 workflows finish successfully. No real-game boot or playable APK is implied.
+
+
+### CI update for the expanded math batch
+
+The resolver regression test now includes all 22 added math imports. On the follow-up test commit `d587f2d74edaa7b8e1511d1dff054ed1ae4d3c78`, the x64 instruction inspector workflow completed successfully. The Unreal package inspector job also completed successfully. Android/JNI translator tests and native ARM64 compilation/tests were still running at the latest status check; their result is not yet known.
