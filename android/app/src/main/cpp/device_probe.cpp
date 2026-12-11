@@ -580,22 +580,18 @@ Java_org_surroundead_android_probe_MainActivity_nativeLoadModuleSet(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
-    JNIEnv* env, jobject, jlong runtimeHandle, jint apiSetFd, jlong suppliedSize) {
+    JNIEnv* env, jobject, jlong runtimeHandle, jbyteArray apiSetData) {
     void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
-    if (runtime == nullptr || apiSetFd < 0)
-        return env->NewStringUTF("ERROR: sesión o descriptor API-set inválido.");
-    struct stat st{};
-    if (fstat(apiSetFd, &st) != 0)
-        return env->NewStringUTF("ERROR: no se pudo consultar el volcado API-set.");
-    const uint64_t size = suppliedSize > 0
-        ? static_cast<uint64_t>(suppliedSize) : static_cast<uint64_t>(st.st_size);
-    constexpr uint64_t kMaxApiSetBytes = 16ULL * 1024 * 1024;
-    if (size < 16 || size > kMaxApiSetBytes ||
-        size > static_cast<uint64_t>(std::numeric_limits<size_t>::max()))
+    if (runtime == nullptr || apiSetData == nullptr)
+        return env->NewStringUTF("ERROR: sesión o datos API-set inválidos.");
+    const jsize length = env->GetArrayLength(apiSetData);
+    constexpr jsize kMaxApiSetBytes = 16 * 1024 * 1024;
+    if (length < 16 || length > kMaxApiSetBytes)
         return env->NewStringUTF("ERROR: el volcado API-set debe medir entre 16 bytes y 16 MiB.");
-    std::vector<uint8_t> bytes(static_cast<size_t>(size));
-    if (!readExactAt(apiSetFd, bytes.data(), bytes.size(), 0))
-        return env->NewStringUTF("ERROR: lectura completa del volcado API-set fallida.");
+    std::vector<uint8_t> bytes(static_cast<size_t>(length));
+    env->GetByteArrayRegion(apiSetData, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
+    if (env->ExceptionCheck())
+        return env->NewStringUTF("ERROR: no se pudieron copiar los datos API-set desde Java.");
 
     RuntimeProcessBootstrapSummary summary{};
     const int32_t status = surroundead_runtime_bootstrap_process(
@@ -610,13 +606,13 @@ Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
         return env->NewStringUTF(error.str().c_str());
     }
     std::ostringstream out;
-    out << "BOOTSTRAP DEL PROCESO INVITADO COMPLETADO\n"
-        << "PEB: 0x" << std::hex << summary.peb_base << "\n"
-        << "TEB: 0x" << summary.teb_base << "\n"
-        << "Vector TLS: 0x" << summary.tls_vector_base << "\n"
-        << std::dec << "Módulos TLS estático: " << summary.static_tls_module_count << "\n"
-        << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\n"
-        << "Pila invitada: " << summary.stack_size << " bytes\n"
+    out << "BOOTSTRAP DEL PROCESO INVITADO COMPLETADO\\n"
+        << "PEB: 0x" << std::hex << summary.peb_base << "\\n"
+        << "TEB: 0x" << summary.teb_base << "\\n"
+        << "Vector TLS: 0x" << summary.tls_vector_base << "\\n"
+        << std::dec << "Módulos TLS estático: " << summary.static_tls_module_count << "\\n"
+        << "Bloques TLS asociados: " << summary.attached_tls_block_count << "\\n"
+        << "Pila invitada: " << summary.stack_size << " bytes\\n"
         << "IMPORTANTE: no se ejecutaron TLS callbacks, DllMain ni entry point.";
     return env->NewStringUTF(out.str().c_str());
 }
