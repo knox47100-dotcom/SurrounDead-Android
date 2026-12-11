@@ -1748,7 +1748,7 @@ mod tests {
         services.register(BRIDGE, Win32MemoryService::RtlVirtualUnwind).unwrap();
 
         let mut image = vec![0u8; 0x100];
-        image[0x30..0x34].copy_from_slice(&[1, 0, 0, 0]); // leaf UNWIND_INFO
+        image[0x30..0x38].copy_from_slice(&[9, 0, 0, 0, 0x50, 0, 0, 0]); // EHANDLER UNWIND_INFO
         let pdata = [
             0x10, 0, 0, 0, 0x20, 0, 0, 0, 0x30, 0, 0, 0,
         ];
@@ -1773,7 +1773,7 @@ mod tests {
         memory.write_u64(0x8028, 0x9800).unwrap(); // sixth argument: EstablisherFrame*
 
         let mut cpu = thread();
-        cpu.gpr[1] = 0; // UNW_FLAG_NHANDLER
+        cpu.gpr[1] = 1; // UNW_FLAG_EHANDLER
         cpu.gpr[2] = 0x100000;
         cpu.gpr[8] = 0x100012;
         cpu.gpr[9] = 0x100080;
@@ -1785,7 +1785,7 @@ mod tests {
         assert_eq!(context_u64(&updated, 0x78), 0x1111);
         assert_eq!(context_u64(&updated, 0x80), 0x2222);
         assert_eq!(memory.read_u64(0x9800), Ok(0x7800));
-        assert_eq!(cpu.gpr[0], 0); // no language handler requested
+        assert_eq!(cpu.gpr[0], 0x100050); // guest language-handler address
         assert_eq!(cpu.rip, 0x1234); // bridge returns to the guest caller
     }
 
