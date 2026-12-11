@@ -861,3 +861,15 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Tightened the recursive discovery budget so the 256-module cap counts every distinct normalized dependency name attempted, including absent external DLLs. Previously the cap counted only files successfully returned by the provider, allowing a graph with many missing imports to grow the pending/attempted sets beyond the intended module limit.
 - This is a defensive correctness fix in the discovery boundary; it does not change the supported Windows API set or claim runtime execution.
 - Source commit: `32e338cd7f051aeef8915bb2b138b32f630479c1`. CI is queued/in progress and must pass before this change is considered validated.
+
+
+## 120. SAF-to-JNI-to-Rust PE image loader bridge (2026-12-11)
+
+- Added a stable C ABI around the existing Rust GuestMemory and load_pe_into_guest_with_win32_imports path. The opaque handle owns guest memory and retains the Win32 import registry while loaded images exist; the C ABI returns guest base, entry point, image size, mapped-region count and import counts. Invalid arguments and unsupported imports fail closed; panics are caught at the FFI boundary.
+- Added synthetic PE32+ FFI tests for successful image mapping and invalid-input rejection.
+- Replaced the C++ probe's manual PE section-copy simulation with a call into the Rust PE loader. The JNI path reads the selected file descriptor with a 256 MiB cap, passes the existing file bytes into Rust, and reports actual GuestMemory mapping and checked import binding. It does not call the entry point or execute guest code.
+- Connected MainActivity.startRuntimePreflight to pass the discovered root executable's SAF-backed read-only descriptor into the JNI/Rust loader after dependency inventory.
+- Source commits: Rust C ABI 99ed63419d6181633a7125496e026d464cd645a8, FFI tests 0dd50ad8155bb7dfa099ec50e0cdb2139052ad90, C++ JNI bridge f6a5eba9dc028182274608a47ff2f105848d0c73, bool ABI correction 77c59bdc2846ebd5d42075d3c7d9d20512243703, SAF activity integration 1ed06c5931a16d31eede446ce2c5aa2c0fa51480.
+- CI checkpoint at recording time: x64 instruction inspector run 48687539511 passed; Android/translator run 48687539534, native research run 48687539538, C++ JNI Android run 48687506023, and SAF activity Android run 48687594522 were still in progress. Do not claim the Android build or Rust FFI tests passed until their jobs finish.
+- Limitations: the runtime handle is currently created and destroyed within the PE-load probe, so the mapped image is not retained for a later dispatcher call. This path loads only the root executable; it does not yet provide recursive SAF-backed DLL bytes to GuestModuleFileProvider, invoke DLL TLS/DllMain lifecycle, or execute the PE entry point. It is a real Rust loader integration milestone, not game startup or a playable port.
+- Next task: implement a bounded SAF-backed recursive module provider that supplies dependency files to discover_and_load_guest_modules without copying the entire game folder or exceeding the POCO C71 memory budget. Keep unresolved system DLL imports fail-closed until their services are implemented.
