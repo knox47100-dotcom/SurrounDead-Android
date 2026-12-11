@@ -774,6 +774,7 @@ struct RuntimePeHandle {
     dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle,
     process_bootstrap_attempted: bool,
     process_start_attempted: bool,
+    initial_thread_id: Option<u32>,
 }
 
 /// Create an isolated guest address space for the JNI bridge.
@@ -790,6 +791,7 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
             dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle::new(),
             process_bootstrap_attempted: false,
             process_start_attempted: false,
+            initial_thread_id: None,
         })) as *mut std::ffi::c_void
     }) {
         Ok(handle) => handle,
@@ -1147,6 +1149,7 @@ pub unsafe extern "C" fn surroundead_runtime_bootstrap_process(
             attached_tls_block_count: attached,
         });
         runtime.process_runtime = Some(process);
+        runtime.initial_thread_id = Some(thread_id);
         0
     }));
     result.unwrap_or(3)
@@ -1195,17 +1198,11 @@ pub unsafe extern "C" fn surroundead_runtime_start_process(
             .map(|module| module.loaded.image.entry_point)
             .filter(|entry| *entry != 0);
         let Some(entry) = entry else { return 1; };
+        let guest_thread_id = match runtime.initial_thread_id {
+            Some(value) => value,
+            None => return 1,
+        };
         let process = runtime.process_runtime.as_mut().expect("checked above");
-        let thread_id = process.thread_count();
-        // The initial thread is the sole thread created by bootstrap. Its ID is
-        // retained in the guest context rather than inferred from host state.
-        let guest_thread_id = process.thread(thread_id as u32).map(|thread| thread.context.thread_id)
-            .or_else(|| {
-                // Thread identifiers are caller supplied; locate the sole
-                // thread through the process bootstrap's retained TEB mapping.
-                (1..=u32::MAX).find(|id| process.thread(*id).is_some())
-            });
-        let Some(guest_thread_id) = guest_thread_id else { return 1; };
         let Some(thread) = process.thread_mut(guest_thread_id) else { return 1; };
         let gs_base = thread.teb.teb_base;
         let program = runtime.program.as_ref().expect("checked above");
