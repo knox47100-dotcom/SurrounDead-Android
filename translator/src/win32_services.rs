@@ -19,6 +19,12 @@ pub enum Win32MemoryService {
     Memcpy,
     Memmove,
     Memset,
+    Memcmp,
+    Strlen,
+    Strcmp,
+    Strncmp,
+    Wcslen,
+    Wcscmp,
     RtlCopyMemory,
     RtlMoveMemory,
     RtlZeroMemory,
@@ -211,6 +217,48 @@ impl Win32MemoryServices {
                 }
                 Some(destination)
             }
+            Win32MemoryService::Memcmp => {
+                let length = checked_length(third)?;
+                let left = memory.read(destination, length)?;
+                let right = memory.read(second, length)?;
+                let difference = left.iter().zip(right.iter())
+                    .find_map(|(a, b)| (a != b).then_some(i32::from(*a) - i32::from(*b)))
+                    .unwrap_or(0);
+                Some((difference as i64) as u64)
+            }
+            Win32MemoryService::Strlen => {
+                Some(read_guest_c_string(memory, destination)?.len() as u64)
+            }
+            Win32MemoryService::Strcmp | Win32MemoryService::Strncmp => {
+                let limit = if service == Win32MemoryService::Strncmp {
+                    checked_length(third)?
+                } else { MAX_MEMORY_SERVICE_BYTES };
+                let left = read_guest_c_string_bounded(memory, destination, limit)?;
+                let right = read_guest_c_string_bounded(memory, second, limit)?;
+                let mut result = 0i32;
+                for index in 0..limit {
+                    let a = *left.get(index).unwrap_or(&0);
+                    let b = *right.get(index).unwrap_or(&0);
+                    if a != b { result = i32::from(a) - i32::from(b); break; }
+                    if a == 0 { break; }
+                }
+                Some((result as i64) as u64)
+            }
+            Win32MemoryService::Wcslen => {
+                Some(read_guest_wide_string(memory, destination)?.len() as u64)
+            }
+            Win32MemoryService::Wcscmp => {
+                let left = read_guest_wide_string(memory, destination)?;
+                let right = read_guest_wide_string(memory, second)?;
+                let mut result = 0i32;
+                for index in 0..left.len().max(right.len()) {
+                    let a = *left.get(index).unwrap_or(&0);
+                    let b = *right.get(index).unwrap_or(&0);
+                    if a != b { result = i32::from(a) - i32::from(b); break; }
+                    if a == 0 { break; }
+                }
+                Some((result as i64) as u64)
+            }
             Win32MemoryService::RtlCopyMemory | Win32MemoryService::RtlMoveMemory => {
                 let length = checked_length(third)?;
                 if length != 0 {
@@ -398,6 +446,36 @@ impl Win32MemoryServices {
         }
         Ok(())
     }
+}
+
+fn read_guest_c_string(memory: &GuestMemory, address: u64) -> Result<Vec<u8>, ServiceError> {
+    read_guest_c_string_bounded(memory, address, MAX_MEMORY_SERVICE_BYTES)
+}
+
+fn read_guest_c_string_bounded(memory: &GuestMemory, address: u64, limit: usize) -> Result<Vec<u8>, ServiceError> {
+    if limit > MAX_MEMORY_SERVICE_BYTES { return Err(ServiceError::LengthLimitExceeded); }
+    let mut bytes = Vec::new();
+    for offset in 0..limit {
+        let current = address.checked_add(offset as u64).ok_or(ServiceError::LengthLimitExceeded)?;
+        let byte = memory.read(current, 1)?[0];
+        if byte == 0 { return Ok(bytes); }
+        bytes.push(byte);
+    }
+    Err(ServiceError::LengthLimitExceeded)
+}
+
+fn read_guest_wide_string(memory: &GuestMemory, address: u64) -> Result<Vec<u16>, ServiceError> {
+    let max_units = MAX_MEMORY_SERVICE_BYTES / 2;
+    let mut units = Vec::new();
+    for index in 0..max_units {
+        let current = address.checked_add((index as u64).checked_mul(2).ok_or(ServiceError::LengthLimitExceeded)?)
+            .ok_or(ServiceError::LengthLimitExceeded)?;
+        let bytes = memory.read(current, 2)?;
+        let unit = u16::from_le_bytes([bytes[0], bytes[1]]);
+        if unit == 0 { return Ok(units); }
+        units.push(unit);
+    }
+    Err(ServiceError::LengthLimitExceeded)
 }
 
 fn windows_page_access(protection: u32) -> Result<GuestMemoryAccess, ServiceError> {
