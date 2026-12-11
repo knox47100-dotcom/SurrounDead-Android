@@ -96,14 +96,14 @@ impl GuestDllLifecycle {
     ) -> Result<(), GuestDllLifecycleError> {
         let keys = validate_unique_modules(modules)?;
         for key in &keys {
-            if !self.process_attached.contains(key) {
+            if !self.process_attached.contains(key.as_str()) {
                 return Err(GuestDllLifecycleError::MissingProcessAttach(key.clone()));
             }
         }
         for key in keys.iter().rev() {
             self.detach_one(key, registry, tls, tebs, thread, memory, program,
                 GuestTlsCallbackReason::ProcessDetach, 0, instruction_budget)?;
-            self.process_attached.remove(&key);
+            self.process_attached.remove(key.as_str());
         }
         Ok(())
     }
@@ -157,7 +157,7 @@ impl GuestDllLifecycle {
         for key in keys.iter().rev() {
             self.detach_one(key, registry, tls, tebs, thread, memory, program,
                 GuestTlsCallbackReason::ThreadDetach, 0, instruction_budget)?;
-            self.thread_attached.remove(&(key, thread.thread_id));
+            self.thread_attached.remove(&(key.clone(), thread.thread_id));
         }
         Ok(())
     }
