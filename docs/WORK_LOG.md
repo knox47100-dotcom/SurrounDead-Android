@@ -890,3 +890,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Source commits: `b2379d961dcda2f10fe9d607038f5680553abe07`, `f11b8c7e6060f650f2e75392821fc36a6670d16a`.
 - CI has not yet been observed for these commits. This does not connect SAF to Rust or establish a safe device memory target; the current defaults remain generous research ceilings and must not be used as a POCO C71 tuning claim.
 - Next: expose the Rust dependency-closure loader through a persistent runtime handle and feed it only the recursively reachable SAF files, with strict per-file and aggregate limits and no full-folder copy.
+
+
+## 122. Persistent Android runtime session for retained PE image (2026-12-11)
+
+- Replaced the one-shot JNI PE probe lifecycle with explicit `nativeCreateRuntime`, `nativeAttemptLoadPe(runtimeHandle, ...)`, and `nativeDestroyRuntime` operations. The Rust opaque handle now remains owned by the Android activity session after the root PE image is mapped; the mapped GuestMemory and loaded-image/import-registry state are no longer destroyed immediately after the probe call.
+- MainActivity serializes load/destroy operations with a lock, creates a fresh session for each launch preflight, retains it after a successful load, and destroys it in `onDestroy`. The JNI bridge validates a non-null handle and leaves ownership with Kotlin.
+- Extended the Rust FFI test to verify the image remains in the handle after return and that a second overlapping mapping fails without discarding the first mapping.
+- Source commits: `f824e91c25ab55300c5b6b020a77d2198b3f6a7a` (JNI lifecycle), `9a4e87d935a1ff41b4dc48f2ed72e256e6ebac35` (Kotlin session ownership), `ba98a936b1b05c349426e0e8cb91fdefd8d5170e` (retention regression test).
+- This completes only the persistent root-image session boundary. It does not yet load recursive DLLs, expose guest-memory reads/dispatch, run TLS/DllMain, execute the entry point, or start SurrounDead. No APK is claimed.
+- Next single task: replace root-only preflight mapping with a bounded SAF-backed recursive DLL provider feeding the same persistent runtime handle, while keeping file-size and aggregate memory ceilings explicit.
+- CI status at log time: queued; no result claimed until workflows finish.
