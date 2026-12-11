@@ -400,6 +400,30 @@ mod tests {
     }
 
     #[test]
+    fn resolves_observed_crt_character_classification_imports() {
+        let imports = [
+            named("api-ms-win-crt-string-l1-1-0.dll", "isspace", 0x100),
+            named("api-ms-win-crt-string-l1-1-0.dll", "isupper", 0x108),
+            named("api-ms-win-crt-string-l1-1-0.dll", "isxdigit", 0x110),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iscntrl", 0x118),
+            named("api-ms-win-crt-string-l1-1-0.dll", "isalnum", 0x120),
+            named("api-ms-win-crt-string-l1-1-0.dll", "isdigit", 0x128),
+            named("api-ms-win-crt-string-l1-1-0.dll", "isalpha", 0x130),
+            named("api-ms-win-crt-string-l1-1-0.dll", "isprint", 0x138),
+            named("api-ms-win-crt-string-l1-1-0.dll", "toupper", 0x140),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswupper", 0x148),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswlower", 0x150),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswalnum", 0x158),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswalpha", 0x160),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswspace", 0x168),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswxdigit", 0x170),
+            named("api-ms-win-crt-string-l1-1-0.dll", "iswdigit", 0x178),
+        ];
+        let registry = Win32ImportRegistry::build(&imports).unwrap();
+        assert_eq!(registry.bindings().len(), imports.len());
+    }
+
+    #[test]
     fn fails_closed_for_unknown_dll_symbol_and_ordinal() {
         assert!(matches!(
             Win32ImportRegistry::build(&[named("kernel32.dll", "CreateFileW", 0x100)]),
