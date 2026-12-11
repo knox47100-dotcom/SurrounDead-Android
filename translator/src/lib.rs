@@ -76,7 +76,7 @@ use iced_x86::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 #[cfg(feature = "unicorn-backend")]
-use surroundead_unicorn_backend::{CpuContext, X64Cpu};
+use surroundead_unicorn_backend::{AArch64Context, AArch64Cpu, CpuContext, X64Cpu};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RuntimeFunction {
@@ -916,6 +916,161 @@ pub unsafe extern "C" fn surroundead_runtime_execute_x64(
             gs_base: output.gs_base,
         });
         if execution.is_ok() { 0 } else { 2 }
+    }));
+    result.unwrap_or(3)
+}
+
+
+#[cfg(feature = "unicorn-backend")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TranslatedArm64Execution {
+    pub translated_guest_instructions: usize,
+    pub translated_code_bytes: usize,
+    pub return_address: u64,
+}
+
+/// Execute one bounded x64 function by translating it and running the emitted
+/// AArch64 instructions in the isolated ARM64 CPU backend. This is not the
+/// Windows process dispatcher: only functions ending in plain RET are accepted.
+#[cfg(feature = "unicorn-backend")]
+pub fn execute_translated_x64_function_arm64(
+    memory: &mut guest_memory::GuestMemory,
+    state: &mut guest_thread::GuestCpuState,
+    x64_code: &[u8],
+    max_guest_instructions: usize,
+    timeout_micros: u64,
+) -> Result<TranslatedArm64Execution, &'static str> {
+    const CODE_BASE: u64 = 0x0000_7000_0000_0000;
+    const MAX_CODE_BYTES: usize = 1024 * 1024;
+    const PAGE: usize = 4096;
+    if state.rip == 0 || x64_code.is_empty() || x64_code.len() > MAX_CODE_BYTES
+        || max_guest_instructions == 0 || max_guest_instructions > 100_000
+        || timeout_micros > 5_000_000
+    {
+        return Err("invalid translated ARM64 execution limits or state");
+    }
+
+    let mut decoder = Decoder::with_ip(64, x64_code, state.rip, DecoderOptions::NONE);
+    let mut last = None;
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        if instruction.is_invalid() {
+            return Err("invalid x64 instruction in translated function");
+        }
+        last = Some((instruction.mnemonic(), instruction.op_count()));
+    }
+    if last != Some((Mnemonic::Ret, 0)) {
+        return Err("translated execution currently requires a terminal plain RET");
+    }
+
+    let translated = arm64::translate_x64_function_subset(x64_code, state.rip)
+        .map_err(|_| "x64 function is outside the verified ARM64 translation subset")?;
+    if translated.code.is_empty() || translated.code.len() % 4 != 0 {
+        return Err("translator produced an invalid AArch64 code buffer");
+    }
+    let mapped_size = translated.code.len()
+        .checked_add(PAGE - 1)
+        .ok_or("translated code size overflow")? / PAGE * PAGE;
+    let mapped_size_u64 = u64::try_from(mapped_size)
+        .map_err(|_| "translated code mapping size overflow")?;
+    let stop_pc = CODE_BASE.checked_add(translated.code.len() as u64)
+        .ok_or("translated stop address overflow")?;
+    let max_host_instructions = max_guest_instructions
+        .checked_mul(64)
+        .and_then(|value| value.checked_add(16))
+        .ok_or("translated instruction budget overflow")?;
+
+    let mut cpu = AArch64Cpu::with_memory_provider(memory)
+        .map_err(|_| "could not initialize AArch64 execution backend")?;
+    cpu.map_memory(CODE_BASE, mapped_size_u64, true, false, true)
+        .map_err(|_| "could not map translated AArch64 code")?;
+    cpu.write_memory(CODE_BASE, &translated.code)
+        .map_err(|_| "could not copy translated AArch64 code")?;
+
+    let rflags = state.rflags;
+    let nzcv = (((rflags >> 7) & 1) << 31)
+        | (((rflags >> 6) & 1) << 30)
+        | ((rflags & 1) << 29)
+        | (((rflags >> 11) & 1) << 28);
+    let context = AArch64Context {
+        gpr: state.gpr,
+        pc: CODE_BASE,
+        lr: stop_pc,
+        nzcv,
+    };
+    cpu.write_context(&context)
+        .map_err(|_| "could not initialize AArch64 guest registers")?;
+    cpu.run(CODE_BASE, stop_pc, timeout_micros, max_host_instructions)
+        .map_err(|_| "translated AArch64 execution faulted or exhausted its budget")?;
+    let output = cpu.read_context()
+        .map_err(|_| "could not read AArch64 guest registers")?;
+    if output.pc != stop_pc {
+        return Err("translated AArch64 block did not reach its return sentinel");
+    }
+    drop(cpu);
+
+    let return_address = memory.read_u64(output.gpr[4])
+        .map_err(|_| "guest RET return address is not readable")?;
+    let next_rsp = output.gpr[4].checked_add(8)
+        .ok_or("guest RSP overflow at translated RET")?;
+    let nzcv = output.nzcv;
+    let flag_mask = (1u64 << 0) | (1u64 << 2) | (1u64 << 4)
+        | (1u64 << 6) | (1u64 << 7) | (1u64 << 11);
+    let new_flags = (state.rflags & !flag_mask)
+        | (((nzcv >> 29) & 1) << 0)
+        | (((nzcv >> 30) & 1) << 6)
+        | (((nzcv >> 31) & 1) << 7)
+        | (((nzcv >> 28) & 1) << 11);
+    state.gpr = output.gpr;
+    state.gpr[4] = next_rsp;
+    state.rip = return_address;
+    state.rflags = new_flags;
+
+    Ok(TranslatedArm64Execution {
+        translated_guest_instructions: translated.instruction_count,
+        translated_code_bytes: translated.code.len(),
+        return_address,
+    })
+}
+
+/// C ABI entry point for bounded translated ARM64 execution.
+/// Status: 0 success, 1 invalid arguments, 2 translation/CPU/memory failure,
+/// 3 caught panic. State is written back only after successful completion.
+#[cfg(feature = "unicorn-backend")]
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_execute_translated_arm64(
+    handle: *mut std::ffi::c_void,
+    state: *mut guest_thread::GuestCpuState,
+    x64_code: *const u8,
+    x64_code_length: usize,
+    max_guest_instructions: u64,
+    timeout_micros: u64,
+) -> i32 {
+    const MAX_CODE_BYTES: usize = 1024 * 1024;
+    if handle.is_null() || state.is_null() || x64_code.is_null()
+        || x64_code_length == 0 || x64_code_length > MAX_CODE_BYTES
+        || max_guest_instructions == 0 || max_guest_instructions > 100_000
+        || timeout_micros > 5_000_000
+    {
+        return 1;
+    }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        let mut input = std::ptr::read(state);
+        let code = std::slice::from_raw_parts(x64_code, x64_code_length);
+        match execute_translated_x64_function_arm64(
+            &mut runtime.memory,
+            &mut input,
+            code,
+            max_guest_instructions as usize,
+            timeout_micros,
+        ) {
+            Ok(_) => {
+                std::ptr::write(state, input);
+                0
+            }
+            Err(_) => 2,
+        }
     }));
     result.unwrap_or(3)
 }
