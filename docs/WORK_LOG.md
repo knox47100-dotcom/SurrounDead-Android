@@ -937,3 +937,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Workflow lookup immediately after commit returned no run yet. Treat as **not CI-validated** until host tests, ARM64 compilation, and Android tests complete.
 - This is a stronger integration milestone than the standalone flag helper, but still a small interpreter subset. It does not enable arbitrary game code, SIMD, atomics, exceptions, full Windows APIs, Unreal, Pak/VFS, rendering/audio/input, or game startup. Stage 1 remains OPEN.
 - Next task: use the interpreter/dispatcher boundary to define a coherent executable module entry path with bounded code-region mapping and import-call handoff; do not claim game launch until the real EXE/DLLs are available and the path is tested against them.
+
+
+### 2026-12-11 — NEG CI failure analysis and byte-register correction
+
+- The first CI run for commit 8e87e57e685cd1bddc3b975b5edc9d9191c6a7a4 exposed a real test failure: the new AL test reached the interpreter but the common register-view helper did not yet model low-byte GPR aliases. The NEG arithmetic itself and checked memory NEG test passed; 316 other tests passed and one test failed.
+- Corrected the shared register view to represent AL/CL/DL/BL/SPL/BPL/SIL/DIL and R8L–R15L, and enabled width-8 read/write masking through the existing architectural GPR write path. High-byte AH/CH/DH/BH remain intentionally unsupported because they require separate REX/high-byte alias handling.
+- Correction commit: 948386f50ba80dd7899237362e0ecf50f94ac466.
+- New native research run 48704742197 and Android/translator run 48704742212 were queued/in progress at the time of this note. Do not mark the correction validated until all relevant jobs pass.
