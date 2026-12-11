@@ -1033,3 +1033,8 @@ The NEG/low-byte register correction at 948386f50ba80dd7899237362e0ecf50f94ac466
 ## Transactional module-set bridge (2026-12-11)
 
 The persistent Rust handle now has a separate retained `module_sets` collection and a bounded C ABI that accepts a caller-supplied EXE/DLL inventory, builds the PE dependency graph, plans addresses and maps the complete supplied closure through the existing rollback-capable loader. It reports module/cycle/missing-external counts and the root entry point but deliberately does not run TLS, DllMain, or the process entry point. C++ JNI now exposes the same operation for names + file descriptors + sizes, and Kotlin declares the native method. Remaining Android gap: SAF must recursively discover and supply the module inventory and invoke the new JNI method. CI is pending after the initial compile failure was corrected. This still is not a runnable game process.
+
+
+## Android SAF module-closure handoff (2026-12-11)
+
+The existing `RuntimePreflight.scan` dependency closure is now the source for a new MainActivity path: open each reachable PE file read-only through SAF, enforce a 256-module / 256-MiB aggregate input cap, and call `nativeLoadModuleSet` with names, descriptors and sizes. JNI reads the files and invokes Rust's transactional module-set C ABI. All descriptors are closed in `finally`. The older single-root-PE load path is superseded in this preparation flow. Android/JNI CI is pending for the latest C++/Kotlin changes. The mapped set is retained in the runtime, but no process entry point or Unreal code is run.
