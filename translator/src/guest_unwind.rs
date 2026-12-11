@@ -583,11 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn chained_unwind_cycle_fails_without_mutating_thread() {
-        use crate::guest_memory::GuestMemory;
-        use crate::guest_stack::GuestStack;
-        use crate::guest_thread::GuestThreadContext;
-
+    fn rejects_chained_unwind_cycles_during_module_registration() {
         let mut image = vec![0u8; 0x240];
         image[0x80..0x90].copy_from_slice(&[
             0x21, 0, 0, 0, 0x60, 0, 0, 0, 0x90, 0, 0, 0, 0x90, 0, 0, 0,
@@ -599,14 +595,11 @@ mod tests {
         put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
         put_u32(&mut pdata, 12, 0x60); put_u32(&mut pdata, 16, 0x90); put_u32(&mut pdata, 20, 0x90);
         let mut registry = GuestUnwindRegistry::new();
-        registry.register_module(31, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
-        let memory = GuestMemory::new();
-        let mut thread = GuestThreadContext::new(
-            0x1400_0070, GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(), 31, 5,
+        assert_eq!(
+            registry.register_module(31, 0x1400_0000, &image, &pdata, 8, 16),
+            Err(GuestUnwindError::ChainedUnwindCycle),
         );
-        let before = thread.clone();
-        assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Err(GuestUnwindError::ChainedUnwindCycle));
-        assert_eq!(thread, before);
+        assert_eq!(registry.module_count(), 0);
     }
 
     #[test]
