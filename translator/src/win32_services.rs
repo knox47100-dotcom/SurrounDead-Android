@@ -26,7 +26,10 @@ pub enum Win32MemoryService {
     Strcmp,
     Strncmp,
     Wcslen,
+    Wcsnlen,
     Wcscmp,
+    Wcsncmp,
+    RtlCompareMemory,
     RtlCopyMemory,
     RtlMoveMemory,
     RtlZeroMemory,
@@ -272,17 +275,42 @@ impl Win32MemoryServices {
             Win32MemoryService::Wcslen => {
                 Some(read_guest_wide_string(memory, destination)?.len() as u64)
             }
-            Win32MemoryService::Wcscmp => {
-                let left = read_guest_wide_string(memory, destination)?;
-                let right = read_guest_wide_string(memory, second)?;
+            Win32MemoryService::Wcsnlen => {
+                let limit = checked_length(second)?;
+                Some(read_guest_wide_string_prefix(memory, destination, limit)?.len() as u64)
+            }
+            Win32MemoryService::Wcscmp | Win32MemoryService::Wcsncmp => {
+                let (left, right, limit) = if service == Win32MemoryService::Wcsncmp {
+                    let limit = checked_length(third)?;
+                    (read_guest_wide_string_prefix(memory, destination, limit)?,
+                     read_guest_wide_string_prefix(memory, second, limit)?, limit)
+                } else {
+                    let left = read_guest_wide_string(memory, destination)?;
+                    let right = read_guest_wide_string(memory, second)?;
+                    let limit = left.len().max(right.len());
+                    (left, right, limit)
+                };
                 let mut result = 0i32;
-                for index in 0..left.len().max(right.len()) {
+                for index in 0..limit {
                     let a = *left.get(index).unwrap_or(&0);
                     let b = *right.get(index).unwrap_or(&0);
                     if a != b { result = i32::from(a) - i32::from(b); break; }
                     if a == 0 { break; }
                 }
                 Some((result as i64) as u64)
+            }
+            Win32MemoryService::RtlCompareMemory => {
+                let length = checked_length(third)?;
+                let mut matched = 0usize;
+                while matched < length {
+                    let left_address = destination.checked_add(matched as u64).ok_or(ServiceError::LengthLimitExceeded)?;
+                    let right_address = second.checked_add(matched as u64).ok_or(ServiceError::LengthLimitExceeded)?;
+                    let left = memory.read(left_address, 1)?[0];
+                    let right = memory.read(right_address, 1)?[0];
+                    if left != right { break; }
+                    matched += 1;
+                }
+                Some(matched as u64)
             }
             Win32MemoryService::RtlCopyMemory | Win32MemoryService::RtlMoveMemory => {
                 let length = checked_length(third)?;
@@ -502,9 +530,16 @@ fn read_guest_c_string_prefix(memory: &GuestMemory, address: u64, limit: usize) 
 }
 
 fn read_guest_wide_string(memory: &GuestMemory, address: u64) -> Result<Vec<u16>, ServiceError> {
-    let max_units = MAX_MEMORY_SERVICE_BYTES / 2;
+    read_guest_wide_string_prefix(memory, address, MAX_MEMORY_SERVICE_BYTES / 2)
+        .and_then(|units| {
+            if units.len() >= MAX_MEMORY_SERVICE_BYTES / 2 { Err(ServiceError::LengthLimitExceeded) } else { Ok(units) }
+        })
+}
+
+fn read_guest_wide_string_prefix(memory: &GuestMemory, address: u64, limit: usize) -> Result<Vec<u16>, ServiceError> {
+    if limit > MAX_MEMORY_SERVICE_BYTES / 2 { return Err(ServiceError::LengthLimitExceeded); }
     let mut units = Vec::new();
-    for index in 0..max_units {
+    for index in 0..limit {
         let current = address.checked_add((index as u64).checked_mul(2).ok_or(ServiceError::LengthLimitExceeded)?)
             .ok_or(ServiceError::LengthLimitExceeded)?;
         let bytes = memory.read(current, 2)?;
@@ -647,6 +682,31 @@ mod tests {
         cpu.gpr[1] = 0xA000; cpu.gpr[2] = 0xB000;
         services.dispatch_call(BRIDGE + 35, &mut cpu, &mut memory).unwrap();
         assert_ne!(cpu.gpr[0], 0);
+    }
+
+    #[test]
+    fn wide_bounded_crt_and_rtl_compare_services_use_guest_memory() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE + 50, Win32MemoryService::Wcsnlen).unwrap();
+        services.register(BRIDGE + 51, Win32MemoryService::Wcsncmp).unwrap();
+        services.register(BRIDGE + 52, Win32MemoryService::RtlCompareMemory).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, &[b'a',0,b'b',0,b'c',0,0,0]).unwrap();
+        memory.map(0xA000, 8, GuestMemoryAccess::READ_WRITE, &[b'a',0,b'b',0,b'd',0,0,0]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 2;
+        services.dispatch_call(BRIDGE + 50, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 2);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0xA000; cpu.gpr[8] = 2;
+        services.dispatch_call(BRIDGE + 51, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0); // first two UTF-16 units match
+
+        cpu.stack.set_rsp(0x7ff8).unwrap(); cpu.gpr[4] = 0x7ff8; memory.write_u64(0x7ff8, 0x1234).unwrap();
+        cpu.gpr[1] = 0x9000; cpu.gpr[2] = 0xA000; cpu.gpr[8] = 6;
+        services.dispatch_call(BRIDGE + 52, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 4); // RtlCompareMemory counts matching bytes
     }
 
     #[test]
