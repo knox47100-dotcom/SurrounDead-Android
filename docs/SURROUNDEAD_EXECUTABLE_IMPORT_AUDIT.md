@@ -76,3 +76,10 @@ The next stage can consume this audit directly; no further broad device-side dia
 The PE32+ mapper now reads data-directory index 3 (IMAGE_DIRECTORY_ENTRY_EXCEPTION), validates the directory bounds and 12-byte RUNTIME_FUNCTION table, rejects truncated/invalid/overlapping/out-of-image records, and exposes the validated entries as `PeImage.runtime_functions`. Synthetic tests cover a valid x64 runtime-function record and a malformed directory. This is metadata extraction and validation only: the mapper does not yet automatically register these records in the process unwind registry, and it does not provide full Windows SEH/C++ exception dispatch.
 
 Code commit: `e50ed4747ff58dfff670da0d18243a044ce6a34b`. CI is running; do not mark this change validated until its workflows complete.
+
+
+## Dependency-closure unwind registration
+
+The transactional module-set loader now pre-maps each supplied PE during its preflight pass, reuses that mapped image for TLS-template extraction, and registers every nonempty validated x64 runtime-function table in a process-set-owned GuestUnwindRegistry before any module pages are committed. The registry is returned in LoadedGuestModuleSet.unwind_registry. This prevents a module set from reaching its mapped state with malformed .pdata/.xdata metadata and makes the validated unwind index available to the next execution integration step.
+
+This is still not complete exception support: the registry is not yet wired into guest exception dispatch, RtlLookupFunctionEntry/RtlVirtualUnwind service calls, language-handler invocation, or the MSVC C++ exception personality. CI for code commit e4f332799d0bc92bfa40603683be12f021bbc447 must pass before treating the change as validated.
