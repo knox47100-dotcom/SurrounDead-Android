@@ -66,6 +66,21 @@ pub enum Win32MemoryService {
     CrtStricmp,
     CrtWcsicmp,
     CrtStrnicmp,
+    CrtSin,
+    CrtSinf,
+    CrtCos,
+    CrtCosf,
+    CrtSqrt,
+    CrtSqrtf,
+    CrtFabs,
+    CrtFabsf,
+    CrtLog,
+    CrtLogf,
+    CrtExp,
+    CrtExpf,
+    CrtPow,
+    CrtPowf,
+    CrtFinite,
     GetModuleHandleA,
     GetModuleHandleW,
     GetProcAddress,
@@ -540,6 +555,62 @@ impl Win32MemoryServices {
                 }
                 None
             }
+            Win32MemoryService::CrtSin | Win32MemoryService::CrtCos
+            | Win32MemoryService::CrtSqrt | Win32MemoryService::CrtFabs
+            | Win32MemoryService::CrtLog | Win32MemoryService::CrtExp => {
+                let value = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
+                let result = match service {
+                    Win32MemoryService::CrtSin => value.sin(),
+                    Win32MemoryService::CrtCos => value.cos(),
+                    Win32MemoryService::CrtSqrt => value.sqrt(),
+                    Win32MemoryService::CrtFabs => value.abs(),
+                    Win32MemoryService::CrtLog => value.ln(),
+                    Win32MemoryService::CrtExp => value.exp(),
+                    _ => unreachable!(),
+                };
+                thread.ymm[0][..8].copy_from_slice(&result.to_bits().to_le_bytes());
+                None
+            }
+            Win32MemoryService::CrtSinf | Win32MemoryService::CrtCosf
+            | Win32MemoryService::CrtSqrtf | Win32MemoryService::CrtFabsf
+            | Win32MemoryService::CrtLogf | Win32MemoryService::CrtExpf => {
+                let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
+                let result = match service {
+                    Win32MemoryService::CrtSinf => value.sin(),
+                    Win32MemoryService::CrtCosf => value.cos(),
+                    Win32MemoryService::CrtSqrtf => value.sqrt(),
+                    Win32MemoryService::CrtFabsf => value.abs(),
+                    Win32MemoryService::CrtLogf => value.ln(),
+                    Win32MemoryService::CrtExpf => value.exp(),
+                    _ => unreachable!(),
+                };
+                thread.ymm[0][..4].copy_from_slice(&result.to_bits().to_le_bytes());
+                None
+            }
+            Win32MemoryService::CrtPow | Win32MemoryService::CrtPowf => {
+                if service == Win32MemoryService::CrtPow {
+                    let base = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
+                    let exponent = f64::from_bits(u64::from_le_bytes(thread.ymm[1][..8].try_into().unwrap()));
+                    thread.ymm[0][..8].copy_from_slice(&base.powf(exponent).to_bits().to_le_bytes());
+                } else {
+                    let base = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
+                    let exponent = f32::from_bits(u32::from_le_bytes(thread.ymm[1][..4].try_into().unwrap()));
+                    thread.ymm[0][..4].copy_from_slice(&base.powf(exponent).to_bits().to_le_bytes());
+                }
+                None
+            }
+            Win32MemoryService::CrtFinite => {
+                let value = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
+                Some(u64::from(value.is_finite()))
+            }
+            Win32MemoryService::CrtSin | Win32MemoryService::CrtCos
+            | Win32MemoryService::CrtSqrt | Win32MemoryService::CrtFabs
+            | Win32MemoryService::CrtLog | Win32MemoryService::CrtExp
+            | Win32MemoryService::CrtSinf | Win32MemoryService::CrtCosf
+            | Win32MemoryService::CrtSqrtf | Win32MemoryService::CrtFabsf
+            | Win32MemoryService::CrtLogf | Win32MemoryService::CrtExpf
+            | Win32MemoryService::CrtPow | Win32MemoryService::CrtPowf
+            | Win32MemoryService::CrtFinite => unreachable!(),
             Win32MemoryService::CrtStrdup | Win32MemoryService::CrtWcsdup => {
                 let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
                 let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
@@ -857,6 +928,37 @@ mod tests {
         cpu.gpr[1] = 0;
         cpu.rip = BRIDGE + 32;
         services.dispatch_call_with_runtime(BRIDGE + 32, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+    }
+
+    #[test]
+    fn ucrt_math_services_use_windows_x64_xmm_argument_and_return_registers() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::CrtSin).unwrap();
+        services.register(BRIDGE + 16, Win32MemoryService::CrtPowf).unwrap();
+        services.register(BRIDGE + 32, Win32MemoryService::CrtFinite).unwrap();
+        let mut memory = stack_memory();
+        let mut cpu = thread();
+
+        cpu.ymm[0][..8].copy_from_slice(&0.5f64.to_bits().to_le_bytes());
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        let sine = f64::from_bits(u64::from_le_bytes(cpu.ymm[0][..8].try_into().unwrap()));
+        assert!((sine - 0.5f64.sin()).abs() < 1e-12);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
+        cpu.ymm[0][..4].copy_from_slice(&2.0f32.to_bits().to_le_bytes());
+        cpu.ymm[1][..4].copy_from_slice(&3.0f32.to_bits().to_le_bytes());
+        services.dispatch_call(BRIDGE + 16, &mut cpu, &mut memory).unwrap();
+        let power = f32::from_bits(u32::from_le_bytes(cpu.ymm[0][..4].try_into().unwrap()));
+        assert_eq!(power, 8.0);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x3456).unwrap();
+        cpu.ymm[0][..8].copy_from_slice(&f64::INFINITY.to_bits().to_le_bytes());
+        services.dispatch_call(BRIDGE + 32, &mut cpu, &mut memory).unwrap();
+        assert_eq!(cpu.gpr[0], 0);
     }
 
     #[test]
