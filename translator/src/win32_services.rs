@@ -9,7 +9,7 @@ use crate::guest_stack::GuestStackError;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
 use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
-use crate::guest_unwind::GuestUnwindRegistry;
+use crate::guest_unwind::{GuestLanguageHandlerKind, GuestUnwindError, GuestUnwindRegistry};
 use std::collections::BTreeMap;
 
 pub const MAX_MEMORY_SERVICE_BYTES: usize = 16 * 1024 * 1024;
@@ -151,6 +151,8 @@ pub enum Win32MemoryService {
     GetProcAddress,
     /// ntdll!RtlLookupFunctionEntry using the process registered guest .pdata tables.
     RtlLookupFunctionEntry,
+    /// ntdll!RtlVirtualUnwind over guest CONTEXT and registered x64 .pdata.
+    RtlVirtualUnwind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -171,6 +173,9 @@ pub enum ServiceError {
     HeapManagerRequired,
     DllRegistryRequired,
     UnwindRegistryRequired,
+    GuestUnwind(GuestUnwindError),
+    InvalidUnwindHandlerType,
+    UnwindFunctionEntryMismatch,
 }
 
 impl From<GuestMemoryError> for ServiceError {
@@ -195,6 +200,10 @@ impl From<GuestHeapError> for ServiceError {
     fn from(value: GuestHeapError) -> Self {
         Self::GuestHeap(value)
     }
+}
+
+impl From<GuestUnwindError> for ServiceError {
+    fn from(value: GuestUnwindError) -> Self { Self::GuestUnwind(value) }
 }
 
 #[derive(Debug, Default)]
@@ -340,6 +349,10 @@ impl Win32MemoryServices {
                     }
                     None => Some(0),
                 }
+            }
+            Win32MemoryService::RtlVirtualUnwind => {
+                let registry = unwind_registry.ok_or(ServiceError::UnwindRegistryRequired)?;
+                Some(dispatch_rtl_virtual_unwind(thread, memory, registry)?)
             }
             Win32MemoryService::Memset => {
                 let length = checked_length(third)?;
@@ -1098,6 +1111,99 @@ impl Win32MemoryServices {
         }
         Ok(())
     }
+}
+
+
+// Windows SDK x64 CONTEXT layout (winnt.h): sizeof(CONTEXT)=0x4d0.
+// Register offsets are fixed by the SDK structure, not Rust host layout.
+const X64_CONTEXT_SIZE: usize = 0x4d0;
+const X64_CONTEXT_RSP: usize = 0x98;
+const X64_CONTEXT_RIP: usize = 0xf8;
+const X64_CONTEXT_EFLAGS: usize = 0x44;
+const X64_CONTEXT_MXCSR: usize = 0x34;
+const X64_CONTEXT_XMM0: usize = 0x1a0;
+
+fn context_u64(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes(bytes[offset..offset + 8].try_into().expect("validated CONTEXT range"))
+}
+fn put_context_u64(bytes: &mut [u8], offset: usize, value: u64) {
+    bytes[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
+}
+
+fn dispatch_rtl_virtual_unwind(
+    caller: &GuestThreadContext,
+    memory: &mut GuestMemory,
+    registry: &GuestUnwindRegistry,
+) -> Result<u64, ServiceError> {
+    let handler_type = caller.gpr[1] as u32; // RCX
+    if handler_type > 2 { return Err(ServiceError::InvalidUnwindHandlerType); }
+    let image_base = caller.gpr[2]; // RDX
+    let control_pc = caller.gpr[8]; // R8
+    let function_entry = caller.gpr[9]; // R9
+    // On x64 HandlerData is not an argument. ContextRecord and EstablisherFrame
+    // are the fifth and sixth arguments after the 32-byte home area.
+    let context_pointer_slot = caller.stack.rsp.checked_add(0x28)
+        .ok_or(ServiceError::LengthLimitExceeded)?;
+    let establisher_pointer_slot = caller.stack.rsp.checked_add(0x30)
+        .ok_or(ServiceError::LengthLimitExceeded)?;
+    let context_pointer = memory.read_u64(context_pointer_slot)?;
+    let establisher_pointer = memory.read_u64(establisher_pointer_slot)?;
+    if context_pointer == 0 { return Err(ServiceError::LengthLimitExceeded); }
+
+    let mut bytes = memory.read(context_pointer, X64_CONTEXT_SIZE)?;
+    let mut guest = caller.clone();
+    for index in 0..16 {
+        guest.gpr[index] = context_u64(&bytes, 0x78 + index * 8);
+    }
+    guest.rip = context_u64(&bytes, X64_CONTEXT_RIP);
+    guest.rflags = u64::from(u32::from_le_bytes(
+        bytes[X64_CONTEXT_EFLAGS..X64_CONTEXT_EFLAGS + 4].try_into().unwrap()
+    ));
+    guest.mxcsr = u32::from_le_bytes(
+        bytes[X64_CONTEXT_MXCSR..X64_CONTEXT_MXCSR + 4].try_into().unwrap()
+    );
+    for index in 0..16 {
+        let offset = X64_CONTEXT_XMM0 + index * 16;
+        guest.ymm[index][..16].copy_from_slice(&bytes[offset..offset + 16]);
+    }
+    // ControlPc is authoritative for the unwind operation; ContextRecord.Rip
+    // is retained as input data only and overwritten with the caller RIP.
+    guest.rip = control_pc;
+    guest.stack.set_rsp(guest.gpr[4])?;
+
+    let expected = registry.rtl_lookup_function_entry_address(control_pc)
+        .ok_or(GuestUnwindError::NoFunctionForIp(control_pc))?;
+    if expected.0 != function_entry || expected.1 != image_base {
+        return Err(ServiceError::UnwindFunctionEntryMismatch);
+    }
+    let establisher = registry.establisher_frame_for_ip(control_pc, &guest.gpr)
+        .ok_or(GuestUnwindError::NoFunctionForIp(control_pc))?;
+    let result = registry.rtl_virtual_unwind(&mut guest, memory)?;
+
+    for index in 0..16 {
+        put_context_u64(&mut bytes, 0x78 + index * 8, guest.gpr[index]);
+    }
+    put_context_u64(&mut bytes, X64_CONTEXT_RIP, guest.rip);
+    bytes[X64_CONTEXT_EFLAGS..X64_CONTEXT_EFLAGS + 4]
+        .copy_from_slice(&(guest.rflags as u32).to_le_bytes());
+    bytes[X64_CONTEXT_MXCSR..X64_CONTEXT_MXCSR + 4]
+        .copy_from_slice(&guest.mxcsr.to_le_bytes());
+    for index in 0..16 {
+        let offset = X64_CONTEXT_XMM0 + index * 16;
+        bytes[offset..offset + 16].copy_from_slice(&guest.ymm[index][..16]);
+    }
+    memory.write(context_pointer, &bytes)?;
+    if establisher_pointer != 0 {
+        memory.write_u64(establisher_pointer, establisher)?;
+    }
+
+    let handler = result.language_handler.filter(|handler| match handler_type {
+        0 => false,
+        1 => matches!(handler.kind, GuestLanguageHandlerKind::Exception | GuestLanguageHandlerKind::ExceptionAndUnwind),
+        2 => matches!(handler.kind, GuestLanguageHandlerKind::Unwind | GuestLanguageHandlerKind::ExceptionAndUnwind),
+        _ => false,
+    });
+    Ok(handler.map(|handler| handler.handler_address).unwrap_or(0))
 }
 
 fn read_guest_c_string(memory: &GuestMemory, address: u64) -> Result<Vec<u8>, ServiceError> {
