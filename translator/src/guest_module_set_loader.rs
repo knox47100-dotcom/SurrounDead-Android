@@ -68,6 +68,25 @@ impl From<ServiceError> for GuestModuleSetLoadError {
     fn from(value: ServiceError) -> Self { Self::Win32Services(value) }
 }
 
+/// Per-module classification of normal and delay-load imports.
+/// Unresolved names remain explicit; this report never fabricates API stubs.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GuestModuleImportAudit {
+    pub module_name: String,
+    pub normal_import_count: usize,
+    pub delay_import_count: usize,
+    pub win32_supported: Vec<String>,
+    pub guest_dll_resolved: Vec<String>,
+    pub unresolved: Vec<String>,
+}
+
+impl GuestModuleImportAudit {
+    pub fn is_complete(&self) -> bool { self.unresolved.is_empty() }
+    pub fn total_imports(&self) -> usize {
+        self.normal_import_count + self.delay_import_count
+    }
+}
+
 #[derive(Debug)]
 pub struct LoadedGuestModule {
     pub name: String,
@@ -273,6 +292,44 @@ pub fn load_dependency_closure(
     })
 }
 
+/// Classify normal and delay imports without mapping an image or changing its IAT.
+pub fn audit_module_imports(
+    module_name: &str,
+    normal_imports: &[crate::pe_image::PeImport],
+    delay_imports: &[crate::pe_image::PeImport],
+    dll_registry: &GuestDllRegistry,
+    thunk_base: u64,
+) -> Result<GuestModuleImportAudit, GuestModuleSetLoadError> {
+    let imports: Vec<_> = normal_imports.iter().chain(delay_imports.iter()).cloned().collect();
+    let builtins = Win32ImportRegistry::build_supported_at(&imports, thunk_base)
+        .map_err(|error| GuestModuleSetLoadError::GuestPe(
+            GuestPeLoadError::Win32Imports(error)))?;
+    let mut report = GuestModuleImportAudit {
+        module_name: normalize_module_name(module_name)
+            .unwrap_or_else(|_| module_name.to_ascii_lowercase()),
+        normal_import_count: normal_imports.len(),
+        delay_import_count: delay_imports.len(),
+        ..GuestModuleImportAudit::default()
+    };
+    let mut win32 = BTreeSet::new();
+    let mut guest = BTreeSet::new();
+    let mut unresolved = BTreeSet::new();
+    for import in &imports {
+        let key = import_key(import);
+        if builtins.bindings().contains_key(&key) {
+            win32.insert(key);
+        } else if dll_registry.resolve_imports(std::slice::from_ref(import)).is_ok() {
+            guest.insert(key);
+        } else {
+            unresolved.insert(key);
+        }
+    }
+    report.win32_supported = win32.into_iter().collect();
+    report.guest_dll_resolved = guest.into_iter().collect();
+    report.unresolved = unresolved.into_iter().collect();
+    Ok(report)
+}
+
 /// Validate one module's normal and delay imports without binding its IAT
 /// or mutating guest memory. The same Win32-first, guest-export-second policy
 /// is used by the mapping path.
@@ -282,20 +339,15 @@ fn preflight_module_imports(
     dll_registry: &GuestDllRegistry,
     thunk_base: u64,
 ) -> Result<(), GuestModuleSetLoadError> {
-    let builtins = Win32ImportRegistry::build_supported_at(imports, thunk_base)
-        .map_err(|error| GuestModuleSetLoadError::GuestPe(
-            GuestPeLoadError::Win32Imports(error)))?;
-    let unresolved: Vec<_> = imports.iter()
-        .filter(|import| !builtins.bindings().contains_key(&import_key(import)))
-        .cloned()
-        .collect();
-    if !unresolved.is_empty() {
-        dll_registry.resolve_imports(&unresolved).map_err(|error|
-            GuestModuleSetLoadError::ImportPreflight {
-                module: normalize_module_name(module_name)
-                    .unwrap_or_else(|_| module_name.to_ascii_lowercase()),
-                error,
-            })?;
+    let report = audit_module_imports(module_name, imports, &[], dll_registry, thunk_base)?;
+    if let Some(key) = report.unresolved.first() {
+        if let Some(import) = imports.iter().find(|import| import_key(import) == *key) {
+            dll_registry.resolve_imports(std::slice::from_ref(import)).map_err(|error|
+                GuestModuleSetLoadError::ImportPreflight {
+                    module: report.module_name.clone(),
+                    error,
+                })?;
+        }
     }
     Ok(())
 }
