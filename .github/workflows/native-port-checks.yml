@@ -82,3 +82,12 @@ jobs:
         run: cargo check --manifest-path translator/Cargo.toml --target aarch64-linux-android
       - name: Compile and run host translator tests
         run: cargo test --manifest-path translator/Cargo.toml --all-targets
+
+  iostore-focused-tests:
+    name: Focused IoStore TOC and payload reader tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run IoStore-specific tests
+        run: cargo test --manifest-path translator/Cargo.toml iostore_ -- --nocapture
