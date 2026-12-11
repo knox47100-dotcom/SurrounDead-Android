@@ -236,11 +236,19 @@ impl GuestUnwindRegistry {
         let (_, entry) = self.lookup(control_pc)?;
         let register = usize::from(entry.info.frame_register);
         if register == 0 {
-            Some(gpr[4])
-        } else {
-            let displacement = u64::from(entry.info.frame_offset).checked_mul(16)?;
-            gpr.get(register)?.checked_sub(displacement)
+            return Some(gpr[4]);
         }
+        let control_offset = u32::try_from(control_pc.checked_sub(self.lookup(control_pc)?.0.image_base)?).ok()?
+            .checked_sub(entry.function.begin_rva)?;
+        let frame_register_is_established = entry.info.codes.iter()
+            .find(|code| code.operation == 3)
+            .map(|code| control_offset >= u32::from(code.code_offset))
+            .unwrap_or(true);
+        if !frame_register_is_established {
+            return Some(gpr[4]);
+        }
+        let displacement = u64::from(entry.info.frame_offset).checked_mul(16)?;
+        gpr.get(register)?.checked_sub(displacement)
     }
 
     /// Supervisor-side RtlVirtualUnwind equivalent for the supported x64 unwind
