@@ -205,7 +205,7 @@ object RuntimePreflight {
                     val fields = if (delay) LongArray(8) { u32(d + it * 4L) } else LongArray(5) { u32(d + it * 4L) }
                     if (fields.all { it == 0L }) { terminated = true; break }
                     val nameRva = if (delay) {
-                        require(fields[0] and 1L == 0L) { "Delay import usa VA legacy no soportada." }
+                        require(fields[0] and 1L == 1L) { "Delay import usa VA legacy no soportada." }
                         fields[1]
                     } else fields[3]
                     val lookupRva = if (delay) fields[4] else if (fields[0] != 0L) fields[0] else fields[4]
