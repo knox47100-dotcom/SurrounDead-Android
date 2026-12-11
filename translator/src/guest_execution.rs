@@ -153,6 +153,7 @@ mod tests {
         let mut unwind = GuestUnwindRegistry::new();
         unwind.register_module(77, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
         let mut memory = GuestMemory::new();
+        memory.map(0x1400_0000, image.len(), GuestMemoryAccess::READ_EXECUTE, &image).unwrap();
         memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write_u64(0x8000, 0x1500_0000).unwrap();
         let mut cpu = thread(77);
