@@ -568,7 +568,7 @@ mod tests {
         registry.register_module(32, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
 
         let mut memory = GuestMemory::new();
-        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write_u64(0x8000, 0x1400_A000).unwrap();
         let mut thread = GuestThreadContext::new(
             0x1400_0021, GuestStack::new(0x7000, 0x1000, 0x9000).unwrap(), 32, 6,
