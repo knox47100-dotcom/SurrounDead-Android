@@ -554,6 +554,7 @@ class MainActivity : Activity() {
     private external fun nativeAttemptLoadPe(runtimeHandle: Long, fd: Int, fileSize: Long): String
     private external fun nativeLoadModuleSet(runtimeHandle: Long, rootName: String, moduleNames: Array<String>, fileDescriptors: IntArray, fileSizes: LongArray): String
     private external fun nativeBootstrapProcess(runtimeHandle: Long, apiSetData: ByteArray): String
+    // Explicit bounded startup entry; not invoked by process bootstrap.
     private external fun nativeStartProcess(runtimeHandle: Long, instructionBudget: Long): String
 
     private fun buildDeviceReport(): String {
