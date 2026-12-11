@@ -189,6 +189,25 @@ impl GuestProcessRuntime {
             .map_err(GuestProcessError::Tls)
     }
 
+    /// Register TLS metadata retained by the transactional PE module-set loader.
+    /// Returns false for a module without a PE TLS directory.
+    pub fn register_loaded_module_tls(
+        &mut self,
+        module: &crate::guest_module_set_loader::LoadedGuestModule,
+        memory: &mut GuestMemory,
+    ) -> Result<bool, GuestProcessError> {
+        let Some(template) = module.tls_template.clone() else {
+            return Ok(false);
+        };
+        self.register_module_tls_template(
+            module.module_id,
+            module.loaded.image.guest_base,
+            template,
+            memory,
+        )?;
+        Ok(true)
+    }
+
     /// Attach one module's static TLS block and publish it in the thread TEB.
     pub fn attach_module_tls(
         &mut self,
