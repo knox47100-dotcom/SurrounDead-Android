@@ -24,6 +24,7 @@ object PakPrimaryIndexProbe {
         val fullDirectoryIndexSize: Long?,
         val fullDirectoryIndexSha1: ByteArray?,
         val encodedEntriesSize: Int,
+        val encodedEntries: ByteArray,
         val nonEncodedFiles: Int,
         val bytesConsumed: Int
     )
@@ -76,6 +77,13 @@ object PakPrimaryIndexProbe {
             return bytes[position++]
         }
 
+        fun bytes(length: Int): ByteArray {
+            requireRemaining(length)
+            val value = bytes.copyOfRange(position, position + length)
+            position += length
+            return value
+        }
+
         fun remaining(): Int = bytes.size - position
 
         private fun requireRemaining(length: Int) {
@@ -118,13 +126,13 @@ object PakPrimaryIndexProbe {
 
             val encodedSize = reader.int32()
             require(encodedSize >= 0 && encodedSize <= reader.remaining() - 4)
-            reader.skip(encodedSize)
+            val encodedEntries = reader.bytes(encodedSize)
             val nonEncodedFiles = reader.int32()
             require(nonEncodedFiles == 0) { "Non-encoded file table is not supported yet." }
             require(reader.remaining() == 0) { "Trailing bytes in primary index." }
 
             Result(mountPoint, entryCount, seed, pathOffset, pathSize,
-                directoryOffset, directorySize, directoryHash, encodedSize, nonEncodedFiles, indexBytes.size)
+                directoryOffset, directorySize, directoryHash, encodedSize, encodedEntries, nonEncodedFiles, indexBytes.size)
         } catch (_: Exception) {
             null
         }
@@ -174,7 +182,8 @@ object PakPrimaryIndexProbe {
             appendLine("Índice secundario de rutas: no se decodificó.")
             append(PakDirectoryIndexProbe.inspect(resolver, uri, footer,
                 parsed.fullDirectoryIndexOffset, parsed.fullDirectoryIndexSize, parsed.fullDirectoryIndexSha1,
-                parsed.encodedEntriesSize, parsed.entryCount))
+                parsed.encodedEntriesSize, parsed.entryCount, parsed.encodedEntries,
+                footer.compressionMethods.size, fileSize))
         }
     }
 
