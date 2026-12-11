@@ -79,6 +79,8 @@ extern "C" int32_t surroundead_runtime_bootstrap_process(
     const uint8_t* api_set_data, size_t api_set_length,
     uint64_t stack_base, uint64_t stack_size,
     RuntimeProcessBootstrapSummary* output);
+extern "C" int32_t surroundead_runtime_validate_api_set_namespace(
+    const uint8_t* api_set_data, size_t api_set_length);
 
 namespace {
 std::string versionString(uint32_t version) {
@@ -592,6 +594,14 @@ Java_org_surroundead_android_probe_MainActivity_nativeBootstrapProcess(
     env->GetByteArrayRegion(apiSetData, 0, length, reinterpret_cast<jbyte*>(bytes.data()));
     if (env->ExceptionCheck())
         return env->NewStringUTF("ERROR: no se pudieron copiar los datos API-set desde Java.");
+
+    const int32_t validation = surroundead_runtime_validate_api_set_namespace(
+        bytes.data(), bytes.size());
+    if (validation != 0) {
+        return env->NewStringUTF(
+            "API_SET_INVALID: el archivo no contiene un namespace API-set v6 válido. "
+            "La sesión PE permanece intacta; puedes seleccionar otro archivo.");
+    }
 
     RuntimeProcessBootstrapSummary summary{};
     const int32_t status = surroundead_runtime_bootstrap_process(
