@@ -1153,3 +1153,10 @@ The host CI workflow must pass before this scaffold is treated as validated. And
 
 
 - Validation result: dedicated host CI run `48711745347` completed successfully; the isolated Unicorn crate compiled and all three synthetic tests passed on the host. A separate Android ARM64 cross-compilation job has since been added to `.github/workflows/unicorn-backend.yml`, but GitHub has not produced a run for that workflow revision yet, so ARM64 build status is unverified. The crate remains disconnected from the Android JNI runtime and from `GuestMemory`/`GuestThreadContext`; do not call Step 1 integrated or complete.
+
+
+### 2026-12-11 — Android ARM64 Unicorn cross-build diagnosis
+
+- Workflow run `48712073792`: host Unicorn crate build/tests passed; Android ARM64 cross-build failed during `unicorn-engine-sys` Bindgen because Clang included the runner's host `/usr/include/stdint.h` and could not find host glibc headers (`bits/libc-header-start.h`). This is a cross-compilation sysroot configuration failure, not evidence of an Android-compatible build.
+- Commit `6e32ef0454923b8b82198e4aa8a5424c182dbd59` updates the workflow to derive the installed NDK path from `ANDROID_HOME`, verify the NDK sysroot, and pass explicit Android target/sysroot arguments to Bindgen. A new validation run is in progress as of this entry; do not count Android ARM64 as passed until that run completes successfully.
+- The CPU backend remains isolated from `GuestMemory` and `GuestThreadContext`; no runtime adapter, JNI integration, or execution of the actual SurrounDead executable exists yet. The CPU/backend milestone is therefore still open.
