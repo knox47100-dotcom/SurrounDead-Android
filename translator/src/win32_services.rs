@@ -601,16 +601,8 @@ impl Win32MemoryServices {
             }
             Win32MemoryService::CrtFinite => {
                 let value = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
-                Some(u64::from(value.is_finite()))
+                Some(if value.is_finite() { 1 } else { 0 })
             }
-            Win32MemoryService::CrtSin | Win32MemoryService::CrtCos
-            | Win32MemoryService::CrtSqrt | Win32MemoryService::CrtFabs
-            | Win32MemoryService::CrtLog | Win32MemoryService::CrtExp
-            | Win32MemoryService::CrtSinf | Win32MemoryService::CrtCosf
-            | Win32MemoryService::CrtSqrtf | Win32MemoryService::CrtFabsf
-            | Win32MemoryService::CrtLogf | Win32MemoryService::CrtExpf
-            | Win32MemoryService::CrtPow | Win32MemoryService::CrtPowf
-            | Win32MemoryService::CrtFinite => unreachable!(),
             Win32MemoryService::CrtStrdup | Win32MemoryService::CrtWcsdup => {
                 let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
                 let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
