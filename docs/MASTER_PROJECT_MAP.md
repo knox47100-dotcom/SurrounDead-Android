@@ -1127,3 +1127,13 @@ The current interpreter is single-threaded. Its mutable-memory access gives seri
 ### CPU backend feasibility gate — Step 1
 
 A research checkpoint identified Unicorn Engine as a potential complete x86-64 CPU core for an ARM64 Android host: upstream advertises x86-64 guest support, Android platform support, and NDK builds including `arm64-v8a`. Its upstream license is GPLv2, while this repository currently uses MIT. Unicorn is only a CPU emulator; Windows userland APIs, DLL lifecycle, process services and game integration would still remain outside the CPU core. Do not integrate it or change project licensing without explicit owner approval. Upstream references are recorded in WORK_LOG.md. Step 1 remains open; the custom interpreter is still a limited subset.
+
+
+
+## CPU backend decision and implementation checkpoint (2026-12-11)
+
+The approved direction is **Unicorn as an isolated x86-64 CPU backend; the existing project runtime remains the Windows/PE/Unreal compatibility layer**. A separate crate now exists at `cpu/unicorn-backend/`, pinned to `unicorn-engine 2.1.5` with x86-only features. It exposes checked guest-memory mapping, GPR/RIP access and instruction-count-limited execution. Synthetic tests cover a short MOV/ADD program and reject W+X mappings and unbounded instruction requests. A dedicated host CI workflow was added.
+
+This component is explicitly separate from the main MIT translator/runtime and carries GPL-2.0-only metadata. The main repository license has not been changed. The crate is not yet linked into the Android application, and separation into a crate is not by itself a legal determination that an eventual combined APK/shared library has no GPL obligations. Any packaging/distribution integration remains gated on a license/provenance review.
+
+**Not yet verified:** the new host CI run has not yet been inspected; Android ARM64 cross-compilation has not been established; no adapter synchronizes Unicorn CPU state with the existing guest memory/thread structures; Windows syscalls, exceptions/SEH, DLL lifecycle, graphics/audio/input and Unreal services remain outside the CPU core. Step 1 remains OPEN, and no game execution is claimed.
