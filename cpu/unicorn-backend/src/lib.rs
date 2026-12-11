@@ -1,4 +1,4 @@
-//! Isolated Unicorn x86-64 backend experiment.
+//! Isolated Unicorn x86-64 and AArch64 CPU execution backends.
 //!
 //! This crate is deliberately separate from the MIT-licensed translator/runtime.
 //! It owns the GPL-2.0 Unicorn dependency and exposes a narrow CPU-only API.
