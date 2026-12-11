@@ -762,6 +762,8 @@ pub struct RuntimeModuleSetSummary {
 
 struct RuntimePeHandle {
     memory: guest_memory::GuestMemory,
+    virtual_memory: guest_virtual_memory::GuestVirtualMemory,
+    heaps: guest_heap::GuestHeapManager,
     loaded: Vec<guest_pe_loader::GuestLoadedPeRuntime>,
     module_sets: Vec<guest_module_set_loader::LoadedGuestModuleSet>,
     /// Bounded executable-only code map derived from the retained module set.
@@ -785,6 +787,8 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
     match std::panic::catch_unwind(|| {
         Box::into_raw(Box::new(RuntimePeHandle {
             memory: guest_memory::GuestMemory::new(),
+            virtual_memory: guest_virtual_memory::GuestVirtualMemory::default(),
+            heaps: guest_heap::GuestHeapManager::new(),
             loaded: Vec::new(),
             module_sets: Vec::new(),
             program: None,
@@ -1208,8 +1212,11 @@ pub unsafe extern "C" fn surroundead_runtime_start_process(
         let Some(thread) = process.thread_mut(guest_thread_id) else { return 1; };
         let gs_base = thread.teb.teb_base;
         let program = runtime.program.as_ref().expect("checked above");
-        let stop = match program.run_executable_entry_point(
-            &mut thread.context, &mut runtime.memory, entry, instruction_budget, gs_base,
+        let module_set = &runtime.module_sets[0];
+        let stop = match program.run_executable_entry_point_with_runtime(
+            &mut thread.context, &mut runtime.memory, entry, instruction_budget,
+            &module_set.win32_services, &mut runtime.virtual_memory, &mut runtime.heaps,
+            &module_set.dll_registry, gs_base,
         ) {
             Ok(value) => value,
             Err(_) => return 2,
@@ -1261,8 +1268,11 @@ pub unsafe extern "C" fn surroundead_runtime_resume_process(
         let thread = match process.thread_mut(guest_thread_id) { Some(value) => value, None => return 1 };
         let gs_base = thread.teb.teb_base;
         let program = runtime.program.as_ref().expect("checked above");
-        let stop = match program.run_with_gs_base(
-            &mut thread.context, &mut runtime.memory, instruction_budget, gs_base,
+        let module_set = &runtime.module_sets[0];
+        let stop = match program.run_with_services_and_runtime_and_dll_registry_and_gs_base(
+            &mut thread.context, &mut runtime.memory, instruction_budget,
+            &module_set.win32_services, &mut runtime.virtual_memory, &mut runtime.heaps,
+            &module_set.dll_registry, gs_base,
         ) { Ok(value) => value, Err(_) => return 2 };
         let (stop_kind, stop_target, steps) = match stop {
             dispatcher::DispatchStop::ExternalTarget { target, steps } => (2, target, steps),
