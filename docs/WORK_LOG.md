@@ -1126,3 +1126,5 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Important limitation: the current interpreter has no parallel guest scheduler. Mutable guest-memory access serializes operations only within the current execution path; it is not yet a cross-thread atomic backend. LOCK semantics must be upgraded before guest threads execute concurrently.
 - CI for the atomic slice is running on commit `b4f3719804d47ebeeb9b490877bd7ea157431a47` (runs 48711001842, 48711001775, 48711001735). Do not mark verified until completed.
 - Step 1 remains OPEN: no XMM/YMM architectural state or SIMD execution, no complete atomic instruction family, and no architectural exception dispatch/SEH integration.
+
+- CI finding and correction: the first atomic test run showed the implementation and new XCHG/CMPXCHG tests passed, but two older/new LOCK assertions still expected all LOCK forms to be rejected. The invalid register-destination LOCK encoding is rejected by iced-x86 as `InvalidInstruction`; the valid memory LOCK ADD now expects successful serialized RMW. Commit `633d98e9722595f71137dc285db067640f64f517` updates those expectations. Fresh CI is required.
