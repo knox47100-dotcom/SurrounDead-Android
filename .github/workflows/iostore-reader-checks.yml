@@ -1,0 +1,63 @@
+name: IoStore reader focused checks
+
+on:
+  push:
+    branches:
+      - "work/**"
+      - "research/**"
+    paths:
+      - "translator/src/iostore_toc.rs"
+      - "translator/src/iostore_reader.rs"
+      - "translator/src/iostore_decode.rs"
+      - "tests/iostore_reader_harness.rs"
+      - "android/app/src/main/java/org/surroundead/android/IoStorePartitionAccess.kt"
+      - "android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt"
+      - "android/app/src/test/java/org/surroundead/android/IoStorePartitionLayoutTest.kt"
+      - ".github/workflows/iostore-reader-checks.yml"
+  pull_request:
+    paths:
+      - "translator/src/iostore_toc.rs"
+      - "translator/src/iostore_reader.rs"
+      - "translator/src/iostore_decode.rs"
+      - "tests/iostore_reader_harness.rs"
+      - "android/app/src/main/java/org/surroundead/android/IoStorePartitionAccess.kt"
+      - "android/app/src/main/java/org/surroundead/android/GameFolderAccess.kt"
+      - "android/app/src/test/java/org/surroundead/android/IoStorePartitionLayoutTest.kt"
+      - ".github/workflows/iostore-reader-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  rust-iostore:
+    name: IoStore TOC and payload reader tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Android ARM64 Rust standard library
+        run: rustup target add aarch64-linux-android
+      - name: Compile IoStore reader for Android ARM64
+        run: rustc --edition=2021 --target aarch64-linux-android --crate-type lib --emit=metadata tests/iostore_reader_harness.rs -o /tmp/iostore_reader_android.rmeta
+      - name: Run focused IoStore tests
+        run: rustc --edition=2021 --test tests/iostore_reader_harness.rs -o /tmp/iostore_reader_tests && /tmp/iostore_reader_tests
+
+  android-saf:
+    name: Android SAF and partition layout unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run Android unit tests
+        run: gradle --no-daemon :android:app:testDebugUnitTest

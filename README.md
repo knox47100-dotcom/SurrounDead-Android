@@ -1,38 +1,46 @@
-# SurrounDead-Android
+# SurrounDead Android — dedicated port project
 
-Experimental Android ARM64 compatibility/port research project.
+**Goal:** run the original SurrounDead PC game from one dedicated Android APK on the POCO C71. The requested product is not Winlator, PanPlay, a generic Windows launcher, or a replacement game.
 
-> **Status: bootstrap only. This repository does not contain SurrounDead's source code, game assets, or a playable port.** The Android project currently validates the build pipeline and provides a clean foundation for future lawful interoperability work.
+## Current verified state
 
-## Goal
+There is **no playable Android port yet**. The repository contains an Android/NDK bootstrap and inspection utilities, plus a Rust x64 analysis/translation research crate. These are foundations, not a game runtime.
 
-Investigate whether the Windows Unreal Engine 5.6 release can be adapted to Android ARM64, with a low-memory target profile (including 3 GB RAM devices). A successful Android build is not guaranteed: the original game is proprietary and its source code is not available here.
+The supplied game package is a Windows x86-64 Unreal Engine Shipping build. The available inventory did not include an Unreal project/source tree, Android game libraries, or Android-cooked assets. A normal native Unreal Android rebuild therefore is not currently available from the supplied files.
 
-## Current technical facts
+The Rust translator is experimental and supports only a small subset of x64 instructions. The project still lacks the executable loader and dispatcher, complete CPU translation, Windows process/thread and API compatibility, DLL loading, Unreal asset mounting/streaming, graphics backend, audio/input integration, and game startup. No gameplay, save/load, FPS, memory, or thermal behavior has been demonstrated on the POCO C71.
 
-- SurrounDead is an Unreal Engine game.
-- The 0.8 update moved the game from UE 5.3 to UE 5.6.
-- This repository must not contain proprietary game binaries, extracted assets, or copyrighted source.
-- A native Android shell is **not** the game port. Actual runtime integration requires a lawful, technically viable engine/build path.
+## Fixed user requirements
 
-## Repository layout
+- Original SurrounDead only; no clone or substitute.
+- One dedicated Android APK; no Winlator/Wine/Box64-based launcher.
+- Keep the existing game folder on-device; do not make the user download the large archives again.
+- Keep original game files read-only and out of this repository.
+- **Do not create or request installation of any more diagnostic APKs.** The user has explicitly rejected them. Existing inspection code may be tested through repository tests and CI, but it must not be repackaged as another diagnostic app.
+- Target device: POCO C71, Android 15, ARM64, Unisoc T7250, Mali-G57, approximately 2.8 GB physical RAM. Do not promise performance before measuring a working build.
+- Keep changes on `work/pe-api-bridge-audit`; do not merge into `main` without explicit approval.
+- Do not describe a shell, inspector, renderer sample, or CI artifact as a playable port.
 
-- `android/`: minimal Android ARM64 bootstrap app used to validate Android packaging and CI.
-- `.github/workflows/android.yml`: reproducible GitHub Actions build.
-- `docs/PORTING_PLAN.md`: staged feasibility and engineering plan.
+## Technical paths
 
-## Build
+1. **Native Unreal Android build:** requires the actual Unreal project/source, required plugins, and Android-cooked assets. Those inputs have not been found in the supplied package.
+2. **Game-specific x64-to-ARM64 runtime:** would require a reliable translator/dispatcher plus the Windows and Unreal platform services used by this exact build. This is a large, unproven engineering path; the existing prototype is nowhere near sufficient.
+3. **Generic Windows compatibility layer:** not the requested architecture and must not be substituted silently.
 
-The CI workflow builds the Android debug APK using Gradle and Android SDK on GitHub-hosted runners. No third-party APK or local Android app is required to build this bootstrap.
+The architecture and limitations must be stated accurately. Renaming files, putting the Windows EXE in an APK, or changing Gradle settings does not make x64 Windows code executable on ARM64 Android.
 
-## Milestones
+## Repository map
 
-1. **Bootstrap:** Android project and CI build.
-2. **Compatibility research:** establish the exact game build/engine constraints using lawful metadata and developer-provided materials.
-3. **Runtime feasibility:** determine whether an Android-compatible UE runtime/build can exist for this title.
-4. **Optimization:** only after runtime feasibility, profile memory, asset streaming, rendering and CPU/GPU load.
-5. **Device validation:** test on representative ARM64 hardware.
+- `android/`: Android bootstrap, Storage Access Framework folder access, device/package inspection and tests.
+- `translator/`: Rust PE/instruction analysis, experimental x64-to-AArch64 translation helpers, guest-memory and ABI-planning foundations.
+- `docs/MASTER_PROJECT_MAP.md`: authoritative implementation inventory, blockers and engineering gates.
+- `docs/STATIC_RECOMPILATION_RESEARCH.md`: analysis of the game-specific translation route.
+- `docs/BUILD_AND_VALIDATION_CHECKLIST.md`: repository build/test evidence and release gates.
 
-## Important
+## Release criteria
 
-Do not describe CI success as a playable game port. Do not redistribute the game or its assets. Any future implementation must respect the game's license, applicable law, and Unreal Engine licensing.
+A build may be called a SurrounDead port only after the original game launches and demonstrates world loading, playable controls, rendering, audio, save/load, stability, and sustained performance on the target device. Until then, report exact implemented code and test evidence without claiming completion.
+
+## Immediate engineering priority
+
+Continue from the existing code on the current research branch. Prioritize a real executable/runtime milestone and automated host/ARM64 tests. Do not spend effort on another diagnostic APK, a new launcher, repeated device surveys, or another generic roadmap.

@@ -1,0 +1,177 @@
+name: Build Android Bionic Wine x86_64 component
+
+on:
+  # Historical experiment only; no automatic builds for the native Android port.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-wine:
+    name: Build Wine x86_64 for Android Bionic
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY"
+          df -h /
+
+      - name: Fetch pinned Android Wine build recipe
+        uses: actions/checkout@v4
+        with:
+          repository: skynetigor/proton-wine-cachyos
+          ref: b59978fbf2254d62449034732dc8788af67c1464
+          path: overlay
+
+      - name: Fetch pinned CachyOS Wine source
+        run: |
+          git init -q wine
+          cd wine
+          git remote add origin https://github.com/CachyOS/wine-cachyos.git
+          git fetch -q --depth 1 origin 2ce6b44caa66a56ec99c7826ae564c088abc1b9f
+          git checkout -q FETCH_HEAD
+          git log -1 --format='wine-cachyos %H %s'
+          cp -R ../overlay/android ../overlay/build-scripts .
+          cp ../overlay/NOTICE ./ANDROID-PORT-NOTICE
+
+      - name: Install host build dependencies
+        timeout-minutes: 15
+        run: |
+          APT="-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          sudo dpkg --add-architecture i386
+          sudo apt-get $APT update
+          sudo apt-get $APT install -y build-essential git wget curl unzip flex bison gettext autoconf automake \
+            libtool pkg-config ccache zstd mingw-w64 gcc-multilib g++-multilib libfreetype6-dev \
+            libfreetype6-dev:i386 libpng-dev libpng-dev:i386 zlib1g-dev zlib1g-dev:i386
+
+      - name: Download Android termux sysroot
+        run: |
+          mkdir -p "$HOME/termuxfs/x86_64"
+          cd "$HOME/termuxfs/x86_64"
+          wget -q https://github.com/GameNative/termux-on-gha/releases/download/build-20260218/termuxfs-x86_64.tar
+          tar -xf termuxfs-x86_64.tar
+
+      - name: Cache Android NDK
+        id: cache-ndk
+        uses: actions/cache@v4
+        with:
+          path: ~/Android/Sdk/ndk/27.3.13750724
+          key: android-ndk-r27d
+
+      - name: Set up Android NDK
+        if: steps.cache-ndk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/Android/Sdk/ndk"
+          cd "$HOME/Android/Sdk/ndk"
+          wget -q https://dl.google.com/android/repository/android-ndk-r27d-linux.zip
+          unzip -q android-ndk-r27d-linux.zip
+          mv android-ndk-r27d 27.3.13750724
+
+      - name: Cache LLVM MinGW toolchain
+        id: cache-llvm-mingw
+        uses: actions/cache@v4
+        with:
+          path: ~/toolchains/llvm-mingw-20250920-ucrt-ubuntu-22.04-x86_64
+          key: bylaws-llvm-mingw-20250920
+
+      - name: Set up LLVM MinGW toolchain
+        if: steps.cache-llvm-mingw.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$HOME/toolchains"
+          cd "$HOME/toolchains"
+          wget -q https://github.com/bylaws/llvm-mingw/releases/download/20250920/llvm-mingw-20250920-ucrt-ubuntu-22.04-x86_64.tar.xz
+          tar -xf llvm-mingw-20250920-ucrt-ubuntu-22.04-x86_64.tar.xz
+
+      - name: Fetch userspace ntsync
+        uses: actions/checkout@v4
+        with:
+          repository: GameNative/ntsync-android
+          ref: 7ce6435e5979b1cb5341aa4b299f31e8937fe121
+          path: ntsync-android
+
+      - name: Set up Rust for Android ntsync
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-surroundead-wine-x86_64-${{ github.sha }}
+          restore-keys: ccache-surroundead-wine-x86_64-
+
+      - name: Generate Wine build system
+        working-directory: wine
+        run: bash autogen.sh
+
+      - name: Build host Wine tools
+        working-directory: wine
+        run: bash build-scripts/build-step0.sh
+
+      - name: Build Android userspace ntsync
+        working-directory: wine
+        env:
+          NTSYNC_ANDROID_DIR: ${{ github.workspace }}/ntsync-android
+        run: bash build-scripts/build-step-x86_64.sh --build-ntsync-android
+
+      - name: Configure Wine and apply Android patches
+        working-directory: wine
+        run: bash build-scripts/build-step-x86_64.sh --configure
+
+      - name: Compile Android Bionic Wine x86_64
+        working-directory: wine
+        env:
+          MAKE_KEEP_GOING: "1"
+        run: bash build-scripts/build-step-x86_64.sh --build
+
+      - name: Report compiler cache
+        if: always()
+        run: ccache -s || true
+
+      - name: Install and strip Wine
+        working-directory: wine
+        run: bash build-scripts/build-step-x86_64.sh --install
+
+      - name: Verify Wine runtime files and Android linker
+        run: |
+          ROOT="$HOME/compiled-files-x86_64"
+          for f in lib/wine/x86_64-unix/ntdll.so lib/wine/x86_64-unix/win32u.so \
+                   lib/wine/x86_64-windows/ntdll.dll bin/wineserver \
+                   lib/wine/i386-unix/wine64 lib/wine/i386-unix/wine64-preloader; do
+            test -e "$ROOT/$f" || { echo "MISSING: $f"; exit 1; }
+          done
+          file "$ROOT/bin/wine" "$ROOT/bin/wineserver" "$ROOT/lib/wine/x86_64-unix/ntdll.so"
+          readelf -l "$ROOT/bin/wine" | grep -F '/system/bin/linker64'
+          readelf -d "$ROOT/bin/wine" | grep -E 'NEEDED.*(libc.so|libdl.so)'
+          echo "unix libraries: $(find "$ROOT/lib/wine/x86_64-unix" -maxdepth 1 -type f | wc -l)"
+
+      - name: Package Wine component with provenance and notices
+        working-directory: wine
+        env:
+          WCP_NAME: surroundead-wine-android-x86_64.wcp
+          WCP_TYPE: Proton
+          WCP_VERSION_CODE: "3"
+          WCP_VERSION_NAME: "surroundead-wine-android-x86_64"
+          WCP_DESCRIPTION: "Experimental Android Bionic Wine x86_64; not yet integrated or game-tested."
+        run: |
+          bash build-scripts/build-step-x86_64.sh --package-wcp
+          cp "$HOME/surroundead-wine-android-x86_64.wcp" "$GITHUB_WORKSPACE/"
+          sha256sum "$GITHUB_WORKSPACE/surroundead-wine-android-x86_64.wcp"
+          printf '%s\n' "wine-cachyos=2ce6b44caa66a56ec99c7826ae564c088abc1b9f" \
+            "android-build-recipe=b59978fbf2254d62449034732dc8788af67c1464" \
+            "ntsync-android=7ce6435e5979b1cb5341aa4b299f31e8937fe121" > "$GITHUB_WORKSPACE/WINE-SOURCE-COMMITS.txt"
+          cp ANDROID-PORT-NOTICE "$GITHUB_WORKSPACE/ANDROID-PORT-NOTICE.txt"
+
+      - name: Upload experimental Wine component
+        uses: actions/upload-artifact@v4
+        with:
+          name: SurrounDead-Wine-Android-x86_64
+          path: |
+            surroundead-wine-android-x86_64.wcp
+            WINE-SOURCE-COMMITS.txt
+            ANDROID-PORT-NOTICE.txt
+          if-no-files-found: error
+          retention-days: 14

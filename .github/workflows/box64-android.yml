@@ -1,0 +1,84 @@
+name: Build Box64 Android ARM64 runtime component
+
+on:
+  # Historical experiment only; no automatic builds for the native Android port.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-box64:
+    name: Build upstream Box64 for Android arm64-v8a
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout SurrounDead project
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK and CMake
+        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Fetch pinned Box64 source
+        run: |
+          git clone https://github.com/ptitSeb/box64.git external/box64
+          git -C external/box64 checkout f95d1e60230879be8e02d018d09b8f169208ff2e
+          git -C external/box64 rev-parse HEAD | tee box64-source-commit.txt
+
+      - name: Disable Linux-only Steam discovery source on Android
+        run: |
+          # Box64's optional Steam library scanner uses glob()/globfree(), which Android Bionic does not provide.
+          # The dedicated game runtime does not launch or manage the Steam client; retain Box64's core ELF/Wine path.
+          sed -i '\\|src/steam.c|d' external/box64/CMakeLists.txt
+          ! grep -q 'src/steam.c' external/box64/CMakeLists.txt
+
+      - name: Configure Box64 for Android ARM64
+        run: |
+          cmake -S external/box64 -B build/box64-android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DANDROID=ON \
+            -DTERMUX=ON \
+            -DARM64=ON \
+            -DNOBOX64=OFF \
+            -DLIBBOX64=OFF \
+            -DBOX32=OFF \
+            -DNO_CONF_INSTALL=ON \
+            -DNO_LIB_INSTALL=ON \
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Compile Box64 ARM64 executable
+        run: cmake --build build/box64-android --target box64 --parallel 2
+
+      - name: Verify output architecture
+        run: |
+          file build/box64-android/box64
+          readelf -h build/box64-android/box64 | grep -E "Class:|Machine:"
+          readelf -h build/box64-android/box64 | grep -q "AArch64"
+
+      - name: Package Box64 component and license
+        run: |
+          mkdir -p box64-runtime
+          cp build/box64-android/box64 box64-runtime/box64
+          cp external/box64/COPYING box64-runtime/BOX64-COPYING
+          cp box64-source-commit.txt box64-runtime/SOURCE-COMMIT.txt
+          tar -czf box64-android-arm64.tar.gz box64-runtime
+
+      - name: Upload Box64 Android ARM64 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Box64-Android-ARM64-Component
+          path: box64-android-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,79 @@
+name: Unicorn x64 backend checks
+
+on:
+  push:
+    branches:
+      - "work/**"
+    paths:
+      - "cpu/unicorn-backend/**"
+      - ".github/workflows/unicorn-backend.yml"
+  pull_request:
+    paths:
+      - "cpu/unicorn-backend/**"
+      - ".github/workflows/unicorn-backend.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Build and test isolated x64 CPU backend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host headers and Clang for bindgen
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang libclang-dev libc6-dev
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Test Unicorn backend
+        run: cargo test --manifest-path cpu/unicorn-backend/Cargo.toml
+
+  android-arm64:
+    name: Cross-compile Unicorn backend for Android ARM64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Set up Java and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ndk;27.2.12479018
+
+      - name: Configure Android NDK toolchain and bindgen sysroot
+        shell: bash
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          test -f "$TOOLCHAIN/sysroot/usr/include/stdint.h"
+          {
+            echo "ANDROID_NDK_HOME=$NDK"
+            echo "CMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake"
+            echo "ANDROID_ABI=arm64-v8a"
+            echo "ANDROID_PLATFORM=android-26"
+            echo "CC_aarch64_linux_android=$TOOLCHAIN/bin/aarch64-linux-android26-clang"
+            echo "CXX_aarch64_linux_android=$TOOLCHAIN/bin/aarch64-linux-android26-clang++"
+            echo "AR_aarch64_linux_android=$TOOLCHAIN/bin/llvm-ar"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android26 --sysroot=$TOOLCHAIN/sysroot"
+          } >> "$GITHUB_ENV"
+
+      - name: Cross-compile x64 guest CPU for ARM64 Android
+        run: cargo build --manifest-path cpu/unicorn-backend/Cargo.toml --target aarch64-linux-android --release

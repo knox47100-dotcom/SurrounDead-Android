@@ -1,0 +1,97 @@
+name: Native port research checks
+
+on:
+  push:
+    branches:
+      - "research/**"
+      - "work/**"
+    paths:
+      - "scripts/inspect_unreal_package.py"
+      - "tests/**"
+      - "translator/**"
+      - ".github/workflows/native-port-checks.yml"
+  pull_request:
+    paths:
+      - "scripts/inspect_unreal_package.py"
+      - "tests/**"
+      - "translator/**"
+      - ".github/workflows/native-port-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-tool:
+    name: Validate read-only Unreal package inspector
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python sources
+        run: python -m py_compile scripts/inspect_unreal_package.py tests/test_inspect_unreal_package.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  translator-tests:
+    name: Compile and test native x64-to-ARM64 prototype
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install host headers and Clang for bindgen
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang libclang-dev libc6-dev
+      - name: Set up Rust with Android ARM64 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Set up Java and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ndk;27.2.12479018
+      - name: Configure Android NDK toolchain and bindgen sysroot
+        shell: bash
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          test -f "$TOOLCHAIN/sysroot/usr/include/stdint.h"
+          {
+            echo "ANDROID_NDK_HOME=$NDK"
+            echo "ANDROID_TOOLCHAIN=$TOOLCHAIN"
+          } >> "$GITHUB_ENV"
+      - name: Check Android ARM64 compilation
+        env:
+          CMAKE_TOOLCHAIN_FILE: ${{ env.ANDROID_NDK_HOME }}/build/cmake/android.toolchain.cmake
+          ANDROID_ABI: arm64-v8a
+          ANDROID_PLATFORM: android-26
+          CC_aarch64_linux_android: ${{ env.ANDROID_TOOLCHAIN }}/bin/aarch64-linux-android26-clang
+          CXX_aarch64_linux_android: ${{ env.ANDROID_TOOLCHAIN }}/bin/aarch64-linux-android26-clang++
+          AR_aarch64_linux_android: ${{ env.ANDROID_TOOLCHAIN }}/bin/llvm-ar
+          BINDGEN_EXTRA_CLANG_ARGS: --target=aarch64-linux-android26 --sysroot=${{ env.ANDROID_TOOLCHAIN }}/sysroot
+        run: cargo check --manifest-path translator/Cargo.toml --target aarch64-linux-android
+      - name: Compile and run host translator tests
+        run: cargo test --manifest-path translator/Cargo.toml --all-targets
+
+  iostore-focused-tests:
+    name: Focused IoStore TOC and payload reader tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Android ARM64 Rust standard library
+        run: rustup target add aarch64-linux-android
+      - name: Compile IoStore reader for Android ARM64
+        run: rustc --edition=2021 --target aarch64-linux-android --crate-type lib --emit=metadata tests/iostore_reader_harness.rs -o /tmp/iostore_reader_android.rmeta
+      - name: Run IoStore-specific tests
+        run: rustc --edition=2021 --test tests/iostore_reader_harness.rs -o /tmp/iostore_reader_tests && /tmp/iostore_reader_tests
