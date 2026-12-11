@@ -1309,3 +1309,17 @@ Se cierra el Bloque 3 en el alcance de runtime sintético y arranque controlado 
 El alcance completado incluye la ruta sintética de carga/bootstrap/start/resume del EXE, el retorno controlado por sentinel y el rechazo fail-closed de callbacks/importaciones externas no resueltas. **Este cierre no significa que SurrounDead arranque ni que exista una APK jugable.** No se generó APK. Siguen pendientes la compatibilidad real con los binarios del juego, cobertura amplia de Win32/Unreal, VFS/Pak completo, gráficos, audio, entrada y validación en dispositivo.
 
 **Siguiente bloque: Bloque 4 — ampliar la ejecución y los servicios necesarios para el juego, empezando por una auditoría de imports/API reales y límites de compatibilidad; no crear APKs de diagnóstico.**
+
+
+## Bloque 4 — primera ampliación de servicios CRT (2026-12-11)
+
+Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo el principio fail-closed:
+
+- `Win32MemoryService::Memchr`: busca un byte dentro de una longitud máxima validada y devuelve la dirección invitada encontrada o NULL.
+- `Win32MemoryService::Strnlen`: calcula longitud hasta NUL o hasta el máximo indicado, sin leer fuera del rango solicitado.
+- Se añadieron bindings de imports para `memchr` y `strnlen` desde `ucrtbase.dll` / `msvcrt.dll`, más pruebas de dispatch y resolución.
+- Commits: `c887224280b5769ac14dc60d08d2aa2e196cf6dd`, `3a469f02473a3951174db089ceb595335bcf951f`, `ed4419bc4f0790d1f69ffe9c487a1343c9541d68`.
+
+**Verificación pendiente:** CI del código nuevo está ejecutándose/en cola; no contar estas funciones como validadas hasta que pasen las pruebas host, ARM64 y Android/JNI. Estas APIs se añaden como cobertura general del CRT; no hay evidencia aquí de que el ejecutable real de SurrounDead las importe. No se afirma que la lista completa de imports del juego esté resuelta.
+
+**Siguiente tarea única:** revisar el inventario real de imports del EXE y DLL originales disponible en los archivos del usuario, compararlo con el allowlist actual y priorizar las APIs faltantes por dependencia y riesgo; implementar solo servicios con semántica acotada y pruebas.
