@@ -1038,3 +1038,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - `GuestProcessRuntime::register_loaded_module_tls` now consumes the retained metadata for a loaded module and registers it against the actual mapped image base. Modules without a TLS directory are explicitly skipped.
 - Added synthetic tests for relocated static-TLS bytes, zero-fill, index slot RVA, deterministic module identity, and malformed TLS directory rejection before memory mapping.
 - The metadata-to-process API is present, but the C ABI module-set load path does not yet instantiate a process or call this registration method. TLS callback execution and DllMain remain disabled.
+
+
+### CI checkpoint — PE module-set TLS metadata bridge commit `084d112c96ee6069d7168e0a64dd04a7b6951a22`
+
+- Run `48707456630` native port research: **PASS** — Android ARM64 Rust compile, host translator tests (including module-set TLS extraction and malformed-directory rollback tests), and Unreal package-inspector tests.
+- Run `48707456658` x64 instruction inspector checks: **PASS**.
+- Run `48707456721` Android source tests: still in progress. The Rust x64-to-ARM64 research component tests passed; Android SDK setup was still running. JNI linking and Android unit tests have not yet run.
+- No APK has been packaged. Do not label the Android/JNI stage complete until its remaining workflow steps pass.
