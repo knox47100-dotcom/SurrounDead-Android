@@ -119,6 +119,17 @@ impl Win32MemoryServices {
         self.bridges.contains_key(&bridge_address)
     }
 
+    /// Merge a second module's thunk table into this process-wide dispatcher.
+    /// A collision is rejected rather than silently routing an import to the
+    /// wrong Windows service.
+    pub fn merge_from(&mut self, other: &Win32MemoryServices) -> Result<(), ServiceError> {
+        if other.bridges.keys().any(|address| self.bridges.contains_key(address)) {
+            return Err(ServiceError::DuplicateBridgeAddress);
+        }
+        self.bridges.extend(other.bridges.iter().map(|(address, service)| (*address, *service)));
+        Ok(())
+    }
+
     pub fn dispatch_call(
         &self,
         bridge_address: u64,
