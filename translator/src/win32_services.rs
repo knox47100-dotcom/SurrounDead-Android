@@ -67,6 +67,11 @@ pub enum Win32MemoryService {
     CrtStrncpy,
     CrtWcsncpy,
     CrtStrncpyS,
+    CrtStrncat,
+    CrtStrcspn,
+    CrtStrspn,
+    CrtStrpbrk,
+    CrtWcsnicmp,
     CrtStricmp,
     CrtWcsicmp,
     CrtStrnicmp,
@@ -807,6 +812,33 @@ impl Win32MemoryServices {
                     memory.write(destination, &output)?;
                     Some(0)
                 }
+            }
+            Win32MemoryService::CrtStrncat => {
+                let count = checked_length(third)?;
+                let mut output = read_guest_c_string(memory, destination)?;
+                let source = read_guest_c_string_prefix(memory, second, count)?;
+                output.extend_from_slice(&source);
+                output.push(0);
+                memory.write(destination, &output)?;
+                Some(destination)
+            }
+            Win32MemoryService::CrtStrcspn | Win32MemoryService::CrtStrspn | Win32MemoryService::CrtStrpbrk => {
+                let source = read_guest_c_string(memory, destination)?;
+                let set = read_guest_c_string(memory, second)?;
+                let found = source.iter().position(|byte| set.contains(byte));
+                match service {
+                    Win32MemoryService::CrtStrcspn => Some(found.unwrap_or(source.len()) as u64),
+                    Win32MemoryService::CrtStrspn => Some(source.iter().take_while(|byte| set.contains(byte)).count() as u64),
+                    Win32MemoryService::CrtStrpbrk => Some(found.and_then(|index| destination.checked_add(index as u64)).unwrap_or(0)),
+                    _ => unreachable!(),
+                }
+            }
+            Win32MemoryService::CrtWcsnicmp => {
+                let limit = checked_length(third)?;
+                if limit > MAX_MEMORY_SERVICE_BYTES / 2 { return Err(ServiceError::LengthLimitExceeded); }
+                let left = read_guest_wide_string_prefix(memory, destination, limit)?;
+                let right = read_guest_wide_string_prefix(memory, second, limit)?;
+                Some(compare_ascii_case_insensitive(&left, &right, limit) as i64 as u64)
             }
             Win32MemoryService::CrtStricmp | Win32MemoryService::CrtWcsicmp | Win32MemoryService::CrtStrnicmp => {
                 let limit = if service == Win32MemoryService::CrtStrnicmp {
