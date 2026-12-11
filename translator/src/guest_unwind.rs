@@ -49,6 +49,15 @@ impl Default for GuestXmmContext { fn default() -> Self { Self { xmm: [0; 16] } 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuestLanguageHandlerKind { Exception, Unwind, ExceptionAndUnwind }
 
+/// Result of one supervisor-side Windows x64 virtual-unwind operation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestVirtualUnwindResult {
+    pub image_base: u64,
+    pub function: RuntimeFunction,
+    pub return_address: u64,
+    pub language_handler: Option<GuestLanguageHandler>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuestLanguageHandler {
     pub module_id: u64,
@@ -175,6 +184,46 @@ impl GuestUnwindRegistry {
             function_begin_rva: entry.function.begin_rva,
             handler_address: module.image_base.checked_add(u64::from(rva))?,
             kind,
+        })
+    }
+
+    /// Windows RtlLookupFunctionEntry-style lookup over the validated guest .pdata registry.
+    /// Returns a copied RUNTIME_FUNCTION record and the guest image base; no host pointer
+    /// or reference into untrusted PE bytes escapes the registry.
+    pub fn rtl_lookup_function_entry(&self, control_pc: u64) -> Option<(RuntimeFunction, u64)> {
+        let (module, entry) = self.lookup(control_pc)?;
+        Some((entry.function, module.image_base))
+    }
+
+    /// Supervisor-side RtlVirtualUnwind equivalent for the supported x64 unwind
+    /// operations. Restores integer and nonvolatile XMM state transactionally and
+    /// returns the validated language-handler address, if this frame declares one.
+    /// Language-handler execution / MSVC personality dispatch remains a separate step.
+    pub fn rtl_virtual_unwind(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &GuestMemory,
+    ) -> Result<GuestVirtualUnwindResult, GuestUnwindError> {
+        let (module, entry) = self.lookup(thread.rip)
+            .ok_or(GuestUnwindError::NoFunctionForIp(thread.rip))?;
+        let image_base = module.image_base;
+        let function = entry.function;
+        let handler = self.language_handler_for_ip(thread.rip);
+        let mut xmm = GuestXmmContext::default();
+        for index in 0..16 {
+            xmm.xmm[index] = u128::from_le_bytes(
+                thread.ymm[index][..16].try_into().expect("XMM low half has fixed size")
+            );
+        }
+        let return_address = self.unwind_one_frame_with_simd(thread, &mut xmm, memory)?;
+        for index in 0..16 {
+            thread.ymm[index][..16].copy_from_slice(&xmm.xmm[index].to_le_bytes());
+        }
+        Ok(GuestVirtualUnwindResult {
+            image_base,
+            function,
+            return_address,
+            language_handler: handler,
         })
     }
 
@@ -456,6 +505,51 @@ mod tests {
         assert_eq!(thread.gpr[4], 0x8010);
         assert_eq!(thread.rip, 0x1400_9000);
         assert_eq!(thread.state, ThreadState::Running);
+    }
+
+    #[test]
+    fn rtl_lookup_function_entry_returns_guest_record_and_image_base() {
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x84].copy_from_slice(&[1, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(41, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        assert_eq!(registry.rtl_lookup_function_entry(0x1400_0030), Some((
+            RuntimeFunction { begin_rva: 0x20, end_rva: 0x60, unwind_info_rva: 0x80 },
+            0x1400_0000,
+        )));
+        assert_eq!(registry.rtl_lookup_function_entry(0x1500_0000), None);
+    }
+
+    #[test]
+    fn rtl_virtual_unwind_restores_guest_xmm_and_returns_frame_metadata() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let mut image = vec![0u8; 0x200];
+        // SAVE_XMM128 XMM6 at [RSP+0x10], plus EHANDLER with handler RVA 0xA0.
+        image[0x80..0x90].copy_from_slice(&[9, 1, 2, 0, 1, 0x68, 1, 0, 0xA0, 0, 0, 0, 0, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(42, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write(0x8010, &0x1122_3344_5566_7788_99AA_BBCC_DDEE_FF00u128.to_le_bytes()).unwrap();
+        memory.write_u64(0x8000, 0x1400_9000).unwrap();
+        let mut thread = GuestThreadContext::new(0x1400_0030, GuestStack::new(0x7000, 0x2000, 0x8000).unwrap(), 1, 2);
+        thread.gpr[4] = 0x8000;
+        thread.ymm[6][..16].copy_from_slice(&0u128.to_le_bytes());
+        let result = registry.rtl_virtual_unwind(&mut thread, &memory).unwrap();
+        assert_eq!(result.image_base, 0x1400_0000);
+        assert_eq!(result.function.begin_rva, 0x20);
+        assert_eq!(result.return_address, 0x1400_9000);
+        assert_eq!(result.language_handler.unwrap().handler_address, 0x1400_00A0);
+        assert_eq!(u128::from_le_bytes(thread.ymm[6][..16].try_into().unwrap()),
+            0x1122_3344_5566_7788_99AA_BBCC_DDEE_FF00u128);
     }
 
     #[test]
