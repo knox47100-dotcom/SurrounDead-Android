@@ -13,7 +13,7 @@ use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_unwind::{GuestUnwindError, GuestUnwindRegistry};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError};
 use crate::import_plan::import_key;
-use crate::win32_imports::{Win32ImportRegistry, DEFAULT_GUEST_THUNK_BASE};
+use crate::win32_imports::Win32ImportRegistry;
 use crate::tls_runtime::{build_tls_thread_template, TlsRuntimeError, TlsThreadTemplate};
 use crate::guest_pe_loader::{
     load_pe_into_guest_with_dlls_at, unload_pe_from_guest, GuestLoadedPeWithDlls,
@@ -566,7 +566,7 @@ mod tests {
 
     #[test]
     fn import_preflight_accepts_exports_from_registered_guest_dlls() {
-        use crate::pe_exports::PeExportTable;
+        use crate::pe_exports::{ExportTarget, PeExportTable};
         use crate::pe_image::{ImportedSymbol, PeImport};
         let mut dlls = GuestDllRegistry::new(8);
         let mut exports = PeExportTable {
@@ -574,8 +574,8 @@ mod tests {
             by_name: BTreeMap::new(),
             by_ordinal: BTreeMap::new(),
         };
-        exports.by_name.insert("GameRuntimeInit".into(), 0x1_4000_1234);
-        exports.by_ordinal.insert(1, 0x1_4000_1234);
+        exports.by_name.insert("GameRuntimeInit".into(), ExportTarget::ImageRva(0x1234));
+        exports.by_ordinal.insert(1, ExportTarget::ImageRva(0x1234));
         dlls.register_module("gameruntime.dll", 0x1_4000_0000, 0x2000, exports).unwrap();
         let imports = [PeImport {
             dll: "gameruntime.dll".into(),
