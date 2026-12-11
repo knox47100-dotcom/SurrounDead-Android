@@ -945,3 +945,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Corrected the shared register view to represent AL/CL/DL/BL/SPL/BPL/SIL/DIL and R8L–R15L, and enabled width-8 read/write masking through the existing architectural GPR write path. High-byte AH/CH/DH/BH remain intentionally unsupported because they require separate REX/high-byte alias handling.
 - Correction commit: 948386f50ba80dd7899237362e0ecf50f94ac466.
 - New native research run 48704742197 and Android/translator run 48704742212 were queued/in progress at the time of this note. Do not mark the correction validated until all relevant jobs pass.
+
+
+## CI confirmation — NEG interpreter and low-byte aliases (2026-12-11)
+
+- The follow-up revision 948386f50ba80dd7899237362e0ecf50f94ac466 is now confirmed by all three push workflows: native port research (run 48704742197), x64 instruction inspector (run 48704742325), and Android/translator (run 48704742212). All three completed with conclusion `success`.
+- This confirms the low-byte GPR alias correction, host Rust tests, Android ARM64/JNI build, and Android unit-test workflow at that revision. It does not validate execution of SurrounDead or prove broad x64 compatibility.
+- Integration audit reconfirmed the next blocker: the JNI-owned `RuntimePeHandle` retains only individually loaded `GuestLoadedPeRuntime` images. The dependency-closure loader and guest execution dispatcher exist as separate Rust components, but the persistent C ABI does not yet own a loaded module set, GuestProgram, thread/TEB context, or runtime services as one process session. Android SAF currently passes only the root executable descriptor, not the discovered dependency closure.
+- Therefore no guest entry point is called. Next implementation milestone is a transactional module-set C ABI and persistent process-session object; then wire SAF module-file provider into it. Only after code sections, thread stack/TEB, TLS/DllMain lifecycle and import-service dispatch are connected may a bounded entry-point smoke execution be attempted. Stage 1 remains OPEN; no APK/game launch is claimed.
