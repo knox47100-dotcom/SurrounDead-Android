@@ -797,3 +797,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Corrected the descriptor size from 0x1000 to 0x2000 so the declared guest stack matches the mapped region and contains the test RSP. This changes only the test fixture, not unwind runtime behavior.
 - Commit: 1bafc7d8869aba092557a685938c001b2ee43c52. CI for this correction is pending; chained unwind remains unvalidated until it passes.
 - Stage 1 remains OPEN.
+
+ 
+## 113. Callable module/procedure lookup service bridge (2026-12-11)
+
+- Added guest-callable service kinds for `GetModuleHandleA`, `GetModuleHandleW`, and `GetProcAddress`; added these names to the explicit Win32 import allowlist.
+- Added registry-aware dispatch entry points and a `GuestProgram` runtime path that passes the already-mapped guest DLL registry into the service bridge. Existing dispatch paths remain unchanged and fail closed if a registry-dependent service is invoked without a registry-aware path.
+- `GetModuleHandleA/W` read bounded NUL-terminated guest strings and resolve only modules already registered in the guest DLL registry. `GetProcAddress` resolves a bounded guest ANSI symbol string or a low-valued ordinal through the existing export/forwarder resolver.
+- Failure paths return NULL and set guest LastError to the corresponding bounded Win32 error values (module-not-found 126, procedure-not-found 127, invalid parameter 87). This does not implement filesystem lookup, DLL mapping, LoadLibrary, or FreeLibrary.
+- Source commits: `8924c6d20f769a126deab38d55e336cdf207cb4b`, `827239a6e3820568c2c68dd70ca11e146d22cd91`, `680adf951a642cb0a9153a714a9ad55cd972a267`.
+- CI for the latest dispatcher integration is pending. No claim of successful compilation or tests until the workflow finishes.
+- Stage 1 remains OPEN; dynamic loading and lifecycle ownership remain incomplete.
