@@ -197,6 +197,9 @@ mod tests {
             named("ucrtbase.dll", "strncmp", 0x118),
             named("ucrtbase.dll", "wcslen", 0x120),
             named("ucrtbase.dll", "wcscmp", 0x128),
+            named("ucrtbase.dll", "wcsnlen", 0x130),
+            named("ucrtbase.dll", "wcsncmp", 0x138),
+            named("ntdll.dll", "RtlCompareMemory", 0x140),
         ];
         let registry = Win32ImportRegistry::build(&imports).unwrap();
         assert_eq!(registry.bindings().len(), imports.len());
