@@ -1208,3 +1208,10 @@ CI observado para el conjunto RTL: x64 decoder `48803117914` PASS; backend Unico
 ## Bloque 4 — rollback transaccional del conjunto PE (2026-12-11)
 
 Se corrigió una ruta de fallo en `load_dependency_closure`: si la fusión de la tabla de thunks de un módulo con el dispatcher Win32 del proceso falla después de mapearlo, ahora se desmonta también ese módulo recién cargado y luego los módulos anteriores, en orden inverso. Antes, el error de `merge_from` podía salir con `?` y dejar mappings vivos aunque la operación global hubiera fallado. Si cualquier desmontaje falla, se devuelve `RollbackFailed` en vez de ocultar el fallo original. Commit: `b104155888cc52aadb91f208b82fdec0cbecd239`. CI del nuevo commit pendiente de comprobación. Este endurecimiento no equivale a loader completo ni a compatibilidad del ejecutable real.
+
+
+## Bloque 4 — UCRT string imports del inventario real (2026-12-11)
+
+El inventario completo del EXE principal está ahora disponible en `surroundead_imports_completos.txt`. Se ampliaron los servicios CRT acotados con `wcscat_s`, `strncpy`, `wcsncpy` y `strncpy_s`, incluyendo bindings explícitos y prueba sintética de dispatch para las operaciones de copia/append. Commits: `f22d4f4`, `2fe4850`, `9a7a32a`, `832bfb7`, `f832f84`.
+
+La CI del commit `f832f84` (Android/JNI `48814223875`, x64 inspector `48814223799`, native research `48814223746`) aún debe concluir. Esta ampliación cubre cuatro símbolos CRT observados; no cierra el grupo UCRT ni el Bloque 4. El inventario deja claro que siguen pendientes numerosos imports KERNEL32/USER32/MSVCP140, excepciones x64, dependencias delay-load y la ejecución integrada del EXE original.
