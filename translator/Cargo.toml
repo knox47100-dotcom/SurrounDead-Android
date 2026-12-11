@@ -8,7 +8,12 @@ edition = "2021"
 license = "MIT"
 description = "Fail-closed x64-to-AArch64 translation and PE runtime-loader prototype for SurrounDead Android feasibility"
 
+[features]
+default = ["unicorn-backend"]
+unicorn-backend = ["dep:surroundead-unicorn-backend"]
+
 [dependencies]
 iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "instr_info"] }
 object = { version = "0.36.7", features = ["read", "pe"] }
 libc = "0.2"
+surroundead-unicorn-backend = { path = "../cpu/unicorn-backend", optional = true }

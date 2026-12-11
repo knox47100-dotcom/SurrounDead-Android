@@ -69,6 +69,7 @@ use iced_x86::{
     Decoder, DecoderOptions, FlowControl, InstructionInfoFactory, Mnemonic, RflagsBits,
 };
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(feature = "unicorn-backend")]
 use surroundead_unicorn_backend::{CpuContext, X64Cpu};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -837,6 +838,7 @@ pub unsafe extern "C" fn surroundead_runtime_load_pe(
     result.unwrap_or(3)
 }
 
+#[cfg(feature = "unicorn-backend")]
 /// Execute a bounded x64 slice against the persistent runtime's authoritative
 /// GuestMemory. CPU registers/vector state are copied in and back out atomically;
 /// lazy page faults map only committed guest pages, and writable pages are synced
@@ -1559,4 +1561,17 @@ mod android_ffi_tests {
             surroundead_runtime_inventory_x64(bytes.as_ptr(), 16 * 1024 * 1024 + 1, 0x1000, &mut output)
         }, 1);
     }
+}
+
+/// Android builds omit Unicorn until its native C backend is cross-built for ARM64.
+/// Keep the ABI stable and fail closed instead of claiming guest execution.
+#[cfg(not(feature = "unicorn-backend"))]
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_execute_x64(
+    _handle: *mut std::ffi::c_void,
+    _state: *mut guest_thread::GuestCpuState,
+    _max_instructions: u64,
+    _timeout_micros: u64,
+) -> i32 {
+    4 // execution backend unavailable in this build
 }

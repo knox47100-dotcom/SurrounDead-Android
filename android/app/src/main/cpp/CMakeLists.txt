@@ -37,7 +37,7 @@ add_custom_command(
         # Android consumes the static library only. The crate also has a host CLI in src/main.rs;
         # building every Cargo target tries to link that executable against -lpthread,
         # which is not a standalone NDK library (pthread is provided by bionic).
-        cargo build --lib --manifest-path "${RUST_MANIFEST}" --target ${RUST_TARGET} --release
+        cargo build --lib --no-default-features --manifest-path "${RUST_MANIFEST}" --target ${RUST_TARGET} --release
     WORKING_DIRECTORY "${PROJECT_ROOT}/translator"
     DEPENDS "${RUST_MANIFEST}" "${PROJECT_ROOT}/translator/Cargo.lock" ${RUST_RUNTIME_SOURCES}
     COMMENT "Building SurrounDead Rust translator/runtime for Android arm64"

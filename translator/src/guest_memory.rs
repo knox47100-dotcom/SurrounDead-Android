@@ -5,6 +5,7 @@
 //! host memory. This backing store still does not execute machine code.
 
 use std::collections::BTreeMap;
+#[cfg(feature = "unicorn-backend")]
 use surroundead_unicorn_backend::{GuestAccessKind, GuestMemoryProvider, GuestPage};
 
 pub const GUEST_MEMORY_PAGE_SIZE: usize = 4096;
@@ -327,6 +328,7 @@ fn write_region(region: &mut Region, offset: usize, data: &[u8]) {
     }
 }
 
+#[cfg(feature = "unicorn-backend")]
 impl GuestMemoryProvider for GuestMemory {
     fn map_page(
         &mut self,
@@ -364,6 +366,7 @@ impl GuestMemoryProvider for GuestMemory {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "unicorn-backend")]
     #[test]
     fn cpu_page_bridge_preserves_permissions_and_commits_writes() {
         let mut memory = GuestMemory::new();

@@ -1174,3 +1174,11 @@ The host CI workflow must pass before this scaffold is treated as validated. And
 - The Android JNI linker log showed `uc.c.o`, `vl.c.o`, `cpu.c.o`, `list.c.o`, `glib_compat.c.o`, and `gtestutils.c.o` inside `libsurroundead_x64_inspector.a`, all rejected as incompatible with the Android AArch64 target. These objects came from Unicorn's native C dependency, pulled into the translator static library through the accidental Cargo dependency edge.
 - The translator source does not use the Unicorn adapter; the Unicorn crate is intentionally maintained and tested as a separate GPL-2.0-only experiment. Removing the unused dependency restores that boundary and prevents its C objects from entering the MIT translator/JNI archive. It does not delete or modify the Unicorn backend or its dedicated workflow.
 - This is the narrow architectural fix for the observed linker error. It is **not yet verified**: the next Android CI run must confirm that Cargo rebuilds the translator archive without Unicorn objects, JNI links, and Android unit tests execute. Do not mark the Android build as passing until then.
+
+
+### Android translator feature boundary correction — 2026-12-11
+
+- The initial removal of Unicorn from the translator dependency graph was incomplete: the translator still imports `X64Cpu`, `CpuContext`, and the `GuestMemoryProvider` bridge. CI failed with unresolved-crate errors in `lib.rs` and `guest_memory.rs`.
+- Corrected the architecture rather than restoring an unconditional dependency: `surroundead-unicorn-backend` is now optional behind the `unicorn-backend` Cargo feature. The feature remains enabled by default for host development/tests, preserving the existing Unicorn integration and tests there.
+- Android CMake explicitly builds with `--no-default-features`, preventing Unicorn native C objects from entering the ARM64 JNI archive. The guest-memory adapter and backend-specific test are feature-gated. The exported x64 execution C ABI remains present on Android and returns status 4 (backend unavailable), rather than falsely reporting execution.
+- This fixes the build boundary, **not** Android x64 execution support. A native ARM64-compatible CPU backend or correctly cross-compiled Unicorn backend is still required before executing the Windows game. Host tests and Android JNI CI must both pass before validation is complete.
