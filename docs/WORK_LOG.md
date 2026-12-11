@@ -1014,3 +1014,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The module is data/bootstrap orchestration only. It does not schedule host threads, invoke TLS callbacks or DllMain, call the EXE entry point, or imply a functioning Windows process. It is not yet connected to the persistent C ABI runtime handle or Android JNI path.
 - CI for the new module has not yet completed. The prior commit `450d70862cbc72a7747c6ee22671f97f0b3c81ce` has Android/translator run `48706718270`: ARM64 research tests passed; Android SDK installation was still in progress at last inspection. A fresh CI run is required for the process-bootstrap commits.
 - Next block: connect the module-set's validated PE TLS metadata and per-module identities into this coordinator without re-parsing or guessing file bytes; preserve rollback across module registration and thread attachment. Do not enable guest startup callbacks yet.
+
+
+### Process-bootstrap TLS integration extension — 2026-12-11
+
+- Commit `00d195e40ac9209831b104c07d51739db0ab21d5` adds `GuestProcessRuntime::register_module_tls_template`, allowing an already validated `TlsThreadTemplate` for a mapped PE image to be registered through the process coordinator. The existing per-thread attach path now has a single coordinator entry point: allocate initialized TLS, publish the block pointer in the TEB TLS vector, and release it during coordinated thread teardown.
+- Added an end-to-end synthetic test for template registration, image TLS-index slot write, TEB vector publication, initialized block contents and cleanup of TLS/TEB/stack before process teardown.
+- This API intentionally accepts a parsed template; automatic extraction from the exact module-set loader output and module-to-process ownership are still outstanding. No callback or DllMain is executed.
+- CI for the process bootstrap and TLS extension remains pending; do not count the block validated until host tests, Android ARM64 compilation and Android JNI/unit-test workflow finish.
