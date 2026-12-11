@@ -22,6 +22,7 @@ pub enum GuestUnwindError {
     FunctionOutsideImage,
     InvalidUnwindInfo { rva: u32, error: UnwindError },
     InvalidChainTarget { rva: u32 },
+    InvalidChainFrameState { rva: u32 },
     AddressOverflow,
     UnsupportedUnwindOperation(u8),
     InvalidSavedRegister(u8),
@@ -118,6 +119,38 @@ impl GuestUnwindRegistry {
                         && candidate.function.unwind_info_rva == chain.unwind_info_rva
                 });
                 if !found { return Err(GuestUnwindError::InvalidChainTarget { rva: chain.unwind_info_rva }); }
+            }
+        }
+
+        // Windows requires chained records to preserve the primary frame
+        // register/offset. Validate the full chain now, not during exception
+        // dispatch, and reject cycles or pathological chains at registration.
+        const MAX_REGISTERED_CHAIN_DEPTH: usize = 32;
+        for entry in &functions {
+            let mut current = entry;
+            let mut visited = BTreeSet::new();
+            for depth in 0..MAX_REGISTERED_CHAIN_DEPTH {
+                let identity = (current.function.begin_rva, current.function.end_rva,
+                    current.function.unwind_info_rva);
+                if !visited.insert(identity) {
+                    return Err(GuestUnwindError::ChainedUnwindCycle);
+                }
+                let Some(chain) = current.info.chained_function else { break; };
+                let parent = functions.iter().find(|candidate| {
+                    candidate.function.begin_rva == chain.begin_rva
+                        && candidate.function.end_rva == chain.end_rva
+                        && candidate.function.unwind_info_rva == chain.unwind_info_rva
+                }).ok_or(GuestUnwindError::InvalidChainTarget { rva: chain.unwind_info_rva })?;
+                if current.info.frame_register != parent.info.frame_register
+                    || current.info.frame_offset != parent.info.frame_offset {
+                    return Err(GuestUnwindError::InvalidChainFrameState {
+                        rva: current.function.unwind_info_rva,
+                    });
+                }
+                if depth + 1 == MAX_REGISTERED_CHAIN_DEPTH {
+                    return Err(GuestUnwindError::ChainedUnwindDepthExceeded);
+                }
+                current = parent;
             }
         }
 
