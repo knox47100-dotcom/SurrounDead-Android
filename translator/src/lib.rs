@@ -710,3 +710,45 @@ mod tests {
         assert!(!is_control_flow(Mnemonic::Mov));
     }
 }
+
+
+/// Stable C ABI summary for the Android JNI bridge. This only reports decoder
+/// metadata; it does not execute guest instructions or imply full ISA coverage.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RuntimeDecodeSummary {
+    pub instruction_count: u64,
+    pub invalid_count: u64,
+    pub control_flow_count: u64,
+    pub direct_branch_count: u64,
+    pub internal_branch_count: u64,
+}
+
+#[no_mangle]
+pub extern "C" fn surroundead_runtime_abi_version() -> u32 { 1 }
+
+/// Decode a bounded x64 byte range through the Rust translator library.
+/// Returns 0 on success, 1 for invalid pointers/length, 2 if a panic is caught.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_inventory_x64(
+    data: *const u8,
+    length: usize,
+    instruction_pointer: u64,
+    output: *mut RuntimeDecodeSummary,
+) -> i32 {
+    if data.is_null() || output.is_null() || length == 0 || length > 16 * 1024 * 1024 {
+        return 1;
+    }
+    let result = std::panic::catch_unwind(|| {
+        let bytes = std::slice::from_raw_parts(data, length);
+        let report = inventory_x64(bytes, instruction_pointer);
+        std::ptr::write(output, RuntimeDecodeSummary {
+            instruction_count: report.instruction_count,
+            invalid_count: report.invalid_count,
+            control_flow_count: report.control_flow_count,
+            direct_branch_count: report.direct_branch_count,
+            internal_branch_count: report.internal_branch_count,
+        });
+    });
+    if result.is_ok() { 0 } else { 2 }
+}
