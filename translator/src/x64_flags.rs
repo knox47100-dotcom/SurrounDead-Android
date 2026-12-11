@@ -298,7 +298,7 @@ mod tests {
         assert_eq!(flags.shift_left(0x81, 8, 1), Ok(0x02));
         assert_ne!(flags.bits() & CF, 0);
         assert_ne!(flags.bits() & OF, 0);
-        assert_ne!(flags.bits() & PF, 0);
+        assert_eq!(flags.bits() & PF, 0); // 0x02 has odd parity.
         assert_ne!(flags.bits() & AF, 0);
         assert_eq!(flags.bits() & (IF | DF), IF | DF);
 
