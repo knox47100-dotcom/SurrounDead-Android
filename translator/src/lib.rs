@@ -1888,6 +1888,28 @@ mod android_ffi_tests {
         assert_eq!(state.rip, 0x1_4000_1234);
     }
 
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
+    fn translated_arm64_memory_writes_are_committed_to_guest_memory() {
+        let mut memory = guest_memory::GuestMemory::new();
+        memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.map(0x3000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x2800, 0x1_4000_5678).unwrap();
+
+        // mov qword ptr [rcx], rax; ret
+        let code = [0x48, 0x89, 0x01, 0xC3];
+        let mut state = guest_thread::GuestCpuState::default();
+        state.rip = 0x1_4000_2000;
+        state.gpr[0] = 0x1122_3344_5566_7788;
+        state.gpr[1] = 0x3000;
+        state.gpr[4] = 0x2800;
+        execute_translated_x64_function_arm64(&mut memory, &mut state, &code, 16, 0).unwrap();
+
+        assert_eq!(memory.read_u64(0x3000).unwrap(), 0x1122_3344_5566_7788);
+        assert_eq!(state.rip, 0x1_4000_5678);
+        assert_eq!(state.gpr[4], 0x2808);
+    }
+
     #[test]
     fn c_abi_decoder_inventory_rejects_null_and_oversized_inputs() {
         let mut output = RuntimeDecodeSummary::default();
