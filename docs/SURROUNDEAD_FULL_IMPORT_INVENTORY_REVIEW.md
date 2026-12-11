@@ -126,3 +126,10 @@ These are host/CI compilation and unit-test results. They do not constitute a re
 ### Resolver snapshot after additional CRT string services
 
 After adding `strncat`, `strcspn`, `strspn`, `strpbrk`, and `_wcsnicmp`, the source allowlist contains five more exact mappings from the main EXE's import list. The prior snapshot (69 matched / 927 unmatched) is superseded by **74 matched / 922 unmatched normal imports**. The new total is a static name-to-service match only; CI for the newest commit `006d658092fc1a62a5cfe0fa22d4f5dc192ac81a` is pending (Android/JNI run `48815686875`, with x64/native runs for the immediately preceding code revision queued). The 112 delay imports remain separately unresolved/classification-pending.
+
+
+### Resolver snapshot after VCRUNTIME search and CRT character classification
+
+The allowlist now has additional explicit services for six VCRUNTIME string search exports (`strstr`, `strchr`, `strrchr`, `wcsstr`, `wcschr`, `wcsrchr`) and sixteen CRT character classification/case-conversion exports (`isspace`, `isupper`, `isxdigit`, `iscntrl`, `isalnum`, `isdigit`, `isalpha`, `isprint`, `toupper`, `iswupper`, `iswlower`, `iswalnum`, `iswalpha`, `iswspace`, `iswxdigit`, `iswdigit`).
+
+Static name-to-service comparison against the 996 normal imports therefore increases from 74 to **96 matched / 900 unmatched**. The added narrow ctype behavior is ASCII/C-locale oriented; wide classification uses Rust Unicode character predicates and is not a full Windows locale implementation. These are explicit known limitations, not drop-in UCRT equivalence. The newest CI runs for commit `238b56c3d131a44b8bcf82041ee26dd396735a90` are pending: x64 `48817008642`, Android/JNI `48817008636`, native ARM64 `48817008668`.
