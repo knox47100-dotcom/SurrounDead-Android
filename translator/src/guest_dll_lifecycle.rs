@@ -145,9 +145,9 @@ impl GuestDllLifecycle {
         let has_tls = tls.module_tls_index(base).is_some();
         if has_tls {
             tebs.attach_module_tls(base, thread.thread_id, tls, memory)?;
-            if let Err(error) = tls.invoke_callbacks_with_runtime_and_gs_base(
+            if let Err(error) = tls.invoke_callbacks_with_full_runtime_and_gs_base(
                 base, thread, memory, program, reason, reserved, budget,
-                services, virtual_memory, heaps, gs,
+                services, virtual_memory, heaps, registry, gs,
             ) {
                 let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory);
                 return Err(error.into());
@@ -156,9 +156,9 @@ impl GuestDllLifecycle {
         let entry_result = if name.to_ascii_lowercase().ends_with(".exe") {
             Ok(None)
         } else {
-            registry.invoke_entry_point_with_runtime_and_gs_base(
+            registry.invoke_entry_point_with_full_runtime_and_gs_base(
                 name, program, thread, memory, reason as u32, reserved, budget,
-                services, virtual_memory, heaps, gs,
+                services, virtual_memory, heaps, registry, gs,
             )
         };
         let entry_result = match entry_result {
@@ -198,7 +198,7 @@ impl GuestDllLifecycle {
         let gs = tebs.gs_base(thread.thread_id)?;
         let has_tls = tls.module_tls_index(base).is_some();
         if !name.to_ascii_lowercase().ends_with(".exe") {
-            match registry.invoke_entry_point_with_runtime_and_gs_base(
+            match registry.invoke_entry_point_with_full_runtime_and_gs_base(
                 name, program, thread, memory, reason as u32, reserved, budget,
                 services, virtual_memory, heaps, gs,
             )? {
@@ -212,9 +212,9 @@ impl GuestDllLifecycle {
             }
         }
         if has_tls {
-            tls.invoke_callbacks_with_runtime_and_gs_base(
+            tls.invoke_callbacks_with_full_runtime_and_gs_base(
                 base, thread, memory, program, reason, reserved, budget,
-                services, virtual_memory, heaps, gs,
+                services, virtual_memory, heaps, registry, gs,
             )?;
             tebs.detach_module_tls(base, thread.thread_id, tls, memory)?;
         }
