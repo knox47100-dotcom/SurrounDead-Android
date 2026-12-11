@@ -1066,6 +1066,60 @@ mod android_ffi_tests {
     }
 
     #[test]
+    fn c_abi_runtime_rejects_mixed_and_repeated_address_space_load_modes() {
+        let bytes = minimal_import_free_pe64();
+        let name = b"root.exe";
+        let input = RuntimeModuleFile {
+            name: name.as_ptr(),
+            name_length: name.len(),
+            data: bytes.as_ptr(),
+            data_length: bytes.len(),
+        };
+
+        // Module-set mode is exclusive: neither another module set nor a
+        // standalone PE map may mutate the same guest address space.
+        let module_handle = surroundead_runtime_create();
+        let mut set_summary = RuntimeModuleSetSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_module_set(
+                module_handle, name.as_ptr(), name.len(), &input, 1, &mut set_summary,
+            )
+        }, 0);
+        assert_eq!(unsafe {
+            surroundead_runtime_load_module_set(
+                module_handle, name.as_ptr(), name.len(), &input, 1, &mut set_summary,
+            )
+        }, 1);
+        let mut pe_summary = RuntimePeLoadSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_pe(
+                module_handle, bytes.as_ptr(), bytes.len(), 0x1_5000_0000, &mut pe_summary,
+            )
+        }, 1);
+        let module_runtime = unsafe { &*(module_handle as *mut RuntimePeHandle) };
+        assert_eq!(module_runtime.module_sets.len(), 1);
+        assert!(module_runtime.loaded.is_empty());
+        unsafe { surroundead_runtime_destroy(module_handle); }
+
+        // Standalone mode also prevents a later dependency-closure transaction.
+        let pe_handle = surroundead_runtime_create();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_pe(
+                pe_handle, bytes.as_ptr(), bytes.len(), 0x1_5000_0000, &mut pe_summary,
+            )
+        }, 0);
+        assert_eq!(unsafe {
+            surroundead_runtime_load_module_set(
+                pe_handle, name.as_ptr(), name.len(), &input, 1, &mut set_summary,
+            )
+        }, 1);
+        let pe_runtime = unsafe { &*(pe_handle as *mut RuntimePeHandle) };
+        assert_eq!(pe_runtime.loaded.len(), 1);
+        assert!(pe_runtime.module_sets.is_empty());
+        unsafe { surroundead_runtime_destroy(pe_handle); }
+    }
+
+    #[test]
     fn c_abi_pe_loader_maps_image_and_reports_guest_metadata() {
         let bytes = minimal_import_free_pe64();
         let handle = surroundead_runtime_create();
