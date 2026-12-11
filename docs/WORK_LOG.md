@@ -1709,3 +1709,14 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - Added exact-word tests for `LEAVE; RET 16` and a rejection test for an oversized stack adjustment. These extend the prior register PUSH/POP cases; they do not establish general x64 stack execution.
 - Validation remains pending: no CI success is claimed. The repository branch was concurrently advanced by another project task; changes were rebased by refetching the latest file and writing only the Block 4 translator file.
 - Next: inspect and verify emitted instruction semantics and obtain host/Android ARM64 CI results before expanding coverage.
+
+
+### Block 5 — Task 5: connect directory offsets to bounded FPakEntry metadata (2026-12-11)
+
+- The primary-index parser now retains the encoded-entry byte blob after validating its declared length and the primary index SHA-1. The blob is already capped by the existing 1 MiB primary-index read limit.
+- The directory-index parser now retains a bounded sample of (path, encoded offset) references and passes those offsets into PakEncodedEntryProbe. It rejects the directory-index result if any sampled live record cannot be decoded or if its metadata points outside the PAK archive.
+- The live SAF inspection call now supplies the encoded-entry blob, footer compression-method count, and archive size. The inspection output reports bounded metadata for up to 12 sample entries (stored size, uncompressed size, method index, block count and encrypted flag); no file payload is read.
+- Added two directory-index integration tests for valid two-entry decoding and malformed entry rejection, and strengthened the primary-index test to assert that the encoded-entry bytes are retained.
+- Commits: 89d464d96cf4bc072854d3a5900c00072c24af1a (retain encoded blob), 404bf3124d446a8e5c125ae3764955a6de596e67 (directory offset audit), 6d1e2fd070539c47a073fd3f6bde5352a1345f33 (integration tests), 1c0b9949e9745fe7f73e7005c72557a1b0e56c4c (primary-index assertion).
+- CI for the final commits has not yet returned a run at the time of this log entry. The work is source-complete but not test-validated; real SurrounDead PAK validation is also still outstanding.
+- Next: execute the focused Android unit tests, resolve any compile/test failures, then check real PAK index metadata before moving toward a bounded payload reader. Oodle, encrypted PAK support, extraction and VFS mounting remain out of scope.
