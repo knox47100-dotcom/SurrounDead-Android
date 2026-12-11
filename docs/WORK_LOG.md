@@ -726,3 +726,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - The same run then caught one stale `startExperimentalLaunch` reference in the folder-picker callback; the callback now points to `startRuntimePreflight` (commit `8e6282094f09a2854081005da345580c27866a47`). The scanner now extracts symbol names and ordinals (bounded) and the single home-screen action combines PE dependency analysis with the existing read-only Unreal Pak/package inspector (commit `728266e8c68ce062f82217b2ff35f9ccb4225206`).
 - The Kotlin unit-test run on the older commit failed only on that stale callback reference after the CMake JNI build had passed. A fresh Android workflow for the corrected callback and combined scan is running; no claim of final green status until it completes.
 - The combined action is now the intended first real-copy test harness: select the already-extracted game folder once, then it inventories the executable/DLL dependency closure and reports the existing PAK footer/index metadata without modifying or copying any game files. It is still a preflight harness, not a game launcher.
+
+
+
+### 2026-12-11 — Combined game-folder preflight CI passed; automatic module address plan added
+
+- CI run `48679020758` completed successfully on commit `728266e8c68ce062f82217b2ff35f9ccb4225206`: Rust host tests, Android ARM64 Rust/NDK CMake build, JNI static-library link, and Android Kotlin unit tests all passed. This did not package an APK or run the game.
+- Added deterministic guest PE address planning to `guest_module_set_loader.rs`: preserve each PE's preferred image base where possible, allocate non-overlapping 64 KiB-aligned fallback ranges when preferred bases collide, and provide `load_dependency_closure_auto` so callers no longer need to assign every module base manually. Rollback and unload now attempt cleanup for every mapped module even if one unmap reports an error.
+- Added synthetic PE tests for preferred-base collision planning and complete map/unmap of a small two-module dependency closure. First CI run exposed a malformed synthetic PE signature fixture; corrected the fixture bytes and gave the auto-load fixture distinct preferred bases because the synthetic images intentionally contain no relocation table. The corrected branch run is pending.
+- The automatic loader still depends on caller-supplied module bytes and a prebuilt dependency graph. It does not discover files through SAF itself, resolve all system DLL APIs, invoke TLS/DllMain, start a guest process, or execute SurrounDead.
