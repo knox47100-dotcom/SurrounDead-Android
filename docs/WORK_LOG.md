@@ -1544,3 +1544,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Added pure Kotlin layout tests for single-file offsets, partition-boundary splitting, safe request chunking, missing partitions, invalid partition counts and arithmetic overflow. `GameFolderAccess` now exposes its existing 1 MiB positional-read cap to this adapter and its class documentation reflects the new connection.
 - The repo already contains read-only Pak v11 primary-index and full-directory-index probes with SHA-1/bounds checks and unit tests. They are existing groundwork, not proof that the user's Pak files are v11 or that all Pak versions/entry formats are supported. The current inventory has not yet been re-run against the user's actual folder.
 - CI exposed two pre-existing IoStore TOC test-fixture omissions (the fixtures declared a 32-byte compression-method table but did not include it). These fixtures were corrected in commit `ff74c4c2f0be61c085269f9cc7df444539297875`; the follow-up CI is queued and must be checked before validation is declared.
+
+### 2026-12-11 — corrección de fixtures IoStore y limpieza de validación Android
+
+- Corregidos los dos fixtures de translator/src/iostore_toc.rs que omitían tablas obligatorias: la tabla de nombres de compresión en la prueba de perfect-hash y la tabla de rangos de chunks en la prueba de padding. El parser se mantiene estricto; no se debilitó la validación para hacer pasar pruebas incompletas.
+- Actualizado docs/BUILD_AND_VALIDATION_CHECKLIST.md: la validación Android se limita a compilar la biblioteca JNI/Rust y ejecutar pruebas unitarias. Se elimina el paso de ensamblar una APK de diagnóstico, que no debe volver a generarse.
+- Commits: ff74c4c2f0be61c085269f9cc7df444539297875 (fixtures), 209a22eb84ed6efa4352d1596209ff5e9f642765 (checklist).
+- Estado de validación: pendiente de observar CI para el commit con las correcciones. No se afirma que el build Android o la suite completa hayan pasado.
+- Límite fundamental que sigue abierto: el dispatcher Android ejecuta el subconjunto x64 interpretado; no ejecuta el código ARM64 producido por el lowering. No se conectará ese camino de forma ficticia ni se declarará un arranque jugable sin una implementación y pruebas reales.
