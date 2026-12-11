@@ -489,7 +489,7 @@ mod tests {
         // Chained fragment: PUSH_NONVOL RSI, followed by CHAININFO to parent.
         image[0x90..0xA4].copy_from_slice(&[
             0x21, 1, 1, 0, 1, 0x60, 0, 0,
-            0x20, 0, 0, 0, 0x60, 0, 0, 0,
+            0x20, 0, 0, 0, 0x60, 0, 0, 0, 0x80, 0, 0, 0,
         ]);
         let mut pdata = vec![0u8; 24];
         put_u32(&mut pdata, 0, 0x20);
@@ -526,7 +526,7 @@ mod tests {
 
         let mut image = vec![0u8; 0x240];
         image[0x80..0x90].copy_from_slice(&[
-            0x21, 0, 0, 0, 0x60, 0, 0, 0, 0x20, 0, 0, 0, 0x60, 0, 0, 0,
+            0x21, 0, 0, 0, 0x60, 0, 0, 0, 0x90, 0, 0, 0, 0x90, 0, 0, 0,
         ]);
         image[0x90..0xA0].copy_from_slice(&[
             0x21, 0, 0, 0, 0x20, 0, 0, 0, 0x60, 0, 0, 0, 0x80, 0, 0, 0,
