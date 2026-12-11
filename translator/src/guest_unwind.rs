@@ -522,9 +522,8 @@ fn try_unwind_epilogue(
                 began = true;
                 popped = true;
                 let value = memory.read_u64(next.gpr[4]).map_err(GuestUnwindError::Memory)?;
-                next.write_gpr_value(4, next.gpr[4].checked_add(8)
-                    .ok_or(GuestUnwindError::AddressOverflow)?, 64)
-                    .map_err(GuestUnwindError::Thread)?;
+                let rsp = next.gpr[4].checked_add(8).ok_or(GuestUnwindError::AddressOverflow)?;
+                next.write_gpr_value(4, rsp, 64).map_err(GuestUnwindError::Thread)?;
                 next.gpr[register] = value;
             }
             Mnemonic::Ret => {
