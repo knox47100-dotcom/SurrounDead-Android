@@ -100,3 +100,10 @@ The ntdll import resolver now recognizes RtlVirtualUnwind. Its service bridge co
 ### Unwind follow-up: handler data, frame base and epilogues (2026-12-11)
 
 The unwind parser now retains the language-handler-data RVA after the handler pointer, and the registry exposes its guest address for a future dispatcher context. SAVE_NONVOL and SAVE_XMM128 restores now use the fixed frame base when a frame register is active, and establisher-frame calculation observes when UWOP_SET_FPREG has executed. RtlVirtualUnwind suppresses language handlers inside the prologue and simulates common x64 epilogue suffixes (ADD/LEA RSP, POP, RET/RET n, direct/register/memory JMP); unsupported cases fail closed. This remains partial: ContextPointers, complete version-2 epilogue scopes, full SEH dispatch and MSVC C++ exception handling are not implemented. The latest changes still require passing CI.
+
+
+## MSVC x64 SEH metadata follow-up (2026-12-11)
+
+The guest unwind module now has a bounded parser for the x64 MSVC scope-table records referenced by `__C_specific_handler` language-handler data. It validates the count, byte bounds, protected RVA ranges, filter funclet addresses and continuation targets against the owning `RUNTIME_FUNCTION`, and distinguishes filter, cleanup/finally and catch-all entries. This makes the metadata inspectable without trusting arbitrary RVAs.
+
+This does **not** implement `__C_specific_handler`: there is no exception search/dispatch state machine, guest funclet invocation, filter result handling, continuation, or unwind pass. The import must remain unresolved rather than being mapped to a no-op. C++ `__CxxFrameHandler3/4` and `_CxxThrowException` remain unsupported. The translator's ARM64 output is still not the execution path used by the process dispatcher; current process startup uses the bounded interpreter subset, while the isolated Unicorn x64 experiment is not an Android ARM64 execution integration. Therefore no original EXE/DLL execution claim is made.
