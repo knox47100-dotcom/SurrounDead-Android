@@ -810,4 +810,35 @@ mod tests {
         assert_eq!(thread.gpr[4], 0x8010);
     }
 
+    #[test]
+    fn returns_original_guest_pdata_entry_address_for_windows_abi() {
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x84].copy_from_slice(&[1, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        image[0x180..0x18C].copy_from_slice(&pdata);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module_at(
+            44, 0x1_4000_0000, &image, 0x180, &pdata, 8, 16,
+        ).unwrap();
+        assert_eq!(
+            registry.rtl_lookup_function_entry_address(0x1_4000_0030),
+            Some((0x1_4000_0180, 0x1_4000_0000)),
+        );
+    }
+
+    #[test]
+    fn rejects_guest_pdata_range_outside_image() {
+        let image = vec![0u8; 0x100];
+        let pdata = vec![0u8; 12];
+        let mut registry = GuestUnwindRegistry::new();
+        assert_eq!(
+            registry.register_module_at(45, 0x1_4000_0000, &image, 0xFC, &pdata, 8, 16),
+            Err(GuestUnwindError::FunctionOutsideImage),
+        );
+        assert_eq!(registry.module_count(), 0);
+    }
+
 }
