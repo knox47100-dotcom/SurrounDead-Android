@@ -11,13 +11,13 @@ import java.security.MessageDigest
 
 /**
  * Bounded metadata-only reader for the classic Unreal Pak full-directory index.
- * It lists paths and encoded-entry offsets. Encoded FPakEntry decoding is handled
- * by PakEncodedEntryProbe; payload decompression and extraction remain separate.
+ * It lists paths and encoded-entry offsets; it does not decode FPakEntry records,
+ * decompress payloads, or extract game assets.
  */
 object PakDirectoryIndexProbe {
     private const val MAX_DIRECTORY_INDEX_BYTES = 8 * 1024 * 1024
     private const val MAX_DIRECTORIES = 200_000
-    private const val MAX_FILES = 300_000
+    private const val MAX_FILES = 5_000_000
     private const val MAX_STRING_BYTES = 16 * 1024
     private const val MAX_SAMPLE_PATHS = 12
 
@@ -25,11 +25,8 @@ object PakDirectoryIndexProbe {
         val directoryCount: Int,
         val fileCount: Int,
         val samplePaths: List<String>,
-        val locations: List<Location>,
         val bytesConsumed: Int
     )
-
-    data class Location(val path: String, val encodedOffset: Int)
 
     private class Reader(private val data: ByteArray) {
         var position = 0
@@ -75,7 +72,6 @@ object PakDirectoryIndexProbe {
             require(directories in 0..MAX_DIRECTORIES)
             var totalFiles = 0L
             val samples = ArrayList<String>(MAX_SAMPLE_PATHS)
-            val locations = ArrayList<Location>()
             repeat(directories) {
                 val directory = reader.fString()
                 val count = reader.int32()
@@ -88,46 +84,17 @@ object PakDirectoryIndexProbe {
                     // Int.MIN_VALUE is Unreal's deleted-entry sentinel. Other negative
                     // offsets refer to non-encoded records, which this reader does not support.
                     require(entryOffset >= 0 || entryOffset == Int.MIN_VALUE)
-                    if (entryOffset != Int.MIN_VALUE) {
+                    if (samples.size < MAX_SAMPLE_PATHS && entryOffset != Int.MIN_VALUE) {
                         val path = if (directory.isEmpty()) filename else "$directory/$filename"
-                        if (samples.size < MAX_SAMPLE_PATHS) samples.add(path)
-                        locations.add(Location(path, entryOffset))
+                        samples.add(path)
                     }
                 }
             }
             require(reader.remaining() == 0)
-            Result(directories, totalFiles.toInt(), samples, locations, bytes.size)
+            Result(directories, totalFiles.toInt(), samples, bytes.size)
         } catch (_: Exception) {
             null
         }
-    }
-
-    fun parseSecondary(
-        resolver: ContentResolver,
-        uri: Uri,
-        footer: PakFooterProbe.Result,
-        indexOffset: Long?,
-        indexSize: Long?,
-        indexSha1: ByteArray?
-    ): Result? {
-        if (footer.version != 11L || footer.encryptedIndex != false) return null
-        if (indexOffset == null || indexSize == null || indexSha1 == null ||
-            indexSize <= 0L || indexSize > MAX_DIRECTORY_INDEX_BYTES) return null
-        val bytes = ByteArray(indexSize.toInt())
-        try {
-            resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                var completed = 0
-                while (completed < bytes.size) {
-                    val count = Os.pread(descriptor.fileDescriptor, bytes, completed,
-                        minOf(bytes.size - completed, 1024 * 1024), indexOffset + completed.toLong())
-                    if (count <= 0) return null
-                    completed += count
-                }
-            } ?: return null
-        } catch (_: Exception) {
-            return null
-        }
-        return parse(bytes, indexSha1)
     }
 
     fun inspect(
@@ -171,7 +138,7 @@ object PakDirectoryIndexProbe {
             appendLine("Bytes consumidos: ${parsed.bytesConsumed}/${bytes.size}")
             appendLine("Muestra de rutas:")
             parsed.samplePaths.forEach { appendLine(" - $it") }
-            append("Se localizaron offsets de registros codificados; la decodificación se ejecuta en la etapa siguiente.")
+            append("No se leyeron registros FPakEntry ni se extrajeron o descomprimieron datos.")
         }
     }
 }
