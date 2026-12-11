@@ -1037,7 +1037,14 @@ pub unsafe extern "C" fn surroundead_runtime_bootstrap_process(
             }
             attached += 1;
         }
-        let thread = process.thread(thread_id).expect("initial thread inserted");
+        let thread = match process.thread(thread_id) {
+            Some(value) => value,
+            None => {
+                let _ = process.destroy_thread(thread_id, &mut runtime.memory);
+                let _ = process.destroy_process(process_id, &mut runtime.memory);
+                return 2;
+            }
+        };
         std::ptr::write(output, RuntimeProcessBootstrapSummary {
             process_id,
             thread_id,
