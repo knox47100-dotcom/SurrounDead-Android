@@ -92,6 +92,10 @@ impl GuestProcessRuntime {
         self.threads.get(&thread_id)
     }
 
+    pub fn thread_mut(&mut self, thread_id: u32) -> Option<&mut GuestProcessThread> {
+        self.threads.get_mut(&thread_id)
+    }
+
     pub fn process_count(&self) -> usize { self.processes.len() }
     pub fn thread_count(&self) -> usize { self.threads.len() }
 
