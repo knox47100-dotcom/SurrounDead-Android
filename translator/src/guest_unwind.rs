@@ -571,7 +571,7 @@ mod tests {
         memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory.write_u64(0x8000, 0x1400_A000).unwrap();
         let mut thread = GuestThreadContext::new(
-            0x1400_0021, GuestStack::new(0x7000, 0x1000, 0x9000).unwrap(), 32, 6,
+            0x1400_0021, GuestStack::new(0x7000, 0x2000, 0x9000).unwrap(), 32, 6,
         );
         thread.gpr[4] = 0x8000;
         thread.stack.rsp = 0x8000;
