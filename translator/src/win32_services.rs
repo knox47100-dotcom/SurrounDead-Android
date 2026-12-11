@@ -233,8 +233,13 @@ impl Win32MemoryServices {
                 let limit = if service == Win32MemoryService::Strncmp {
                     checked_length(third)?
                 } else { MAX_MEMORY_SERVICE_BYTES };
-                let left = read_guest_c_string_bounded(memory, destination, limit)?;
-                let right = read_guest_c_string_bounded(memory, second, limit)?;
+                let (left, right) = if service == Win32MemoryService::Strncmp {
+                    (read_guest_c_string_prefix(memory, destination, limit)?,
+                     read_guest_c_string_prefix(memory, second, limit)?)
+                } else {
+                    (read_guest_c_string_bounded(memory, destination, limit)?,
+                     read_guest_c_string_bounded(memory, second, limit)?)
+                };
                 let mut result = 0i32;
                 for index in 0..limit {
                     let a = *left.get(index).unwrap_or(&0);
@@ -462,6 +467,18 @@ fn read_guest_c_string_bounded(memory: &GuestMemory, address: u64, limit: usize)
         bytes.push(byte);
     }
     Err(ServiceError::LengthLimitExceeded)
+}
+
+fn read_guest_c_string_prefix(memory: &GuestMemory, address: u64, limit: usize) -> Result<Vec<u8>, ServiceError> {
+    if limit > MAX_MEMORY_SERVICE_BYTES { return Err(ServiceError::LengthLimitExceeded); }
+    let mut bytes = Vec::new();
+    for offset in 0..limit {
+        let current = address.checked_add(offset as u64).ok_or(ServiceError::LengthLimitExceeded)?;
+        let byte = memory.read(current, 1)?[0];
+        if byte == 0 { break; }
+        bytes.push(byte);
+    }
+    Ok(bytes)
 }
 
 fn read_guest_wide_string(memory: &GuestMemory, address: u64) -> Result<Vec<u16>, ServiceError> {
