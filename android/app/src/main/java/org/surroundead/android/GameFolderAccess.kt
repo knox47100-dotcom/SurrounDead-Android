@@ -53,8 +53,7 @@ internal fun validateReadRange(offset: Long, length: Int, maxBytes: Int = 1024 *
  * Storage Access Framework. Keeps game assets outside the APK and does not
  * copy, extract, rename, or modify them.
  *
- * This is a file-access foundation only: no Unreal Pak/IoStore reader or game
- * runtime is implemented here yet.
+ * This is a file-access foundation. The bounded IoStore partition adapter uses this class for read-only UCAS range reads; TOC parsing, decompression, VFS mounting and game runtime remain separate components.
  */
 class GameFolderAccess private constructor(
     private val context: Context,

@@ -1536,3 +1536,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Added synthetic Rust tests for multi-block chunks, partition-boundary reads, missing/truncated partitions, invalid chunk indexes, uncovered ranges, out-of-partition offsets and read caps.
 - The supplied game inventory reported Pak files and no IoStore files; no actual `.utoc/.ucas` pair has been inspected. Thus this completes reusable reader implementation and synthetic coverage, but does not establish that SurrounDead uses IoStore or prove compatibility with its shipped assets. Existing Pak code still probes footer metadata only; actual Pak index parsing is not claimed.
 - CI must run against this commit before Task 1 is called validated. Decryption, decompression, directory-index decoding and VFS integration remain outside Task 1.
+
+
+### Block 5 — Task 1 Android SAF connection
+
+- Added `IoStorePartitionAccess.kt`: resolves logical compressed-block offsets to the base `.ucas` and `_sN.ucas` files and reads the block through the existing SAF `GameFolderAccess.readAt` path. Reads are split into bounded 1 MiB positional requests and can cross a partition boundary without copying whole archives.
+- Added pure Kotlin layout tests for single-file offsets, partition-boundary splitting, safe request chunking, missing partitions, invalid partition counts and arithmetic overflow. `GameFolderAccess` now exposes its existing 1 MiB positional-read cap to this adapter and its class documentation reflects the new connection.
+- The repo already contains read-only Pak v11 primary-index and full-directory-index probes with SHA-1/bounds checks and unit tests. They are existing groundwork, not proof that the user's Pak files are v11 or that all Pak versions/entry formats are supported. The current inventory has not yet been re-run against the user's actual folder.
+- CI exposed two pre-existing IoStore TOC test-fixture omissions (the fixtures declared a 32-byte compression-method table but did not include it). These fixtures were corrected in commit `ff74c4c2f0be61c085269f9cc7df444539297875`; the follow-up CI is queued and must be checked before validation is declared.
