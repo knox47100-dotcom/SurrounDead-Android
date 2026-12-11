@@ -310,7 +310,18 @@ class MainActivity : Activity() {
         showHome()
         scanExecutor.execute {
             val result = try {
-                RuntimePreflight.inspect(folder) + "\n\n" +
+                val preflight = RuntimePreflight.scan(folder)
+                val preflightReport = RuntimePreflight.format(preflight)
+                val peLoadReport = preflight.root?.let { root ->
+                    if (!nativeProbeAvailable) {
+                        "CARGADOR PE RUST: biblioteca JNI no disponible."
+                    } else {
+                        folder.openReadOnly(root.path).use { descriptor ->
+                            nativeAttemptLoadPe(descriptor.fd, descriptor.statSize)
+                        }
+                    }
+                } ?: "CARGADOR PE RUST: no se encontró un ejecutable raíz para mapear."
+                preflightReport + "\n\n" + peLoadReport + "\n\n" +
                     GamePackageInspector.inspect(contentResolver, folder.selectedTreeUri())
             } catch (error: Exception) {
                 "ERROR EN LA PREPARACIÓN: ${error.javaClass.simpleName}: ${error.message}"
