@@ -23,6 +23,7 @@ pub enum GuestDllLifecycleError {
     TlsCallback(GuestTlsCallbackError),
     Memory(GuestMemoryError),
     DuplicateProcessAttach(String),
+    DuplicateModuleInBatch(String),
     MissingProcessAttach(String),
     DuplicateThreadAttach { module: String, thread_id: u32 },
     MissingThreadAttach { module: String, thread_id: u32 },
@@ -232,7 +233,7 @@ fn validate_unique_modules(modules: &[String]) -> Result<Vec<String>, GuestDllLi
     for name in modules {
         let key = normalize(name);
         if !seen.insert(key.clone()) {
-            return Err(GuestDllLifecycleError::DuplicateProcessAttach(key));
+            return Err(GuestDllLifecycleError::DuplicateModuleInBatch(key));
         }
         keys.push(key);
     }
@@ -275,6 +276,21 @@ mod tests {
         let mut tebs = GuestTebManager::new(0x7000_0000, 32);
         tebs.create_thread(3, 7, 0x9000, 0x8000, &mut memory).unwrap();
         (registry, tebs, memory, thread(3))
+    }
+
+    #[test]
+    fn duplicate_module_batch_is_rejected_before_any_attach_side_effect() {
+        let (registry, tebs, mut memory, mut cpu) = setup();
+        let mut tls = GuestTlsManager::default();
+        let mut lifecycle = GuestDllLifecycle::new();
+        let program = GuestProgram::new();
+        let modules = vec!["core.dll".to_owned(), "CORE".to_owned()];
+        assert!(matches!(
+            lifecycle.process_attach(&modules, &registry, &mut tls, &tebs, &mut cpu,
+                &mut memory, &program, 16),
+            Err(GuestDllLifecycleError::DuplicateModuleInBatch(name)) if name == "core.dll"
+        ));
+        assert!(!lifecycle.process_is_attached("core.dll"));
     }
 
     #[test]
