@@ -160,7 +160,7 @@ object RuntimePreflight {
             val imageBase = u64(optional + 24)
             val imageSize = u32(optional + 56)
             val sizeHeaders = u32(optional + 60)
-            val directoryCount = minOf(u32(optional + 108), 16L)
+            val directoryCount = minOf(u32(optional + 108), 16L, ((optionalSize - 112) / 8).toLong())
             val dirs = optional + 112
             val sections = ArrayList<Section>()
             for (i in 0 until sectionsCount) {
