@@ -774,6 +774,7 @@ struct RuntimePeHandle {
     dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle,
     process_bootstrap_attempted: bool,
     process_start_attempted: bool,
+    process_resume_allowed: bool,
     initial_thread_id: Option<u32>,
 }
 
@@ -791,6 +792,7 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
             dll_lifecycle: guest_dll_lifecycle::GuestDllLifecycle::new(),
             process_bootstrap_attempted: false,
             process_start_attempted: false,
+            process_resume_allowed: false,
             initial_thread_id: None,
         })) as *mut std::ffi::c_void
     }) {
@@ -1223,6 +1225,52 @@ pub unsafe extern "C" fn surroundead_runtime_start_process(
             stop_kind,
             reserved: 0,
             steps,
+            guest_rip: thread.context.rip,
+            guest_rsp: thread.context.gpr[4],
+            guest_rax: thread.context.gpr[0],
+            stop_target,
+        });
+        0
+    }));
+    result.unwrap_or(3)
+}
+
+/// Continue the initial guest thread only when the previous bounded run exhausted
+/// its instruction budget while still inside mapped guest code. It never retries
+/// an unresolved external import or a returned/ended process entry point.
+/// Status: 0 = bounded stop (inspect summary), 1 = invalid state, 2 = guest fault,
+/// 3 = caught panic.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_resume_process(
+    handle: *mut std::ffi::c_void,
+    instruction_budget: u64,
+    output: *mut RuntimeProcessStartSummary,
+) -> i32 {
+    const MAX_RESUME_BUDGET: u64 = 10_000_000;
+    if handle.is_null() || output.is_null()
+        || instruction_budget == 0 || instruction_budget > MAX_RESUME_BUDGET
+    { return 1; }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        if !runtime.process_start_attempted || !runtime.process_resume_allowed
+            || runtime.module_sets.len() != 1 || runtime.program.is_none()
+        { return 1; }
+        let guest_thread_id = match runtime.initial_thread_id { Some(value) => value, None => return 1 };
+        let process = match runtime.process_runtime.as_mut() { Some(value) => value, None => return 1 };
+        let thread = match process.thread_mut(guest_thread_id) { Some(value) => value, None => return 1 };
+        let gs_base = thread.teb.teb_base;
+        let program = runtime.program.as_ref().expect("checked above");
+        let stop = match program.run_with_gs_base(
+            &mut thread.context, &mut runtime.memory, instruction_budget, gs_base,
+        ) { Ok(value) => value, Err(_) => return 2 };
+        let (stop_kind, stop_target, steps) = match stop {
+            dispatcher::DispatchStop::ExternalTarget { target, steps } => (2, target, steps),
+            dispatcher::DispatchStop::CodeEnd { rip, steps } => (3, rip, steps),
+            dispatcher::DispatchStop::InstructionBudgetExhausted { rip, steps } => (4, rip, steps),
+        };
+        runtime.process_resume_allowed = stop_kind == 4;
+        std::ptr::write(output, RuntimeProcessStartSummary {
+            stop_kind, reserved: 0, steps,
             guest_rip: thread.context.rip,
             guest_rsp: thread.context.gpr[4],
             guest_rax: thread.context.gpr[0],
