@@ -4,3 +4,6 @@
 mod iostore_toc;
 #[path = "../translator/src/iostore_reader.rs"]
 mod iostore_reader;
+
+#[path = "../translator/src/iostore_decode.rs"]
+mod iostore_decode;
