@@ -1104,3 +1104,5 @@ The Android SAF bridge reads API-set data through a bounded input stream (maximu
 - Earlier bootstrap/JNI CI runs `48709660880` and `48709656454` had progressed through SDK setup; one was linking the JNI library and the other was running Android unit tests. APK assembly and artifact upload had not completed at the last poll.
 - The JNI/API-set integration remains only a bootstrap attempt. A real compatible API-set namespace dump is still an external prerequisite; the test fixture is not usable game input.
 - No TLS callbacks, DLL attach callbacks, EXE entry point, complete Windows API surface, DirectX/Vulkan renderer, Unreal Pak VFS, audio/input integration or actual game launch are implemented. There is no demonstrated playable APK.
+
+- Verification update: for LEA commit `29d3f40021874dfb5ec543605bf5dc51bd40eb41`, run `48709872745` passed the x64 decoder tests; run `48709872758` passed ARM64 Rust compilation, host translator tests and package-inspector tests. Android source/JNI/Kotlin run `48709872737` was still in SDK setup at the latest poll. Do not call the complete Android integration validated yet.
