@@ -1106,3 +1106,5 @@ The Android SAF bridge reads API-set data through a bounded input stream (maximu
 - No TLS callbacks, DLL attach callbacks, EXE entry point, complete Windows API surface, DirectX/Vulkan renderer, Unreal Pak VFS, audio/input integration or actual game launch are implemented. There is no demonstrated playable APK.
 
 - Verification update: for LEA commit `29d3f40021874dfb5ec543605bf5dc51bd40eb41`, run `48709872745` passed the x64 decoder tests; run `48709872758` passed ARM64 Rust compilation, host translator tests and package-inspector tests. Android source/JNI/Kotlin run `48709872737` was still in SDK setup at the latest poll. Do not call the complete Android integration validated yet.
+
+- Earlier API-set/JNI commit `874323ac86c0ca1c6ba41ab3ac8ab82ce5fe81a7` now has a successful Android pipeline run `48709656454`: JNI library linked, Kotlin unit tests passed, debug diagnostic APK assembled and uploaded. Artifact `surroundead-android-diagnostic-apk` (ID `16484454432`, 2,136,494 bytes; expires 2026-12-25). It is not a playable game build. The later LEA commit's Android pipeline remains pending.
