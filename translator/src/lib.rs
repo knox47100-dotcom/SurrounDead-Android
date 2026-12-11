@@ -1858,6 +1858,36 @@ mod android_ffi_tests {
         unsafe { surroundead_runtime_destroy(handle); }
     }
 
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
+    fn executes_translated_arm64_code_and_commits_guest_return_state() {
+        let mut memory = guest_memory::GuestMemory::new();
+        memory.map(
+            0x2000,
+            0x1000,
+            guest_memory::GuestMemoryAccess::READ_WRITE,
+            &[],
+        ).unwrap();
+        memory.write_u64(0x2800, 0x1_4000_1234).unwrap();
+
+        // mov eax, 42; ret — translated to real AArch64 instructions and run
+        // by the ARM64 CPU backend, with guest RSP/return state committed.
+        let code = [0xB8, 0x2A, 0x00, 0x00, 0x00, 0xC3];
+        let mut state = guest_thread::GuestCpuState::default();
+        state.rip = 0x1_4000_1000;
+        state.gpr[4] = 0x2800;
+        let report = execute_translated_x64_function_arm64(
+            &mut memory, &mut state, &code, 16, 0,
+        ).unwrap();
+
+        assert_eq!(report.translated_guest_instructions, 2);
+        assert_eq!(report.translated_code_bytes, 8);
+        assert_eq!(report.return_address, 0x1_4000_1234);
+        assert_eq!(state.gpr[0], 42);
+        assert_eq!(state.gpr[4], 0x2808);
+        assert_eq!(state.rip, 0x1_4000_1234);
+    }
+
     #[test]
     fn c_abi_decoder_inventory_rejects_null_and_oversized_inputs() {
         let mut output = RuntimeDecodeSummary::default();
