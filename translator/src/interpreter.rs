@@ -343,6 +343,26 @@ fn step_inner(
         let value = (thread.gpr[src] as u32 as i32 as i64) as u64;
         thread.write_gpr_value(dst, value, 64)?;
         thread.rip = next_ip;
+    } else if ins.mnemonic() == Mnemonic::Lea
+        && ins.op_count() == 2
+        && ins.op0_kind() == OpKind::Register
+        && ins.op1_kind() == OpKind::Memory
+    {
+        // LEA computes the effective offset; segment bases are deliberately
+        // rejected because they are not part of the x86 LEA address calculation.
+        if ins.segment_prefix() != Register::None {
+            return Err(InterpreterError::UnsupportedInstruction);
+        }
+        let (dst, width) = if let Some(index) = gpr64(ins.op0_register()) {
+            (index, 64)
+        } else if let Some(index) = gpr32(ins.op0_register()) {
+            (index, 32)
+        } else {
+            return Err(InterpreterError::UnsupportedRegister);
+        };
+        let address = effective_address(thread, &ins, None)?;
+        write_register(thread, dst, width, address)?;
+        thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Mov && ins.op_count() == 2 {
         match (ins.op0_kind(), ins.op1_kind()) {
             (OpKind::Register, OpKind::Immediate32 | OpKind::Immediate32to64 | OpKind::Immediate64) => {
@@ -1176,6 +1196,47 @@ mod tests {
         );
         assert_eq!(cpu, before);
     }
+    #[test]
+    fn executes_lea_base_index_displacement_and_zero_extends_32_bit_destination() {
+        let mut cpu = thread(0x4A00);
+        cpu.gpr[3] = 0x1000; // RBX
+        cpu.gpr[1] = 5; // RCX
+        cpu.rflags = 0x8D7;
+        // lea rax, [rbx + rcx*4 + 0x20]
+        let lea64 = [0x48, 0x8D, 0x44, 0x8B, 0x20];
+        assert_eq!(step(&mut cpu, &lea64, 0x4A00), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x1034);
+        assert_eq!(cpu.rflags, 0x8D7);
+
+        cpu.rip = 0x4B00;
+        cpu.gpr[0] = u64::MAX;
+        // lea eax, [rbx + 0x30] — 32-bit destination zero-extends.
+        let lea32 = [0x8D, 0x43, 0x30];
+        assert_eq!(step(&mut cpu, &lea32, 0x4B00), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0x1030);
+        assert_eq!(cpu.rflags, 0x8D7);
+    }
+
+    #[test]
+    fn executes_rip_relative_lea_without_reading_guest_memory() {
+        let mut cpu = thread(0x5000);
+        // lea rdx, [rip + 0x1234]; next RIP is 0x5007.
+        let code = [0x48, 0x8D, 0x15, 0x34, 0x12, 0, 0];
+        assert_eq!(step(&mut cpu, &code, 0x5000), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[2], 0x623B);
+    }
+
+    #[test]
+    fn rejects_segment_overridden_lea_without_mutating_context() {
+        let mut cpu = thread(0x5100);
+        cpu.gpr[3] = 0x1000;
+        let before = cpu.clone();
+        // lea rax, gs:[rbx+0x10]
+        let code = [0x65, 0x48, 0x8D, 0x43, 0x10];
+        assert_eq!(step(&mut cpu, &code, 0x5100), Err(InterpreterError::UnsupportedInstruction));
+        assert_eq!(cpu, before);
+    }
+
     #[test]
     fn reports_external_direct_branches_for_dispatch() {
         let mut cpu = thread(0x5000);
