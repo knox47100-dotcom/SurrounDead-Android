@@ -1,4 +1,4 @@
-name: Android build, diagnostic APK and translator tests
+name: Android JNI build and translator tests
 
 on:
   push:
@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   test:
-    name: Build Android diagnostic APK and run translator tests
+    name: Build Android JNI library and run translator tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -72,14 +72,3 @@ jobs:
 
       - name: Run Android unit tests
         run: gradle --no-daemon :android:app:testDebugUnitTest
-
-      - name: Assemble ARM64 diagnostic APK
-        run: gradle --no-daemon :android:app:assembleDebug
-
-      - name: Upload diagnostic APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: surroundead-android-diagnostic-apk
-          path: android/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
