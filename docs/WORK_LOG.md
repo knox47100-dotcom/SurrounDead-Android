@@ -717,3 +717,12 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added Rust unit tests for the exported C ABI using a known two-instruction x64 sequence and invalid/null/oversized input cases.
 - Commits: `b50d5514c2c040f84c2b6764f47cd157f0501589` (symbol extraction), `f475bd822ceb24769887094731b4ccfdd6d095d4` (memory/report bounds), `93b9258b1e75ed6780373202de892e41b9e5b3ad` (C ABI tests), `01a3c05a211022bfd07da6c4ab438083a7da089f` (import lookup-table fallback).
 - At the time of this entry, earlier host Rust and Android ARM64 compile checks had passed for commit `93b9258b1e75ed6780373202de892e41b9e5b3ad`; the Android CMake JNI static-library link step was still running in workflow `48678643704` on the preceding commit. The latest scanner change has a new workflow run pending. Do not report the JNI link as green until that step completes.
+
+
+
+### 2026-12-11 — Android native-link validation and combined package preflight
+
+- CI successfully completed `externalNativeBuildDebug` on commit `21fc1cf1e90b6299e2751976af6e811320c2e297`: NDK CMake built the Rust `aarch64-linux-android` static library and linked it into the JNI shared library. No APK was packaged. This is the first verified Android-native Rust/JNI link in this branch.
+- The same run then caught one stale `startExperimentalLaunch` reference in the folder-picker callback; the callback now points to `startRuntimePreflight` (commit `8e6282094f09a2854081005da345580c27866a47`). The scanner now extracts symbol names and ordinals (bounded) and the single home-screen action combines PE dependency analysis with the existing read-only Unreal Pak/package inspector (commit `728266e8c68ce062f82217b2ff35f9ccb4225206`).
+- The Kotlin unit-test run on the older commit failed only on that stale callback reference after the CMake JNI build had passed. A fresh Android workflow for the corrected callback and combined scan is running; no claim of final green status until it completes.
+- The combined action is now the intended first real-copy test harness: select the already-extracted game folder once, then it inventories the executable/DLL dependency closure and reports the existing PAK footer/index metadata without modifying or copying any game files. It is still a preflight harness, not a game launcher.
