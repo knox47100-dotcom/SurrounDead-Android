@@ -180,6 +180,23 @@ mod tests {
     }
 
     #[test]
+    fn resolves_bounded_crt_string_and_memory_imports() {
+        let imports = [
+            named("ucrtbase.dll", "memcmp", 0x100),
+            named("msvcrt.dll", "strlen", 0x108),
+            named("ucrtbase.dll", "strcmp", 0x110),
+            named("ucrtbase.dll", "strncmp", 0x118),
+            named("ucrtbase.dll", "wcslen", 0x120),
+            named("ucrtbase.dll", "wcscmp", 0x128),
+        ];
+        let registry = Win32ImportRegistry::build(&imports).unwrap();
+        assert_eq!(registry.bindings().len(), imports.len());
+        for import in imports {
+            assert!(registry.contains(*registry.bindings().get(&import_key(&import)).unwrap()));
+        }
+    }
+
+    #[test]
     fn module_thunk_windows_merge_without_cross_module_aliasing() {
         let first = Win32ImportRegistry::build_supported_at(
             &[named("kernel32.dll", "GetLastError", 0x100)],
