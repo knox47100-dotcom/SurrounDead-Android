@@ -1741,3 +1741,5 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - These are correctness fixes to the existing bounded translator, not an expansion of runtime capability. The ARM64 code executor, full x64 instruction coverage, and original game startup remain unimplemented/unverified.
 - Commits: `32c24bd2cd4e0d15aa645f38cbc381f7170cfffe` (stale test correction), `498aea3e8dc381033d1ff05372e81e2237e4049f` (PUSH RSP semantics).
 - Validation: changes are committed; CI/test execution must be checked on the latest branch head. No pass is claimed until the corresponding jobs finish successfully.
+
+- Follow-up regression coverage in `087e2ca06a91d29cd2528901a0dcb140b3392a37` now checks positive `PUSH imm8` and negative `PUSH imm32` sign-extension, in addition to the existing negative imm8 and positive imm32 cases.
