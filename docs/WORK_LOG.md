@@ -1353,3 +1353,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Se corrigió el helper para devolver los caracteres leídos al alcanzar el límite; la lectura no acotada sigue rechazando una cadena que no termina dentro del máximo global.
 - Commit de corrección: `2693c778b3e88fb5fdf58eedca38e6ac3aa74621`.
 - CI del commit de corrección: push runs `48802446074` (decoder), `48802442527` (Android/JNI) y `48802442410` (native); PR runs `48802453301`, `48802453202`, `48802453197` y `48802453637`. En el último sondeo seguían en ejecución o cola; no marcar el conjunto como verificado hasta que todos los gates relevantes terminen.
+
+
+### Bloque 4 — conjunto NTDLL RTL de memoria (2026-12-11)
+
+- Se completó el binding de `RtlCopyMemory`, `RtlMoveMemory`, `RtlZeroMemory` y `RtlFillMemory` junto con `RtlCompareMemory`.
+- Se añadieron pruebas agrupadas que validan firmas y orden de argumentos, movimiento con rangos solapados, copia, relleno y puesta a cero sobre memoria invitada.
+- Commits: `2b2a41b356f045aeecb81251e7036a72ad9b6d70` (bindings) y `8f746d4a8611831f6e39226dadecfe7e2aa560ed` (pruebas).
+- El conjunto es cobertura NTDLL genérica del runtime; no se afirma que esas funciones estén en el import table de SurrounDead. CI pendiente para el commit de pruebas.
