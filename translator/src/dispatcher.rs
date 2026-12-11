@@ -338,9 +338,33 @@ impl GuestProgram {
         memory: &mut GuestMemory,
         instruction_budget: u64,
         services: Option<&Win32MemoryServices>,
+        virtual_memory: Option<&mut GuestVirtualMemory>,
+        heaps: Option<&mut GuestHeapManager>,
+        gs_base: Option<u64>,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal_with_dll_registry(thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base, None)
+    }
+
+    pub fn run_with_services_and_runtime_and_dll_registry(
+        &self, thread: &mut GuestThreadContext, memory: &mut GuestMemory,
+        instruction_budget: u64, services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager,
+        registry: &crate::guest_dll_registry::GuestDllRegistry,
+    ) -> Result<DispatchStop, DispatchError> {
+        self.run_internal_with_dll_registry(thread, memory, instruction_budget, Some(services),
+            Some(virtual_memory), Some(heaps), None, Some(registry))
+    }
+
+    fn run_internal_with_dll_registry(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        instruction_budget: u64,
+        services: Option<&Win32MemoryServices>,
         mut virtual_memory: Option<&mut GuestVirtualMemory>,
         mut heaps: Option<&mut GuestHeapManager>,
         gs_base: Option<u64>,
+        dll_registry: Option<&crate::guest_dll_registry::GuestDllRegistry>,
     ) -> Result<DispatchStop, DispatchError> {
         let mut steps = 0u64;
         while steps < instruction_budget {
@@ -363,7 +387,17 @@ impl GuestProgram {
                 StepOutcome::CallOutsideCode(target) => {
                     if self.region_for(target).is_none() {
                         if let Some(services) = services.filter(|registry| registry.contains(target)) {
-                            if let Some(virtual_memory) = virtual_memory.as_deref_mut() {
+                            if let Some(dll_registry) = dll_registry {
+                                if let Some(virtual_memory) = virtual_memory.as_deref_mut() {
+                                    if let Some(heaps) = heaps.as_deref_mut() {
+                                        services.dispatch_call_with_runtime_and_dll_registry(target, thread, memory, virtual_memory, heaps, dll_registry)?;
+                                    } else {
+                                        services.dispatch_call_with_dll_registry(target, thread, memory, dll_registry)?;
+                                    }
+                                } else {
+                                    services.dispatch_call_with_dll_registry(target, thread, memory, dll_registry)?;
+                                }
+                            } else if let Some(virtual_memory) = virtual_memory.as_deref_mut() {
                                 if let Some(heaps) = heaps.as_deref_mut() {
                                     services.dispatch_call_with_runtime(target, thread, memory, virtual_memory, heaps)?;
                                 } else {
