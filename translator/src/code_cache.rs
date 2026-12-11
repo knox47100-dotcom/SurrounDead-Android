@@ -185,6 +185,109 @@ impl CodeCache {
     }
 }
 
+/// Bounded cache for complete, caller-delimited translated x64 functions.
+/// Unlike the metadata-only basic-block cache above, entries retain executable
+/// ARM64 bytes and the exact x64 source bytes used to produce them.
+#[derive(Debug, Clone)]
+pub struct CachedFunctionTranslation {
+    pub source_bytes: Vec<u8>,
+    pub translation: crate::arm64::Translation,
+}
+
+#[derive(Debug)]
+pub struct TranslatedFunctionCache {
+    entries: BTreeMap<(u64, usize), CachedFunctionTranslation>,
+    total_code_bytes: usize,
+    max_entries: usize,
+    max_code_bytes: usize,
+}
+
+impl Default for TranslatedFunctionCache {
+    fn default() -> Self { Self::new() }
+}
+
+impl TranslatedFunctionCache {
+    pub const DEFAULT_MAX_ENTRIES: usize = 128;
+    pub const DEFAULT_MAX_CODE_BYTES: usize = 8 * 1024 * 1024;
+
+    pub fn new() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+            total_code_bytes: 0,
+            max_entries: Self::DEFAULT_MAX_ENTRIES,
+            max_code_bytes: Self::DEFAULT_MAX_CODE_BYTES,
+        }
+    }
+
+    pub fn len(&self) -> usize { self.entries.len() }
+    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+    pub fn total_code_bytes(&self) -> usize { self.total_code_bytes }
+
+    /// Exact source-byte comparison prevents stale translations after code changes.
+    pub fn get(&self, guest_start: u64, source: &[u8]) -> Option<&crate::arm64::Translation> {
+        let entry = self.entries.get(&(guest_start, source.len()))?;
+        (entry.source_bytes == source).then_some(&entry.translation)
+    }
+
+    /// Insert a validated translation, evicting oldest-address entries to stay
+    /// within deterministic entry and code-byte limits. Oversized entries are
+    /// deliberately left uncached; execution can still proceed uncached.
+    pub fn insert(
+        &mut self,
+        guest_start: u64,
+        source: &[u8],
+        translation: crate::arm64::Translation,
+    ) -> bool {
+        if source.is_empty() || translation.code.is_empty()
+            || translation.code.len() % 4 != 0
+            || translation.code.len() > self.max_code_bytes
+        {
+            return false;
+        }
+        let key = (guest_start, source.len());
+        if let Some(previous) = self.entries.remove(&key) {
+            self.total_code_bytes = self.total_code_bytes.saturating_sub(previous.translation.code.len());
+        }
+        let code_bytes = translation.code.len();
+        while !self.entries.is_empty()
+            && (self.entries.len() >= self.max_entries
+                || self.total_code_bytes.saturating_add(code_bytes) > self.max_code_bytes)
+        {
+            let Some(oldest_key) = self.entries.keys().next().copied() else { break; };
+            if let Some(oldest) = self.entries.remove(&oldest_key) {
+                self.total_code_bytes = self.total_code_bytes.saturating_sub(oldest.translation.code.len());
+            }
+        }
+        if self.entries.len() >= self.max_entries
+            || self.total_code_bytes.saturating_add(code_bytes) > self.max_code_bytes
+        {
+            return false;
+        }
+        self.total_code_bytes += code_bytes;
+        self.entries.insert(key, CachedFunctionTranslation {
+            source_bytes: source.to_vec(),
+            translation,
+        });
+        true
+    }
+
+    /// Invalidate every cached function whose guest byte range intersects [start, end).
+    pub fn invalidate_range(&mut self, start: u64, end: u64) -> Result<usize, CodeCacheError> {
+        if start >= end { return Err(CodeCacheError::EmptyGuestRange); }
+        let keys: Vec<(u64, usize)> = self.entries.iter().filter_map(|(key, entry)| {
+            let block_end = key.0.checked_add(entry.source_bytes.len() as u64)?;
+            (key.0 < end && start < block_end).then_some(*key)
+        }).collect();
+        let removed = keys.len();
+        for key in keys {
+            if let Some(entry) = self.entries.remove(&key) {
+                self.total_code_bytes = self.total_code_bytes.saturating_sub(entry.translation.code.len());
+            }
+        }
+        Ok(removed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
