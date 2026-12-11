@@ -1115,3 +1115,10 @@ The Android SAF bridge reads API-set data through a bounded input stream (maximu
 The bounded interpreter now includes SHL, SHR and SAR for 8/16/32/64-bit GPR and checked guest-memory operands, with immediate or CL counts, width-aware count masking, x86-defined flag updates, and rollback-safe memory writes. Sixteen-bit GPR aliases and 16-bit memory widths were added. Commits: `17e627b7888963b3cbcae7e0b8d6a78ba01beee8`, `594d2e8fe798557a57649b39bd9342a4eed65d3d`.
 
 **Step 1 is still OPEN.** SIMD/XMM register state and instruction support, atomic/LOCK behavior, architectural exception delivery/SEH, broader instruction families and full execution integration are not implemented. This increment is not a complete x64 CPU and does not imply game compatibility. CI must pass for the new commits before this slice is marked verified.
+
+
+### Atomic instruction checkpoint — Step 1 (2026-12-11)
+
+The interpreter now supports XCHG and CMPXCHG on the implemented register/memory widths, and a restricted LOCK prefix on supported memory RMW instructions (ADD/SUB/AND/OR/XOR/XCHG/CMPXCHG). Register state is staged before commit; memory writes are checked before flags/RIP/register state is committed. Commit pair: `b4f3719804d47ebeeb9b490877bd7ea157431a47`, `7c15cab94d0c0c5e4be5d0f12d43e0f12725a601`.
+
+The current interpreter is single-threaded. Its mutable-memory access gives serialized behavior in this path only; a parallel guest scheduler requires a proper shared atomic backend. CI for the first atomic commit is pending. Step 1 remains open: SIMD state/instructions and architectural exception delivery/SEH are absent, along with broader ISA coverage.
