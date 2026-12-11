@@ -66,5 +66,43 @@ class UnrealPackageInspectorTests(unittest.TestCase):
                 inspect(path)
 
 
+    def test_inspects_iostore_header_and_pairs_ucas_read_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            toc = root / "Content" / "Paks" / "pakchunk0.utoc"
+            data = root / "Content" / "Paks" / "pakchunk0.ucas"
+            partition = root / "Content" / "Paks" / "pakchunk0_s1.ucas"
+            toc.parent.mkdir(parents=True)
+            header = bytearray(144)
+            header[:16] = b"-==--==--==--==-"
+            header[16] = 3
+            import struct
+            struct.pack_into("<9I", header, 20, 144, 1, 2, 12, 1, 32, 65536, 0, 2)
+            struct.pack_into("<Q", header, 88, 1024 * 1024)
+            toc.write_bytes(header)
+            data.write_bytes(b"data")
+            partition.write_bytes(b"partition")
+            before = (toc.read_bytes(), data.read_bytes(), partition.read_bytes())
+
+            report = inspect(root)
+
+            self.assertTrue(report["io_store_toc_headers"][0]["valid_header"])
+            self.assertEqual(report["io_store_toc_headers"][0]["version"], 3)
+            self.assertEqual(
+                set(report["io_store_pairs"][0]["ucas_candidates"]),
+                {"Content/Paks/pakchunk0.ucas", "Content/Paks/pakchunk0_s1.ucas"},
+            )
+            self.assertEqual((toc.read_bytes(), data.read_bytes(), partition.read_bytes()), before)
+
+    def test_reports_truncated_or_invalid_iostore_header(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            toc = root / "broken.utoc"
+            toc.write_bytes(b"-==--==--==--==-")
+            report = inspect(root)
+            self.assertFalse(report["io_store_toc_headers"][0]["valid_header"])
+            self.assertEqual(report["io_store_toc_headers"][0]["error"], "truncated_header")
+
+
 if __name__ == "__main__":
     unittest.main()
