@@ -1160,3 +1160,9 @@ The host CI workflow must pass before this scaffold is treated as validated. And
 - Workflow run `48712073792`: host Unicorn crate build/tests passed; Android ARM64 cross-build failed during `unicorn-engine-sys` Bindgen because Clang included the runner's host `/usr/include/stdint.h` and could not find host glibc headers (`bits/libc-header-start.h`). This is a cross-compilation sysroot configuration failure, not evidence of an Android-compatible build.
 - Commit `6e32ef0454923b8b82198e4aa8a5424c182dbd59` updates the workflow to derive the installed NDK path from `ANDROID_HOME`, verify the NDK sysroot, and pass explicit Android target/sysroot arguments to Bindgen. A new validation run is in progress as of this entry; do not count Android ARM64 as passed until that run completes successfully.
 - The CPU backend remains isolated from `GuestMemory` and `GuestThreadContext`; no runtime adapter, JNI integration, or execution of the actual SurrounDead executable exists yet. The CPU/backend milestone is therefore still open.
+
+
+### Android JNI linker correction — 2026-12-11
+
+- Commit `0b214b6a1b5420b29eccc47daea57175aa45d8c2` changes the Android CMake Rust invocation from default `cargo build` (all auto-discovered targets) to `cargo build --lib`. The translator crate contains both the Android-consumed `staticlib` and a host CLI at `src/main.rs`; the failing Android job explicitly attempted to link the CLI executable and failed on `-lpthread`. Android only needs `libsurroundead_x64_inspector.a`, so excluding the CLI is the narrow correction. It does not remove pthread support from the Rust runtime library or change host CLI builds.
+- This is a source-level diagnosis and fix. Fresh Android JNI CI is required to confirm the static library builds and links; do not mark fixed until the workflow passes. The prior 347 Rust tests passed before the JNI link failure.
