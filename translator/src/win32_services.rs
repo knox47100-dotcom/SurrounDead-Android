@@ -78,6 +78,22 @@ pub enum Win32MemoryService {
     CrtWcsstr,
     CrtWcschr,
     CrtWcsrchr,
+    CrtIsspace,
+    CrtIsupper,
+    CrtIsxdigit,
+    CrtIscntrl,
+    CrtIsalnum,
+    CrtIsdigit,
+    CrtIsalpha,
+    CrtIsprint,
+    CrtIswupper,
+    CrtIswlower,
+    CrtIswalnum,
+    CrtIswalpha,
+    CrtIswspace,
+    CrtIswxdigit,
+    CrtIswdigit,
+    CrtToupper,
     CrtStricmp,
     CrtWcsicmp,
     CrtStrnicmp,
@@ -818,6 +834,43 @@ impl Win32MemoryServices {
                     memory.write(destination, &output)?;
                     Some(0)
                 }
+            }
+            Win32MemoryService::CrtIsspace | Win32MemoryService::CrtIsupper
+            | Win32MemoryService::CrtIsxdigit | Win32MemoryService::CrtIscntrl
+            | Win32MemoryService::CrtIsalnum | Win32MemoryService::CrtIsdigit
+            | Win32MemoryService::CrtIsalpha | Win32MemoryService::CrtIsprint
+            | Win32MemoryService::CrtToupper => {
+                let value = destination as u8;
+                let result = match service {
+                    Win32MemoryService::CrtIsspace => u8::from(matches!(value, b' ' | b'\\t' | b'\\n' | 0x0b | 0x0c | b'\\r')),
+                    Win32MemoryService::CrtIsupper => u8::from(value.is_ascii_uppercase()),
+                    Win32MemoryService::CrtIsxdigit => u8::from(value.is_ascii_hexdigit()),
+                    Win32MemoryService::CrtIscntrl => u8::from(value.is_ascii_control()),
+                    Win32MemoryService::CrtIsalnum => u8::from(value.is_ascii_alphanumeric()),
+                    Win32MemoryService::CrtIsdigit => u8::from(value.is_ascii_digit()),
+                    Win32MemoryService::CrtIsalpha => u8::from(value.is_ascii_alphabetic()),
+                    Win32MemoryService::CrtIsprint => u8::from((0x20..=0x7e).contains(&value)),
+                    Win32MemoryService::CrtToupper => if value.is_ascii_lowercase() { value - 32 } else { value },
+                    _ => unreachable!(),
+                };
+                Some(u64::from(result))
+            }
+            Win32MemoryService::CrtIswupper | Win32MemoryService::CrtIswlower
+            | Win32MemoryService::CrtIswalnum | Win32MemoryService::CrtIswalpha
+            | Win32MemoryService::CrtIswspace | Win32MemoryService::CrtIswxdigit
+            | Win32MemoryService::CrtIswdigit => {
+                let value = u32::try_from(destination).ok().and_then(char::from_u32);
+                let result = value.map(|ch| match service {
+                    Win32MemoryService::CrtIswupper => ch.is_uppercase(),
+                    Win32MemoryService::CrtIswlower => ch.is_lowercase(),
+                    Win32MemoryService::CrtIswalnum => ch.is_alphanumeric(),
+                    Win32MemoryService::CrtIswalpha => ch.is_alphabetic(),
+                    Win32MemoryService::CrtIswspace => ch.is_whitespace(),
+                    Win32MemoryService::CrtIswxdigit => ch.is_ascii_hexdigit(),
+                    Win32MemoryService::CrtIswdigit => ch.is_ascii_digit(),
+                    _ => false,
+                }).unwrap_or(false);
+                Some(u64::from(result))
             }
             Win32MemoryService::CrtStrstr | Win32MemoryService::CrtStrchr | Win32MemoryService::CrtStrrchr => {
                 let source = read_guest_c_string(memory, destination)?;
