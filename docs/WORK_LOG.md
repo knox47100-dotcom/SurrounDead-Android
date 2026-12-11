@@ -818,3 +818,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Source commits: `3b0adf9201ed81ed759d856fe64e1017dd987b32`, `95ab48cd0053e58f66334707a7a89b58cf3eee60`.
 - CI pending. No claim of successful compilation/tests yet.
 - Stage 1 remains OPEN. The lookup services still only resolve modules already mapped and registered; file-backed loading, LoadLibrary/FreeLibrary, loader locking and real game validation are incomplete.
+
+ 
+## 115. DLL lookup bridge regression tests (2026-12-11)
+
+- Added service-level regression tests proving that GetModuleHandleA resolves a registered guest module to its guest base and that GetProcAddress returns NULL with ERROR_PROC_NOT_FOUND (127) for an absent export.
+- Corrected the test's bounded NUL-terminated ANSI fixture length.
+- Test commit: `9093d021e24aa900b6e34536ca532679337b2078`; fixture correction: `218846841a2020ad018e7c61d68de46730c3ba4f`.
+- These are synthetic registry/guest-memory tests, not calls into SurrounDead binaries. Latest CI status pending.
