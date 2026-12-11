@@ -240,10 +240,10 @@ impl GuestUnwindRegistry {
         None
     }
 
-    /// Apply one Windows x64 frame unwind for the supported integer unwind
-    /// operations. The thread context is committed only if the whole frame
-    /// succeeds. XMM saves, machine frames, chained records and SEH handler
-    /// dispatch deliberately fail closed.
+    /// Apply one Windows x64 frame unwind for the validated operations currently
+    /// implemented (integer saves, stack allocation, chained records, machine
+    /// frames and optional XMM saves). The thread context is committed only if
+    /// the whole frame succeeds. Language-handler dispatch remains separate.
     pub fn unwind_one_frame(
         &self,
         thread: &mut GuestThreadContext,
@@ -323,8 +323,8 @@ impl GuestUnwindRegistry {
         Ok(return_address)
     }
 
-    /// Unwind a bounded sequence of integer-only guest frames until IP leaves
-    /// registered function metadata or max_frames is reached.
+    /// Unwind a bounded sequence of guest frames until IP leaves registered
+    /// function metadata or max_frames is reached.
     pub fn unwind_stack(
         &self, thread: &mut GuestThreadContext, memory: &GuestMemory, max_frames: usize,
     ) -> Result<Vec<u64>, GuestUnwindError> {
