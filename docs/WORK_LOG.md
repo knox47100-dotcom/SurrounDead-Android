@@ -1116,3 +1116,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit `594d2e8fe798557a57649b39bd9342a4eed65d3d`: wired SHL/SHR/SAR into the checked interpreter for register and memory operands, immediate and CL counts, and 8/16/32/64-bit widths. Added 16-bit GPR aliases and UInt16 memory access width. Memory write faults leave thread flags/RIP unchanged.
 - Added tests for byte/word/dword shifts, CL count, carry/overflow behavior, 16-bit memory update and write-fault rollback.
 - CI for these commits is required before counting this work as verified. This does **not** complete Step 1: SIMD/XMM state and instructions, atomic/LOCK semantics, x86 exceptions/SEH, complete instruction/register coverage, and execution integration remain unimplemented. Do not describe the x64 CPU as complete.
+
+
+### Step 1 — atomic exchange and compare-exchange slice
+
+- Commit `b4f3719804d47ebeeb9b490877bd7ea157431a47` adds XCHG and CMPXCHG for supported register/memory operands and permits LOCK only on a bounded set of memory read-modify-write instructions (ADD/SUB/AND/OR/XOR/XCHG/CMPXCHG).
+- Commit `7c15cab94d0c0c5e4be5d0f12d43e0f12725a601` corrects the 64-bit CMPXCHG comparison mask.
+- Register state is staged on a clone so invalid stack-register writes do not partially mutate the guest context; checked memory writes occur before committing staged register/flags/RIP state. Tests cover successful and failed CMPXCHG, XCHG, LOCK memory ADD and illegal LOCK register form.
+- Important limitation: the current interpreter has no parallel guest scheduler. Mutable guest-memory access serializes operations only within the current execution path; it is not yet a cross-thread atomic backend. LOCK semantics must be upgraded before guest threads execute concurrently.
+- CI for the atomic slice is running on commit `b4f3719804d47ebeeb9b490877bd7ea157431a47` (runs 48711001842, 48711001775, 48711001735). Do not mark verified until completed.
+- Step 1 remains OPEN: no XMM/YMM architectural state or SIMD execution, no complete atomic instruction family, and no architectural exception dispatch/SEH integration.
