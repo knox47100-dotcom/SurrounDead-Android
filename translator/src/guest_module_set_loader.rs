@@ -170,10 +170,15 @@ pub fn load_dependency_closure(
                 pdata.extend_from_slice(&function.end_rva.to_le_bytes());
                 pdata.extend_from_slice(&function.unwind_info_rva.to_le_bytes());
             }
-            unwind_registry.register_module(
+            let (pdata_rva, pdata_size) = read_pe_data_directory(file.bytes, 3)?;
+            if pdata_rva == 0 || u64::from(pdata_size) < pdata.len() as u64 {
+                return Err(GuestModuleSetLoadError::Unwind(GuestUnwindError::InvalidTable));
+            }
+            unwind_registry.register_module_at(
                 (module_position as u64) + 1,
                 file.guest_base,
                 &mapped.image,
+                pdata_rva,
                 &pdata,
                 mapped.runtime_functions.len(),
                 256,
