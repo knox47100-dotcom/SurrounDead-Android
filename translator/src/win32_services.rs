@@ -655,11 +655,11 @@ mod tests {
         services.register(BRIDGE + 40, Win32MemoryService::Memchr).unwrap();
         services.register(BRIDGE + 41, Win32MemoryService::Strnlen).unwrap();
         let mut memory = stack_memory();
-        memory.map(0x9000, 3, GuestMemoryAccess::READ_WRITE, b"abc").unwrap();
+        memory.map(0x9000, 3, GuestMemoryAccess::READ_WRITE, b"ab\0").unwrap();
         let mut cpu = thread();
 
         cpu.gpr[1] = 0x9000;
-        cpu.gpr[2] = b'c' as u64;
+        cpu.gpr[2] = 0;
         cpu.gpr[8] = 8; // Match occurs before the unmapped tail.
         services.dispatch_call(BRIDGE + 40, &mut cpu, &mut memory).unwrap();
         assert_eq!(cpu.gpr[0], 0x9002);
@@ -676,9 +676,9 @@ mod tests {
         cpu.gpr[4] = 0x7ff8;
         memory.write_u64(0x7ff8, 0x1234).unwrap();
         cpu.gpr[1] = 0x9000;
-        cpu.gpr[2] = 6;
+        cpu.gpr[2] = 3;
         services.dispatch_call(BRIDGE + 41, &mut cpu, &mut memory).unwrap();
-        assert_eq!(cpu.gpr[0], 3);
+        assert_eq!(cpu.gpr[0], 2);
     }
 
     #[test]
