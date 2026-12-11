@@ -308,6 +308,7 @@ mod tests {
             image: bytes,
             imports: Vec::new(),
             delay_imports: Vec::new(),
+            runtime_functions: Vec::new(),
             relocation_report: BaseRelocationReport::default(),
         }
     }
