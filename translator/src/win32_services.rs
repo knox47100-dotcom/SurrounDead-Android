@@ -1779,12 +1779,19 @@ mod tests {
         memory.write(0xA000, &context).unwrap();
         memory.write_u64(0x8020, 0xA000).unwrap(); // fifth argument: ContextRecord
         memory.write_u64(0x8028, 0x9800).unwrap(); // sixth argument: EstablisherFrame*
+        memory.write_u64(0x8030, 0x9900).unwrap(); // seventh argument: unsupported ContextPointers
 
         let mut cpu = thread();
         cpu.gpr[1] = 1; // UNW_FLAG_EHANDLER
         cpu.gpr[2] = 0x100000;
         cpu.gpr[8] = 0x100012;
         cpu.gpr[9] = 0x100080;
+        assert_eq!(
+            services.dispatch_call_with_unwind_registry(BRIDGE, &mut cpu, &mut memory, &unwind),
+            Err(ServiceError::UnsupportedContextPointers),
+        );
+        assert_eq!(cpu.rip, 0x2000); // failed preflight leaves the guest call intact
+        memory.write_u64(0x8030, 0).unwrap();
         services.dispatch_call_with_unwind_registry(BRIDGE, &mut cpu, &mut memory, &unwind).unwrap();
 
         let updated = memory.read(0xA000, X64_CONTEXT_SIZE).unwrap();
