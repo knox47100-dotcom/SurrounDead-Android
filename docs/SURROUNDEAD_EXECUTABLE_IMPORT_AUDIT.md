@@ -95,3 +95,8 @@ The change is covered by tests for function lookup, XMM restoration, handler met
 ## RtlVirtualUnwind imported ABI bridge (2026-12-11)
 
 The ntdll import resolver now recognizes RtlVirtualUnwind. Its service bridge consumes the Windows x64 register/stack argument layout, validates ImageBase and the guest RUNTIME_FUNCTION pointer against the registered unwind table, reads and writes the SDK x64 CONTEXT layout, restores the supported integer/XMM state, and writes the establisher frame. This is a partial ABI connection, not complete Windows unwinding: ContextPointers and HistoryTable are not processed, exact epilogue/prologue corner cases are not covered, and returned language-handler addresses are not dispatched. The new focused ABI regression test and the translator/Android CI are required to pass before validation.
+
+
+### Unwind follow-up: handler data, frame base and epilogues (2026-12-11)
+
+The unwind parser now retains the language-handler-data RVA after the handler pointer, and the registry exposes its guest address for a future dispatcher context. SAVE_NONVOL and SAVE_XMM128 restores now use the fixed frame base when a frame register is active, and establisher-frame calculation observes when UWOP_SET_FPREG has executed. RtlVirtualUnwind suppresses language handlers inside the prologue and simulates common x64 epilogue suffixes (ADD/LEA RSP, POP, RET/RET n, direct/register/memory JMP); unsupported cases fail closed. This remains partial: ContextPointers, complete version-2 epilogue scopes, full SEH dispatch and MSVC C++ exception handling are not implemented. The latest changes still require passing CI.
