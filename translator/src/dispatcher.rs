@@ -868,6 +868,47 @@ mod tests {
 
     #[cfg(feature = "unicorn-backend")]
     #[test]
+    fn dispatcher_executes_test_immediate_and_zero_flag_paths() {
+        let mut program = GuestProgram::new();
+        // test ecx, 1; je ret; mov eax, 0; ret
+        program.add_region(
+            0x6300,
+            vec![0xF7, 0xC1, 0x01, 0, 0, 0, 0x74, 0x05, 0xB8, 0, 0, 0, 0, 0xC3],
+        ).unwrap();
+
+        let mut zero = thread(0x6300);
+        zero.gpr[1] = 2;
+        zero.gpr[0] = 0x66;
+        zero.gpr[4] = 0x7FF8;
+        let mut zero_memory = stack_memory();
+        zero_memory.write_u64(0x7FF8, 0x7400).unwrap();
+        let zero_stop = program.run_translated_function_arm64(
+            &mut zero, &mut zero_memory, 14, 8, 100_000,
+        ).unwrap();
+        assert_eq!(zero_stop, DispatchStop::ExternalTarget {
+            target: 0x7400, steps: 3,
+        });
+        assert_eq!(zero.gpr[0], 0x66);
+        assert_eq!(zero.gpr[1], 2);
+
+        let mut nonzero = thread(0x6300);
+        nonzero.gpr[1] = 3;
+        nonzero.gpr[0] = 0x66;
+        nonzero.gpr[4] = 0x7FF8;
+        let mut nonzero_memory = stack_memory();
+        nonzero_memory.write_u64(0x7FF8, 0x7500).unwrap();
+        let nonzero_stop = program.run_translated_function_arm64(
+            &mut nonzero, &mut nonzero_memory, 14, 8, 100_000,
+        ).unwrap();
+        assert_eq!(nonzero_stop, DispatchStop::ExternalTarget {
+            target: 0x7500, steps: 4,
+        });
+        assert_eq!(nonzero.gpr[0], 0);
+        assert_eq!(nonzero.gpr[1], 3);
+    }
+
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
     fn dispatcher_reuses_cached_arm64_translation_for_same_function_bytes() {
         let mut program = GuestProgram::new();
         program.add_region(0x6000, vec![0xB8, 0x2A, 0, 0, 0, 0xC3]).unwrap();
