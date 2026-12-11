@@ -64,6 +64,8 @@ pub struct GuestLanguageHandler {
     pub module_id: u64,
     pub function_begin_rva: u32,
     pub handler_address: u64,
+    /// Guest pointer to the scope/personality data following the handler RVA.
+    pub handler_data_address: u64,
     pub kind: GuestLanguageHandlerKind,
 }
 
@@ -205,6 +207,7 @@ impl GuestUnwindRegistry {
             module_id: module.module_id,
             function_begin_rva: entry.function.begin_rva,
             handler_address: module.image_base.checked_add(u64::from(rva))?,
+            handler_data_address: module.image_base.checked_add(u64::from(entry.info.handler_data_rva?))?,
             kind,
         })
     }
@@ -822,6 +825,7 @@ mod tests {
             module_id: 21,
             function_begin_rva: 0x20,
             handler_address: 0x1400_00A0,
+            handler_data_address: 0x1400_0088,
             kind: GuestLanguageHandlerKind::Exception,
         }));
     }
