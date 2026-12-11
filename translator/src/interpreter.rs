@@ -106,6 +106,16 @@ fn gpr8(reg: Register) -> Option<usize> {
     })
 }
 
+fn gpr16(reg: Register) -> Option<usize> {
+    Some(match reg {
+        Register::AX => 0, Register::CX => 1, Register::DX => 2, Register::BX => 3,
+        Register::SP => 4, Register::BP => 5, Register::SI => 6, Register::DI => 7,
+        Register::R8W => 8, Register::R9W => 9, Register::R10W => 10, Register::R11W => 11,
+        Register::R12W => 12, Register::R13W => 13, Register::R14W => 14, Register::R15W => 15,
+        _ => return None,
+    })
+}
+
 fn gpr32(reg: Register) -> Option<usize> {
     Some(match reg {
         Register::EAX => 0,
@@ -133,6 +143,8 @@ fn register_view(reg: Register) -> Option<(usize, u32)> {
         Some((index, 64))
     } else if let Some(index) = gpr32(reg) {
         Some((index, 32))
+    } else if let Some(index) = gpr16(reg) {
+        Some((index, 16))
     } else {
         gpr8(reg).map(|index| (index, 8))
     }
@@ -143,6 +155,7 @@ fn read_register(thread: &GuestThreadContext, reg: Register) -> Result<(usize, u
     let value = thread.gpr[index];
     let value = match width {
         8 => value & 0xff,
+        16 => value & 0xffff,
         32 => value & 0xffff_ffff,
         _ => value,
     };
@@ -155,7 +168,7 @@ fn write_register(
     width: u32,
     value: u64,
 ) -> Result<(), InterpreterError> {
-    if !matches!(width, 8 | 32 | 64) {
+    if !matches!(width, 8 | 16 | 32 | 64) {
         return Err(InterpreterError::UnsupportedRegister);
     }
     thread.write_gpr_value(index, value, width)?;
@@ -400,6 +413,49 @@ fn step_inner(
                 write_memory_value(memory, address, width, value)?;
             }
             _ => return Err(InterpreterError::UnsupportedInstruction),
+        }
+        thread.rip = next_ip;
+    } else if matches!(ins.mnemonic(), Mnemonic::Shl | Mnemonic::Shr | Mnemonic::Sar)
+        && ins.op_count() == 2
+    {
+        let (width, destination, address, operand) = match ins.op0_kind() {
+            OpKind::Register => {
+                let (dst, width, value) = read_register(thread, ins.op0_register())?;
+                (width, Some((dst, width)), None, value)
+            }
+            OpKind::Memory => {
+                let width = memory_width(ins.memory_size()).ok_or(InterpreterError::UnsupportedInstruction)?;
+                let address = effective_address(thread, &ins, gs_base)?;
+                let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+                (width, None, Some(address), read_memory_value(memory, address, width)?)
+            }
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
+        let raw_count = match ins.op1_kind() {
+            OpKind::Immediate8 => u32::from(ins.immediate8()),
+            OpKind::Register if ins.op1_register() == Register::CL => (thread.gpr[1] & 0xff) as u32,
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
+        let count_mask = if width == 64 { 0x3f } else { 0x1f };
+        let count = raw_count & count_mask;
+        if count > width {
+            return Err(InterpreterError::UnsupportedInstruction);
+        }
+        let mut flags = X64Flags::from_bits(thread.rflags);
+        let result = match ins.mnemonic() {
+            Mnemonic::Shl => flags.shift_left(operand, width, count)?,
+            Mnemonic::Shr => flags.shift_right(operand, width, count)?,
+            Mnemonic::Sar => flags.shift_arithmetic_right(operand, width, count)?,
+            _ => return Err(InterpreterError::UnsupportedInstruction),
+        };
+        if let Some((dst, dst_width)) = destination {
+            write_register(thread, dst, dst_width, result)?;
+        } else if let Some(address) = address {
+            let memory = memory.as_deref_mut().ok_or(InterpreterError::UnsupportedInstruction)?;
+            write_memory_value(memory, address, width, result)?;
+        }
+        if count != 0 {
+            thread.rflags = flags.bits();
         }
         thread.rip = next_ip;
     } else if ins.mnemonic() == Mnemonic::Neg && ins.op_count() == 1 {
@@ -794,6 +850,44 @@ mod tests {
         assert_eq!(cpu.gpr[0], 0xFFFF_FFFF_FFFF_FFFF); // CDQE sign-extends.
         assert_eq!(step(&mut cpu, &code, 0x3000), Ok(StepOutcome::CodeRangeEnd));
         assert_eq!(cpu.gpr[2], 0xFFFF_FFFF_FFFF_FFFF);
+    }
+
+    #[test]
+    fn executes_shifts_for_register_and_checked_memory_operands() {
+        let mut cpu = thread(0x3700);
+        cpu.gpr[0] = 0x81;
+        let shl_al = [0xD0, 0xE0]; // shl al, 1
+        assert_eq!(step(&mut cpu, &shl_al, 0x3700), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0] & 0xff, 0x02);
+        assert_ne!(cpu.rflags & 1, 0);
+
+        cpu.rip = 0x3710;
+        cpu.gpr[0] = 0x8000_0001;
+        cpu.gpr[1] = 1;
+        let sar_eax_cl = [0xD3, 0xF8]; // sar eax, cl
+        assert_eq!(step(&mut cpu, &sar_eax_cl, 0x3710), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.gpr[0], 0xC000_0000);
+
+        let mut memory = GuestMemory::new();
+        memory.map(0xB300, 2, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &[0x01, 0x80]).unwrap();
+        cpu.rip = 0x3720;
+        cpu.gpr[3] = 0xB300;
+        let shl_word = [0x66, 0xD1, 0x23]; // shl word ptr [rbx], 1
+        assert_eq!(step_with_memory(&mut cpu, &shl_word, 0x3720, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(memory.read(0xB300, 2), Ok(vec![0x02, 0x00]));
+    }
+
+    #[test]
+    fn shift_write_fault_preserves_flags_rip_and_memory() {
+        let mut memory = GuestMemory::new();
+        memory.map(0xB400, 1, crate::guest_memory::GuestMemoryAccess::READ_ONLY, &[0x80]).unwrap();
+        let mut cpu = thread(0x3730);
+        cpu.gpr[3] = 0xB400;
+        let before = cpu.clone();
+        let code = [0xD0, 0x23]; // shl byte ptr [rbx], 1
+        assert_eq!(step_with_memory(&mut cpu, &code, 0x3730, &mut memory), Err(InterpreterError::GuestMemory(GuestMemoryError::AccessDenied)));
+        assert_eq!(cpu, before);
+        assert_eq!(memory.read(0xB400, 1), Ok(vec![0x80]));
     }
 
     #[test]
