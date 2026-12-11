@@ -1,6 +1,6 @@
-//! Validated metadata/code storage for future translated basic blocks.
-//! This is not an executable dispatcher: it stores ARM64 bytes and guest-IP
-//! mappings, but deliberately does not jump into them or emulate x64 state.
+//! Validated metadata storage for translated basic blocks plus a bounded cache
+//! of executable ARM64 function translations. The cache stores bytes only; the
+//! dispatcher remains responsible for guest state, memory permissions and execution.
 
 use std::collections::BTreeMap;
 
