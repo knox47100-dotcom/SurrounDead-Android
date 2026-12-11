@@ -1614,3 +1614,10 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Classifies validated records as filter, finally/cleanup, or catch-all metadata and adds regression coverage for all three forms plus truncation, count-limit, and out-of-function rejection.
 - This is deliberately **not** represented as SEH support complete: it does not build `EXCEPTION_RECORD` / `DISPATCHER_CONTEXT`, search frames, call guest filter/finally funclets, continue execution, or perform second-pass unwinding. `__C_specific_handler` remains unresolved until the dispatcher can safely invoke guest funclets with the correct Windows ABI.
 - No Block 5 files were changed. The branch CI for the preceding commit was queued; this parser commit must pass the translator and Android workflows before it is treated as validated.
+
+
+### Block 4 — SEH scope semantics correction (2026-12-11)
+
+- Corrected scope classification: an x64 MSVC scope record with `HandlerAddress == 0` denotes a termination/finally funclet regardless of its `JumpTarget`. A catch-all decision cannot be inferred from the record; it depends on the filter funclet returning `EXCEPTION_EXECUTE_HANDLER`.
+- Added ControlPc-to-scope matching that validates the PC against its owning `RUNTIME_FUNCTION` and preserves compiler table order, plus tests for nested/overlapping scopes, finally records and out-of-function PCs.
+- This prevents the metadata layer from falsely classifying a cleanup record as a catch-all handler. Guest filter/finally invocation and two-pass SEH dispatch remain unimplemented.
