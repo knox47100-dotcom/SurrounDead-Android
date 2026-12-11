@@ -1091,3 +1091,16 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 
 - Follow-up UI correction: the API-set picker remains visible after an `API_SET_INVALID` response, allowing another file to be selected without rebuilding/reloading the PE module set.
+
+
+### 2026-12-11 — bounded LEA execution in guest interpreter
+
+- Commit `29d3f40021874dfb5ec543605bf5dc51bd40eb41`: added a narrow `LEA` implementation to `translator/src/interpreter.rs`.
+- Supported forms: 32-bit and 64-bit GPR destinations with ordinary effective-address memory operands, including base + scaled index + displacement and RIP-relative addressing. LEA computes the address only; it does not read guest memory.
+- Segment-overridden LEA is rejected deliberately. 16-bit destinations and unsupported register forms remain rejected. Flags are preserved and 32-bit destination writes use the existing zero-extension semantics.
+- Added tests for scaled addressing/displacement, 32-bit zero extension, RIP-relative address calculation without a memory mapping, flag preservation and fail-closed segment-prefix rejection without state mutation.
+- CI for this commit: Android/translator run `48709872737`, x64 inspector run `48709872745`, and native research run `48709872758` were created; at the time of this update they were in progress/queued. Treat LEA as **implemented but not yet CI-verified** until all relevant jobs finish.
+- Separate earlier CI runs for the API-set/JNI block still had Android work in progress: run `48709660880` was linking JNI; run `48709656454` had reached Android unit tests. Neither had yet completed APK assembly/upload at last poll.
+- This is one instruction in the experimental interpreter, not a complete CPU or a playable runtime.
+
+**Next single task:** wait for and inspect CI for the LEA commit; fix any real failures before selecting another instruction or runtime subsystem.
