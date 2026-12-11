@@ -1638,3 +1638,9 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - This work does not validate real game resources. The supplied package inventory had no `.utoc/.ucas`, so the actual `.pak` path remains a separate requirement.
 
 **Next Block 5 task:** inspect the existing Pak reader/probe and real package metadata; add a bounded, testable resource-processing path for the actual Pak format without changing the parallel Block 4/runtime integration work. Keep unsupported encryption/compression fail-closed.
+
+## Executable startup now consumes the loaded process unwind registry (2026-12-11)
+
+Added `GuestProgram::run_executable_entry_point_with_loaded_runtime` and the execution-layer wrapper `run_loaded_executable_entry_point`. They pass the exact `GuestUnwindRegistry` produced by dependency-closure preflight into the dispatcher's Win32 service-call path, alongside the process service table, guest DLL registry, VM/heap managers, and the active thread's TEB-derived GS base. Regression tests exercise a minimal EXE entry point returning through the Windows x64 startup frame and verify LastError synchronization.
+
+This closes an API wiring gap only. The dispatcher still executes its bounded interpreter subset; the ARM64 translation cache is not executed, and this does not implement SEH/C++ exception dispatch or demonstrate original game startup. CI must pass before considering this integration validated.
