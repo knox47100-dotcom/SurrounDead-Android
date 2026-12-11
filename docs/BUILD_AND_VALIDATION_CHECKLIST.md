@@ -9,14 +9,14 @@ This is the repeatable Gate A/B/C validation record. A source commit is not a pa
     cargo fmt --manifest-path translator/Cargo.toml -- --check
     cargo test --manifest-path translator/Cargo.toml --all-targets
 
-### Android ARM64 diagnostics build
+### Android ARM64 native integration (no diagnostic APK)
 
 The Android workflow installs JDK 17, Android platform 35, Build Tools 35.0.0, NDK 27.2.12479018 and CMake 3.22.1, then runs:
 
-    gradle --no-daemon :android:app:assembleDebug
-    test -s android/app/build/outputs/apk/debug/app-debug.apk
+    gradle --no-daemon :android:app:externalNativeBuildDebug
+    gradle --no-daemon :android:app:testDebugUnitTest
 
-This artifact is a diagnostics/probe APK, not a playable game port.
+This compiles the JNI library with the Rust ARM64 static runtime and runs Android unit tests. It does **not** assemble or publish an APK. Do not add an APK packaging step for a diagnostics/probe app; APK packaging belongs to the later playable-runtime integration gate.
 
 ### Native research checks
 
@@ -32,7 +32,7 @@ This artifact is a diagnostics/probe APK, not a playable game port.
 - Rust/native workflow run / jobs:
 - Rust test count and result:
 - Python test count and result:
-- APK artifact name, size and SHA-256:
+- Native library / test artifacts and SHA-256 (if retained):
 - Any skipped checks and reason:
 
 ## Current CI diagnosis (2026-12-10)
