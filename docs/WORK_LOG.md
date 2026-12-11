@@ -1675,3 +1675,5 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - The report is non-binding and does not modify IATs, map images, or create API stubs. The new test combines one Win32 API, one registered guest-DLL export and one missing MSVC exception-runtime export, and asserts that the delay import remains visible as unresolved.
 - CI for commit `110c63c3`: Android JNI/translator tests and native research checks were **queued** at last inspection. No pass is claimed.
 - This improves visibility of the module import surface, but it does not reduce the underlying missing API count or implement C++ exceptions. Next: complete CI and then use this report against the actual EXE/DLL set when those binaries are available to the runtime loader.
+
+- Follow-up commit `e16579a04aed58e0e7013fa19577fb2e2634201f` wires the loader's pre-map validation through the full per-module report, preserving the separate normal/delay counts and classifying every import before the first mapping. Its CI runs (Android JNI/translator, native ARM64 research, x64 inspector) were queued at last check.
