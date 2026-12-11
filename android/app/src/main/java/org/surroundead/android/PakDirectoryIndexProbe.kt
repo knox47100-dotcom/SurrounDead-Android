@@ -11,8 +11,8 @@ import java.security.MessageDigest
 
 /**
  * Bounded metadata-only reader for the classic Unreal Pak full-directory index.
- * It lists paths and encoded-entry offsets; it does not decode FPakEntry records,
- * decompress payloads, or extract game assets.
+ * It lists paths and encoded-entry offsets, then validates a bounded sample of FPakEntry
+ * metadata records; it never reads/decompresses payloads or extracts game assets.
  */
 object PakDirectoryIndexProbe {
     private const val MAX_DIRECTORY_INDEX_BYTES = 8 * 1024 * 1024
