@@ -952,10 +952,21 @@ pub fn execute_translated_x64_function_arm64(
 
     let mut decoder = Decoder::with_ip(64, x64_code, state.rip, DecoderOptions::NONE);
     let mut last = None;
+    let mut flags_written = false;
+    let mut carry_inverted = false;
     while decoder.can_decode() {
         let instruction = decoder.decode();
         if instruction.is_invalid() {
             return Err("invalid x64 instruction in translated function");
+        }
+        match instruction.mnemonic() {
+            Mnemonic::Add => { flags_written = true; carry_inverted = false; }
+            Mnemonic::Sub | Mnemonic::Cmp => { flags_written = true; carry_inverted = true; }
+            Mnemonic::And | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Test => {
+                flags_written = true;
+                carry_inverted = false;
+            }
+            _ => {}
         }
         last = Some((instruction.mnemonic(), instruction.op_count()));
     }
@@ -1014,13 +1025,19 @@ pub fn execute_translated_x64_function_arm64(
     let next_rsp = output.gpr[4].checked_add(8)
         .ok_or("guest RSP overflow at translated RET")?;
     let nzcv = output.nzcv;
-    let flag_mask = (1u64 << 0) | (1u64 << 2) | (1u64 << 4)
-        | (1u64 << 6) | (1u64 << 7) | (1u64 << 11);
-    let new_flags = (state.rflags & !flag_mask)
-        | (((nzcv >> 29) & 1) << 0)
-        | (((nzcv >> 30) & 1) << 6)
-        | (((nzcv >> 31) & 1) << 7)
-        | (((nzcv >> 28) & 1) << 11);
+    let mut new_flags = state.rflags;
+    if flags_written {
+        // AArch64 SUBS/CMP sets C for "no borrow", opposite to x86 CF.
+        // ADD and logical operations use the direct carry mapping.
+        let host_carry = (nzcv >> 29) & 1;
+        let guest_carry = if carry_inverted { host_carry ^ 1 } else { host_carry };
+        let flag_mask = (1u64 << 0) | (1u64 << 6) | (1u64 << 7) | (1u64 << 11);
+        new_flags = (new_flags & !flag_mask)
+            | (guest_carry << 0)
+            | (((nzcv >> 30) & 1) << 6)
+            | (((nzcv >> 31) & 1) << 7)
+            | (((nzcv >> 28) & 1) << 11);
+    }
     state.gpr = output.gpr;
     state.gpr[4] = next_rsp;
     state.rip = return_address;
@@ -1890,6 +1907,32 @@ mod android_ffi_tests {
 
     #[cfg(feature = "unicorn-backend")]
     #[test]
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
+    fn translated_arm64_conditional_branch_preserves_x64_compare_flags() {
+        let mut memory = guest_memory::GuestMemory::new();
+        memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x2800, 0x1_4000_6789).unwrap();
+
+        // mov eax,1; cmp eax,1; je +5; mov eax,2; ret
+        let code = [
+            0xB8, 0x01, 0x00, 0x00, 0x00,
+            0x83, 0xF8, 0x01,
+            0x74, 0x05,
+            0xB8, 0x02, 0x00, 0x00, 0x00,
+            0xC3,
+        ];
+        let mut state = guest_thread::GuestCpuState::default();
+        state.rip = 0x1_4000_3000;
+        state.gpr[4] = 0x2800;
+        execute_translated_x64_function_arm64(&mut memory, &mut state, &code, 32, 0).unwrap();
+
+        assert_eq!(state.gpr[0], 1, "JE must take the translated AArch64 branch");
+        assert_ne!(state.rflags & (1 << 6), 0, "x64 ZF must be restored");
+        assert_eq!(state.rflags & 1, 0, "x64 CF must invert AArch64 CMP carry");
+        assert_eq!(state.rip, 0x1_4000_6789);
+    }
+
     fn translated_arm64_memory_writes_are_committed_to_guest_memory() {
         let mut memory = guest_memory::GuestMemory::new();
         memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
