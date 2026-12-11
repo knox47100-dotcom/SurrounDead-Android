@@ -386,6 +386,7 @@ mod tests {
         let mut b=header(5,1,0); put32(&mut b,84,1); put32(&mut b,96,1);
         append_chunk(&mut b,7,0,1); append_u40_be(&mut b,0); append_u40_be(&mut b,0);
         b.extend_from_slice(&9i32.to_le_bytes()); b.extend_from_slice(&0i32.to_le_bytes());
+        b.extend_from_slice(&[0;32]); // mandatory compression-method name table
         let toc=parse_iostore_toc(&b).unwrap();
         assert_eq!(toc.perfect_hash_seeds,vec![9]); assert_eq!(toc.chunks_without_perfect_hash,vec![0]);
     }
@@ -416,7 +417,10 @@ mod tests {
     fn rejects_invalid_chunk_ranges_padding_and_compression() {
         let mut b=header(3,1,0); append_chunk(&mut b,1,0,1); append_u40_be(&mut b,0); append_u40_be(&mut b,1);
         b.extend_from_slice(&[0;32]); assert_eq!(parse_iostore_toc(&b),Err(IoStoreError::InvalidChunkRange));
-        let mut b=header(3,1,0); append_chunk(&mut b,1,0,1); b[UTOC_HEADER_SIZE+10]=1;
+        let mut b=header(3,1,0); append_chunk(&mut b,1,0,1);
+        b.extend_from_slice(&[0;10]); // mandatory chunk-range table
+        b.extend_from_slice(&[0;32]); // mandatory compression-method name table
+        b[UTOC_HEADER_SIZE+10]=1;
         assert_eq!(parse_iostore_toc(&b),Err(IoStoreError::InvalidChunkPadding));
         let mut b=header(3,0,1); b.extend_from_slice(&[0;5]); b.extend_from_slice(&[0;3]); b.extend_from_slice(&[0;3]); b.push(0);
         b.extend_from_slice(&[0;32]); assert_eq!(parse_iostore_toc(&b),Err(IoStoreError::InvalidCompressionBlock));
