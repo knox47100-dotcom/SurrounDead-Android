@@ -99,6 +99,30 @@ pub fn run_guest_thread_with_runtime_and_dll_registry(
     result
 }
 
+/// Complete loaded-module execution path: guest TEB/GS, CRT/Win32 services,
+/// guest DLL exports, virtual memory, heaps, and the same .pdata registry
+/// produced by the transactional module-set loader.
+pub fn run_guest_thread_with_loaded_module_runtime(
+    program: &GuestProgram,
+    thread: &mut GuestThreadContext,
+    memory: &mut GuestMemory,
+    tebs: &GuestTebManager,
+    instruction_budget: u64,
+    services: &Win32MemoryServices,
+    virtual_memory: &mut GuestVirtualMemory,
+    heaps: &mut GuestHeapManager,
+    dll_registry: &GuestDllRegistry,
+    unwind_registry: &GuestUnwindRegistry,
+) -> Result<DispatchStop, GuestExecutionError> {
+    let gs_base = tebs.gs_base(thread.thread_id)?;
+    let result = program.run_with_services_and_runtime_and_dll_registry_and_unwind_registry_and_gs_base(
+        thread, memory, instruction_budget, services, virtual_memory, heaps,
+        dll_registry, unwind_registry, gs_base,
+    ).map_err(GuestExecutionError::Dispatch);
+    tebs.sync_last_error_from_context(thread, memory)?;
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
