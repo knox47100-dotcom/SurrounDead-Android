@@ -97,6 +97,42 @@ impl Win32ImportRegistry {
     pub fn contains(&self, thunk: u64) -> bool { self.services.contains(thunk) }
 }
 
+/// Deterministic, non-binding audit of the bridge allowlist. It deliberately
+/// reports unsupported imports instead of manufacturing a thunk or silently
+/// treating an absent API as implemented.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ImportSupportAudit {
+    pub supported: Vec<String>,
+    pub unsupported: Vec<String>,
+}
+
+impl ImportSupportAudit {
+    pub fn is_complete(&self) -> bool {
+        self.unsupported.is_empty()
+    }
+
+    pub fn total_unique(&self) -> usize {
+        self.supported.len() + self.unsupported.len()
+    }
+}
+
+pub fn audit_import_support(imports: &[PeImport]) -> ImportSupportAudit {
+    let mut supported = BTreeSet::new();
+    let mut unsupported = BTreeSet::new();
+    for import in imports {
+        let key = import_key(import);
+        if resolve_import(import).is_some() {
+            supported.insert(key);
+        } else {
+            unsupported.insert(key);
+        }
+    }
+    ImportSupportAudit {
+        supported: supported.into_iter().collect(),
+        unsupported: unsupported.into_iter().collect(),
+    }
+}
+
 fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
     let ImportedSymbol::Name { name, .. } = &import.symbol else { return None };
     let dll = import.dll.to_ascii_lowercase();
@@ -291,6 +327,28 @@ mod tests {
             symbol: ImportedSymbol::Name { hint: 0, name: name.into() },
             iat_rva: slot,
         }
+    }
+
+    #[test]
+    fn import_support_audit_reports_unimplemented_exception_runtime_without_stubs() {
+        let imports = [
+            named("ntdll.dll", "RtlVirtualUnwind", 0x100),
+            named("vcruntime140.dll", "__CxxFrameHandler4", 0x108),
+            named("vcruntime140.dll", "_CxxThrowException", 0x110),
+            named("ntdll.dll", "__C_specific_handler", 0x118),
+            named("NTDLL.dll", "RtlVirtualUnwind", 0x120),
+        ];
+        let audit = audit_import_support(&imports);
+        assert_eq!(audit.total_unique(), 4);
+        assert_eq!(audit.supported, vec!["ntdll.dll!RtlVirtualUnwind"]);
+        assert_eq!(audit.unsupported, vec![
+            "ntdll.dll!__C_specific_handler",
+            "vcruntime140.dll!__CxxFrameHandler4",
+            "vcruntime140.dll!_CxxThrowException",
+        ]);
+        assert!(!audit.is_complete());
+        // The strict registry constructor still refuses an unsupported symbol.
+        assert!(Win32ImportRegistry::build(&imports).is_err());
     }
 
     #[test]
