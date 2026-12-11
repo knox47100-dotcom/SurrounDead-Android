@@ -770,3 +770,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added whole-batch preflight for process attach, process detach, thread attach, and thread detach. Duplicate module names and missing/duplicate lifecycle states are rejected before any guest callback or TLS allocation occurs, preventing invalid later entries from leaving earlier modules partially changed.
 - Added a regression test proving that a duplicate process-attach batch is rejected without marking any module attached.
 - This is a lifecycle correctness/compile fix, not evidence that the full runtime builds yet. Fresh CI for commit 01e66770ee5e1a5aee0296db5e4108c6adfbea38 has not yet returned. Stage 1 remains OPEN.
+
+
+## 110. Bounded chained Windows x64 unwind (2026-12-11)
+
+- Replaced the unconditional CHAININFO rejection in `GuestUnwindRegistry::unwind_one_frame` with bounded traversal of validated chained `RUNTIME_FUNCTION` records from the same registered image.
+- The current fragment applies only unwind operations whose code offsets have executed; each chained parent record is processed using its complete prolog state. The frame context and optional XMM bank remain transactional: changes are committed only after every record and the return edge succeeds.
+- Added a maximum chain depth of 32 and visited-record cycle detection. Missing/invalid chain targets remain fail-closed.
+- Added regression coverage for chained register restoration, cyclic chains, and partial-prolog unwinding. These are synthetic metadata/stack tests, not evidence of compatibility with SurrounDead's actual `.pdata`/`.xdata`.
+- CI for commit 60b15c67753fb302d1856606e1c2bff2fa5820c0 passed the x64 inspector checks; full Android/translator checks were still running when this entry was written. Newer commit 8627a088e66e0af07385ae3e1e1552f9ea6b1a6a adds the partial-prolog regression test and awaits CI.
+- Stage 1 remains OPEN. SEH/VEH dispatch, full dynamic loader APIs, real file-backed recursive DLL loading, and validation against original game binaries remain incomplete.
