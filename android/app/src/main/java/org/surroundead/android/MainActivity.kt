@@ -404,7 +404,7 @@ class MainActivity : Activity() {
     }
 
     private fun startApiSetBootstrap(uri: Uri) {
-        launchReport = "VALIDANDO VOLCADO API-SET...\\n\\nSe comprobará el formato y se intentará crear el PEB/TEB, la pila y el TLS del hilo inicial. No se ejecutará el juego."
+        launchReport = "VALIDANDO VOLCADO API-SET...\n\nSe comprobará el formato y se intentará crear el PEB/TEB, la pila y el TLS del hilo inicial. No se ejecutará el juego."
         showHome()
         scanExecutor.execute {
             val result = try {
@@ -417,7 +417,14 @@ class MainActivity : Activity() {
                         if (runtimeHandle == 0L) {
                             "ERROR: la sesión PE ya no está disponible. Vuelve a preparar el runtime."
                         } else {
-                            nativeBootstrapProcess(runtimeHandle, descriptor.fd, size)
+                            val bootstrapResult = nativeBootstrapProcess(runtimeHandle, descriptor.fd, size)
+                            if (!bootstrapResult.startsWith("BOOTSTRAP DEL PROCESO INVITADO COMPLETADO")) {
+                                nativeDestroyRuntime(runtimeHandle)
+                                runtimeHandle = 0L
+                                bootstrapResult + "\\n\\nLa sesión se cerró para evitar reutilizar un bootstrap fallido. Vuelve a preparar el conjunto PE antes de otro intento."
+                            } else {
+                                bootstrapResult
+                            }
                         }
                     }
                 } ?: "ERROR: no se pudo abrir el archivo seleccionado."
