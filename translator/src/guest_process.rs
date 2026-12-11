@@ -175,6 +175,20 @@ impl GuestProcessRuntime {
         Ok(self.threads.get(&thread_id).expect("thread inserted above"))
     }
 
+    /// Register the already parsed static-TLS template for one mapped PE image.
+    /// The image index slot is committed by GuestTlsManager only after its bounds
+    /// and duplicate-module checks pass.
+    pub fn register_module_tls_template(
+        &mut self,
+        module_id: u64,
+        image_base: u64,
+        template: crate::tls_runtime::TlsThreadTemplate,
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestProcessError> {
+        self.tls.register_module(module_id, image_base, template, memory)
+            .map_err(GuestProcessError::Tls)
+    }
+
     /// Attach one module's static TLS block and publish it in the thread TEB.
     pub fn attach_module_tls(
         &mut self,
@@ -284,6 +298,38 @@ mod tests {
         assert!(memory.access(0x300000).is_err());
         assert_eq!(runtime.thread_count(), 0);
         assert_eq!(runtime.tebs.thread(2), None);
+    }
+
+    #[test]
+    fn registers_module_tls_attaches_it_to_teb_and_releases_it_on_thread_exit() {
+        let mut memory = GuestMemory::new();
+        let mut runtime = GuestProcessRuntime::new(0x30000, 16, 0x50000);
+        let namespace = api_set_fixture();
+        runtime.create_process(7, 0x10000, 0x20000, &namespace, &mut memory).unwrap();
+        let thread = runtime.create_thread(7, 11, 0x140001000, 0x100000, 0x10000, &mut memory).unwrap();
+        let teb = thread.teb;
+        memory.map(0x80000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        runtime.register_module_tls_template(
+            42,
+            0x80000,
+            crate::tls_runtime::TlsThreadTemplate {
+                index_slot_rva: Some(0x20),
+                tls_index: 3,
+                initial_data: vec![0x41, 0x42, 0x43],
+                callback_addresses: Vec::new(),
+            },
+            &mut memory,
+        ).unwrap();
+        let attachment = runtime.attach_module_tls(42, 11, &mut memory).unwrap();
+        assert_eq!(memory.read_u32(0x80020).unwrap(), 3);
+        assert_eq!(memory.read_u64(teb.tls_vector_base + 3 * 8).unwrap(), attachment.block_base);
+        assert_eq!(memory.read(attachment.block_base, 3).unwrap(), vec![0x41, 0x42, 0x43]);
+
+        runtime.destroy_thread(11, &mut memory).unwrap();
+        assert_eq!(memory.access(attachment.block_base).is_err(), true);
+        assert_eq!(memory.access(teb.tls_vector_base).is_err(), true);
+        assert_eq!(memory.access(0x100000).is_err(), true);
+        runtime.destroy_process(7, &mut memory).unwrap();
     }
 
     #[test]
