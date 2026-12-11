@@ -236,12 +236,9 @@ mod tests {
     #[test]
     fn parses_handler_and_chained_function_trailers() {
         let handler = [9, 0, 0, 0, 0x04, 0, 0, 0];
-        assert_eq!(
-            parse_unwind_info(&handler, 0, 8)
-                .unwrap()
-                .handler_or_chain_rva,
-            Some(4)
-        );
+        let parsed_handler = parse_unwind_info(&handler, 0, 8).unwrap();
+        assert_eq!(parsed_handler.handler_or_chain_rva, Some(4));
+        assert_eq!(parsed_handler.handler_data_rva, Some(8));
 
         let chain = [0x21, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0];
         let parsed = parse_unwind_info(&chain, 0, 8).unwrap();
