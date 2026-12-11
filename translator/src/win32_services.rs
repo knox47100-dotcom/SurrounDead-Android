@@ -540,32 +540,32 @@ impl Win32MemoryServices {
             }
             Win32MemoryService::CrtStrcpyS | Win32MemoryService::CrtStrcatS => {
                 let capacity = checked_length(second)?;
-                let source = read_guest_c_string(memory, third)?;
-                if destination == 0 || capacity == 0 {
-                    Some(22) // EINVAL
+                let result = if destination == 0 || capacity == 0 {
+                    22 // EINVAL
                 } else {
                     let prefix = if service == Win32MemoryService::CrtStrcatS {
-                        match read_guest_c_string_prefix(memory, destination, capacity) {
-                            Ok(value) if value.len() < capacity => value,
-                            _ => {
-                                memory.write(destination, &[0])?;
-                                return Ok(());
-                            }
-                        }
+                        read_guest_c_string_prefix(memory, destination, capacity)?
                     } else { Vec::new() };
-                    let required = prefix.len().checked_add(source.len()).and_then(|n| n.checked_add(1))
-                        .ok_or(ServiceError::LengthLimitExceeded)?;
-                    if required > capacity {
+                    if service == Win32MemoryService::CrtStrcatS && prefix.len() >= capacity {
                         memory.write(destination, &[0])?;
-                        Some(34) // ERANGE
+                        34 // ERANGE: destination had no terminator within capacity
                     } else {
-                        let mut output = prefix;
-                        output.extend_from_slice(&source);
-                        output.push(0);
-                        memory.write(destination, &output)?;
-                        Some(0)
+                        let source = read_guest_c_string(memory, third)?;
+                        let required = prefix.len().checked_add(source.len()).and_then(|n| n.checked_add(1))
+                            .ok_or(ServiceError::LengthLimitExceeded)?;
+                        if required > capacity {
+                            memory.write(destination, &[0])?;
+                            34 // ERANGE
+                        } else {
+                            let mut output = prefix;
+                            output.extend_from_slice(&source);
+                            output.push(0);
+                            memory.write(destination, &output)?;
+                            0
+                        }
                     }
-                }
+                };
+                Some(result)
             }
             Win32MemoryService::CrtWcscpyS => {
                 let capacity = checked_length(second)?;
