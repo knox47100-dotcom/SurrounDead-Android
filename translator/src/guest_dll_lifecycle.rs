@@ -179,8 +179,14 @@ impl GuestDllLifecycle {
                 return Err(error.into());
             }
         }
-        let entry_result = registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
-            reason as u32, reserved, budget, gs);
+        // The executable's AddressOfEntryPoint is process startup code, not DllMain.
+        // TLS callbacks still run for the EXE, but DLL notifications are DLL-only.
+        let entry_result = if name.to_ascii_lowercase().ends_with(".exe") {
+            Ok(None)
+        } else {
+            registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
+                reason as u32, reserved, budget, gs)
+        };
         let entry_result = match entry_result {
             Ok(value) => value,
             Err(error) => {
@@ -213,11 +219,15 @@ impl GuestDllLifecycle {
         let base = registry.module_handle(name)?;
         let gs = tebs.gs_base(thread.thread_id)?;
         let has_tls = tls.module_tls_index(base).is_some();
-        match registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
-            reason as u32, reserved, budget, gs)? {
-            Some((_stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected { module: name.to_owned(), reason: reason as u32 }),
-            Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
-            Some((stop, true)) => return Err(GuestDllLifecycleError::UnexpectedDispatchStop { module: name.to_owned(), stop }),
+        // EXE entry point is dispatched separately after DLL_PROCESS_ATTACH.
+        // It must never be called with the DllMain signature.
+        if !name.to_ascii_lowercase().ends_with(".exe") {
+            match registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
+                reason as u32, reserved, budget, gs)? {
+                Some((_stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected { module: name.to_owned(), reason: reason as u32 }),
+                Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
+                Some((stop, true)) => return Err(GuestDllLifecycleError::UnexpectedDispatchStop { module: name.to_owned(), stop }),
+            }
         }
         if has_tls {
             tls.invoke_callbacks_with_gs_base(base, thread, memory, program, reason, reserved, budget, gs)?;
