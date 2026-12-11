@@ -1150,6 +1150,8 @@ fn dispatch_rtl_virtual_unwind(
     let establisher_pointer = memory.read_u64(establisher_pointer_slot)?;
     if context_pointer == 0 { return Err(ServiceError::LengthLimitExceeded); }
 
+    memory.check_write(context_pointer, X64_CONTEXT_SIZE)?;
+    if establisher_pointer != 0 { memory.check_write(establisher_pointer, 8)?; }
     let mut bytes = memory.read(context_pointer, X64_CONTEXT_SIZE)?;
     let mut guest = caller.clone();
     for index in 0..16 {
