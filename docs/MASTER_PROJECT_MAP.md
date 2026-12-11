@@ -1186,3 +1186,12 @@ Se añadieron servicios CRT acotados `memchr` y `strnlen`, con bindings de impor
 Se incorporaron wcsnlen y wcsncmp para cadenas UTF-16LE acotadas, además de RtlCompareMemory con comparación incremental de prefijo. Se añadieron bindings UCRT/MSVCRT/NTDLL y pruebas sintéticas. Commits: 9e2dabf89f86c39b3547485fca9a18cbf75862b2, b65b9d5b609de37a8c3830bbfa437c66a239bc9e y 4fb1a67889a8ca2afe9be22e8e48a667621f5f1a.
 
 CI de las ampliaciones está pendiente/en ejecución. No marcar como verificado hasta completar Rust, ARM64 y Android/JNI. Estas APIs son cobertura genérica; no se ha demostrado que estén en los imports del juego. El inventario disponible menciona 38 dependencias Windows, pero no contiene los nombres exactos de las funciones importadas.
+
+
+## Bloque 4 — consolidación y criterio de cierre (2026-12-11)
+
+Se añadieron servicios CRT acotados (`memchr`, `strnlen`, `wcsnlen`, `wcsncmp`) y NTDLL RTL (`RtlCompareMemory`, `RtlCopyMemory`, `RtlMoveMemory`, `RtlZeroMemory`, `RtlFillMemory`) con bindings y pruebas sintéticas. No son imports confirmados de SurrounDead.
+
+CI observado para el conjunto RTL: x64 decoder `48803117914` PASS; backend Unicorn aislado host + Android ARM64 `48803150079` PASS; inspector Unreal `48803150068` PASS. Android/JNI `48803150152` y el job de compilación/pruebas native translator del run `48803150068` seguían en ejecución en el último sondeo. Unicorn permanece aislado y no enlazado al APK por su licencia GPL-2.0-only.
+
+**Bloque 4 no está cerrado.** Faltan loader PE completo EXE/DLL, CPU x64 suficiente para el ejecutable real, modelo de threads/scheduling/sincronización Windows, servicios de archivos y loader que requieran los imports reales, unwind/SEH y validación con los binarios originales. El inventario actual solo documenta 38 dependencias DLL sin nombres exactos de funciones importadas; los binarios originales o un informe PE detallado no están disponibles entre los archivos accesibles de esta sesión. No implementar APIs arbitrarias ni marcar el bloque terminado sin esa evidencia.
