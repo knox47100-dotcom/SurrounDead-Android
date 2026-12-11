@@ -1606,3 +1606,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - This still does not implement the complete x64 epilogue grammar, version-2 epilogue scopes, ContextPointers, Windows SEH dispatch, or MSVC C++ exception handling. CI for the latest commits is queued; none of these changes are marked validated until the relevant Rust/Android workflows finish.
 
 - Machine-frame unwinding now restores EFLAGS as well as RIP/RSP; the x64 virtual-unwind result carries EstablisherFrame only when defined, leaving the output untouched for epilogue PCs. Added/extended regression coverage.
+
+
+### Block 4 — MSVC x64 SEH scope-table groundwork (2026-12-11)
+
+- Added a bounded parser for the x64 MSVC `SCOPE_TABLE` format used by `__C_specific_handler`: validates the record count, table byte range, each protected instruction interval, filter funclet RVA, and landing-pad RVA against the owning `RUNTIME_FUNCTION` and image.
+- Classifies validated records as filter, finally/cleanup, or catch-all metadata and adds regression coverage for all three forms plus truncation, count-limit, and out-of-function rejection.
+- This is deliberately **not** represented as SEH support complete: it does not build `EXCEPTION_RECORD` / `DISPATCHER_CONTEXT`, search frames, call guest filter/finally funclets, continue execution, or perform second-pass unwinding. `__C_specific_handler` remains unresolved until the dispatcher can safely invoke guest funclets with the correct Windows ABI.
+- No Block 5 files were changed. The branch CI for the preceding commit was queued; this parser commit must pass the translator and Android workflows before it is treated as validated.
