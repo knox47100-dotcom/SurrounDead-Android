@@ -1022,3 +1022,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added an end-to-end synthetic test for template registration, image TLS-index slot write, TEB vector publication, initialized block contents and cleanup of TLS/TEB/stack before process teardown.
 - This API intentionally accepts a parsed template; automatic extraction from the exact module-set loader output and module-to-process ownership are still outstanding. No callback or DllMain is executed.
 - CI for the process bootstrap and TLS extension remains pending; do not count the block validated until host tests, Android ARM64 compilation and Android JNI/unit-test workflow finish.
+
+
+### CI checkpoint — coordinated process bootstrap/TLS commit `00d195e40ac9209831b104c07d51739db0ab21d5`
+
+- Push run `48707007566` (x64 instruction inspector checks): **PASS**; Rust formatting and decoder tests completed successfully.
+- Push run `48707007478` (native port research): **PASS**; Android ARM64 Rust compilation, host translator tests (including the new process/TEB/TLS integration tests), and Python package-inspector tests all passed.
+- Push run `48707007486` (Android source tests): still **in progress** at last inspection. Rust ARM64 research tests passed; Android SDK setup had completed, but SDK platform/build-tools installation, JNI link and Android unit tests had not yet completed.
+- Therefore the Rust process-bootstrap/TLS increment is validated by host tests and Android ARM64 compilation. The Android/JNI integration remains pending; no APK was packaged.
