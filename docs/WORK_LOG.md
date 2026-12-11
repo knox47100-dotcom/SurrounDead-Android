@@ -1389,3 +1389,11 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - El primer job completo de tests del traductor, en la ejecución x64/decoder del commit `6fe0667...`, compiló el código pero terminó con **360 tests PASS y 2 FAIL**: las dos pruebas nuevas encadenaban varias llamadas interceptadas sin restaurar el RSP y el slot de retorno invitado; la segunda llamada leía fuera del stack de prueba. No era un fallo de compilación ni evidencia de que el heap CRT estuviera validado.
 - Commit `9570ae228b42719143bbddd21e44843462f3f7d0`: cada llamada sucesiva en ambas pruebas ahora prepara un nuevo slot de retorno en la pila invitada.
 - Nueva verificación pendiente en push runs `48809461048` (decoder) y `48809461365` (Android/JNI + Rust tests). Hasta que terminen, el resultado de la corrección sigue sin verificar.
+
+
+### Verificación parcial y ampliación strdup (2026-12-11)
+
+- La corrección del stack de las dos pruebas CRT quedó validada por x64 instruction inspector run `48809461048`, commit `9570ae228b42719143bbddd21e44843462f3f7d0`: **362 tests PASS, 0 FAIL**.
+- Después se añadió `_strdup`/`strdup` y `_wcsdup`/`wcsdup` como duplicación de cadenas invitadas en el heap del proceso, con liberación del bloque si falla la escritura. Commits `bc579ef94fd92dbcdd966279315efa14688bd722`, `132ac007a6c46e6cd707ac9ced4de225959a8d6f` y `9d91fc0a866ad20ad4e7ec7e2da68658fc6e9e89`.
+- La verificación de la revisión más reciente que incluye duplicación de cadenas está pendiente: push runs `48809699493` (Android/JNI + tests Rust), `48809699357` (decoder/tests) y `48809699511` (native research).
+- El PASS 362/362 anterior valida la revisión previa al añadido strdup, no debe extrapolarse a los commits posteriores hasta que termine la nueva CI.
