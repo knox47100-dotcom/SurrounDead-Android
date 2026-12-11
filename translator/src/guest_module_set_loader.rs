@@ -119,10 +119,16 @@ pub fn load_dependency_closure(
                 loaded,
             }),
             Err(error) => {
+                let mut rollback_failure = None;
                 for module in loaded_modules.iter().rev() {
                     if let Err(rollback_error) = unload_pe_from_guest(&module.loaded.image, memory) {
-                        return Err(GuestModuleSetLoadError::RollbackFailed(rollback_error));
+                        if rollback_failure.is_none() {
+                            rollback_failure = Some(rollback_error);
+                        }
                     }
+                }
+                if let Some(rollback_error) = rollback_failure {
+                    return Err(GuestModuleSetLoadError::RollbackFailed(rollback_error));
                 }
                 return Err(GuestModuleSetLoadError::GuestPe(error));
             }
@@ -143,10 +149,18 @@ pub fn unload_dependency_closure(
     loaded: LoadedGuestModuleSet,
     memory: &mut GuestMemory,
 ) -> Result<(), GuestMemoryError> {
+    let mut first_error = None;
     for module in loaded.modules.iter().rev() {
-        unload_pe_from_guest(&module.loaded.image, memory)?;
+        if let Err(error) = unload_pe_from_guest(&module.loaded.image, memory) {
+            if first_error.is_none() {
+                first_error = Some(error);
+            }
+        }
     }
-    Ok(())
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 fn normalize_module_name(name: &str) -> Result<String, GuestModuleSetLoadError> {
