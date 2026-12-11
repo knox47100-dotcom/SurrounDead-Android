@@ -17,7 +17,7 @@ import java.security.MessageDigest
 object PakDirectoryIndexProbe {
     private const val MAX_DIRECTORY_INDEX_BYTES = 8 * 1024 * 1024
     private const val MAX_DIRECTORIES = 200_000
-    private const val MAX_FILES = 5_000_000
+    private const val MAX_FILES = 300_000
     private const val MAX_STRING_BYTES = 16 * 1024
     private const val MAX_SAMPLE_PATHS = 12
 
