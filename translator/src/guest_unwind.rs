@@ -233,12 +233,12 @@ impl GuestUnwindRegistry {
     /// For a body PC this is RSP when no frame register is declared, otherwise
     /// the frame register minus the encoded 16-byte-scaled frame offset.
     pub fn establisher_frame_for_ip(&self, control_pc: u64, gpr: &[u64; 16]) -> Option<u64> {
-        let (_, entry) = self.lookup(control_pc)?;
+        let (module, entry) = self.lookup(control_pc)?;
         let register = usize::from(entry.info.frame_register);
         if register == 0 {
             return Some(gpr[4]);
         }
-        let control_offset = u32::try_from(control_pc.checked_sub(self.lookup(control_pc)?.0.image_base)?).ok()?
+        let control_offset = u32::try_from(control_pc.checked_sub(module.image_base)?).ok()?
             .checked_sub(entry.function.begin_rva)?;
         let frame_register_is_established = entry.info.codes.iter()
             .find(|code| code.operation == 3)
