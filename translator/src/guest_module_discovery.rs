@@ -4,7 +4,7 @@
 //! the caller's Windows-compatible DLL search policy and return only regular
 //! files from the selected game folder / approved system-module source. This
 //! module never executes host code and never searches arbitrary host paths.
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::guest_dependency_graph::{DependencyGraphError, GuestDependencyGraph};
 use crate::guest_module_set_loader::{
@@ -80,11 +80,12 @@ pub fn discover_and_load_guest_modules<P: GuestModuleFileProvider>(
     let root = normalize_module_name(root_executable, true)?;
     let mut pending = VecDeque::from([root.clone()]);
     let mut files = BTreeMap::<String, Vec<u8>>::new();
+    let mut attempted = BTreeSet::<String>::new();
     let mut graph = GuestDependencyGraph::new();
     let mut total_bytes = 0usize;
 
     while let Some(name) = pending.pop_front() {
-        if files.contains_key(&name) { continue; }
+        if !attempted.insert(name.clone()) { continue; }
         if files.len() >= MAX_GUEST_MODULE_COUNT {
             return Err(GuestModuleDiscoveryError::ModuleCountLimit);
         }
@@ -170,12 +171,16 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    struct FixtureProvider(BTreeMap<String, Vec<u8>>);
+    struct FixtureProvider {
+        files: BTreeMap<String, Vec<u8>>,
+        requests: BTreeMap<String, usize>,
+    }
     impl GuestModuleFileProvider for FixtureProvider {
         fn read_module(&mut self, name: &str)
             -> Result<Option<Vec<u8>>, GuestModuleProviderError>
         {
-            Ok(self.0.get(name).cloned())
+            *self.requests.entry(name.to_owned()).or_insert(0) += 1;
+            Ok(self.files.get(name).cloned())
         }
     }
 
@@ -209,9 +214,9 @@ mod tests {
 
     #[test]
     fn discovers_root_and_reports_missing_external_dependencies() {
-        let mut provider = FixtureProvider(BTreeMap::from([
+        let mut provider = FixtureProvider { files: BTreeMap::from([
             ("game.exe".to_owned(), minimal_pe()),
-        ]));
+        ]), requests: BTreeMap::new() };
         let mut memory = GuestMemory::new();
         let result = discover_and_load_guest_modules(
             &mut provider, "game", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE,
@@ -224,7 +229,7 @@ mod tests {
 
     #[test]
     fn rejects_missing_root_before_mapping_memory() {
-        let mut provider = FixtureProvider(BTreeMap::new());
+        let mut provider = FixtureProvider { files: BTreeMap::new(), requests: BTreeMap::new() };
         let mut memory = GuestMemory::new();
         assert!(matches!(
             discover_and_load_guest_modules(
@@ -233,6 +238,19 @@ mod tests {
             Err(GuestModuleDiscoveryError::MissingRoot(_))
         ));
         assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
+    fn provider_is_queried_once_per_normalized_missing_dependency() {
+        let mut provider = FixtureProvider {
+            files: BTreeMap::from([("game.exe".to_owned(), minimal_pe())]),
+            requests: BTreeMap::new(),
+        };
+        let mut memory = GuestMemory::new();
+        discover_and_load_guest_modules(
+            &mut provider, "game", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE,
+        ).unwrap();
+        assert_eq!(provider.requests.get("game.exe"), Some(&1));
     }
 
     #[test]
