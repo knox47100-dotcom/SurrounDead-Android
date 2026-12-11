@@ -176,6 +176,7 @@ pub enum ServiceError {
     GuestUnwind(GuestUnwindError),
     InvalidUnwindHandlerType,
     UnwindFunctionEntryMismatch,
+    UnsupportedContextPointers,
 }
 
 impl From<GuestMemoryError> for ServiceError {
@@ -1146,8 +1147,14 @@ fn dispatch_rtl_virtual_unwind(
         .ok_or(ServiceError::LengthLimitExceeded)?;
     let establisher_pointer_slot = caller.stack.rsp.checked_add(0x30)
         .ok_or(ServiceError::LengthLimitExceeded)?;
+    let context_pointers_slot = caller.stack.rsp.checked_add(0x38)
+        .ok_or(ServiceError::LengthLimitExceeded)?;
     let context_pointer = memory.read_u64(context_pointer_slot)?;
     let establisher_pointer = memory.read_u64(establisher_pointer_slot)?;
+    let context_pointers = memory.read_u64(context_pointers_slot)?;
+    if context_pointers != 0 {
+        return Err(ServiceError::UnsupportedContextPointers);
+    }
     if context_pointer == 0 { return Err(ServiceError::LengthLimitExceeded); }
 
     memory.check_write(context_pointer, X64_CONTEXT_SIZE)?;
