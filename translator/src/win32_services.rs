@@ -89,6 +89,9 @@ pub enum Win32MemoryService {
     CrtTanf,
     CrtAtan,
     CrtAtanf,
+    CrtLogb,
+    CrtLogbf,
+    CrtModff,
     GetModuleHandleA,
     GetModuleHandleW,
     GetProcAddress,
@@ -623,6 +626,26 @@ impl Win32MemoryServices {
                 let value = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
                 Some(if value.is_finite() { 1 } else { 0 })
             }
+            Win32MemoryService::CrtLogb => {
+                let value = f64::from_bits(u64::from_le_bytes(thread.ymm[0][..8].try_into().unwrap()));
+                let result = logb_f64(value);
+                thread.ymm[0][..8].copy_from_slice(&result.to_bits().to_le_bytes());
+                None
+            }
+            Win32MemoryService::CrtLogbf => {
+                let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
+                let result = logb_f32(value);
+                thread.ymm[0][..4].copy_from_slice(&result.to_bits().to_le_bytes());
+                None
+            }
+            Win32MemoryService::CrtModff => {
+                let value = f32::from_bits(u32::from_le_bytes(thread.ymm[0][..4].try_into().unwrap()));
+                let integral = value.trunc();
+                let fractional = value - integral;
+                memory.write(second, &integral.to_bits().to_le_bytes())?;
+                thread.ymm[0][..4].copy_from_slice(&fractional.to_bits().to_le_bytes());
+                None
+            }
             Win32MemoryService::CrtStrdup | Win32MemoryService::CrtWcsdup => {
                 let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
                 let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
@@ -808,6 +831,36 @@ fn read_guest_wide_string_prefix(memory: &GuestMemory, address: u64, limit: usiz
     Ok(units)
 }
 
+fn logb_f64(value: f64) -> f64 {
+    let bits = value.to_bits();
+    let exponent = ((bits >> 52) & 0x7ff) as i32;
+    let fraction = bits & ((1u64 << 52) - 1);
+    if exponent == 0x7ff {
+        if fraction == 0 { f64::INFINITY } else { f64::NAN }
+    } else if exponent != 0 {
+        (exponent - 1023) as f64
+    } else if fraction == 0 {
+        f64::NEG_INFINITY
+    } else {
+        (63 - fraction.leading_zeros() as i32 - 1074) as f64
+    }
+}
+
+fn logb_f32(value: f32) -> f32 {
+    let bits = value.to_bits();
+    let exponent = ((bits >> 23) & 0xff) as i32;
+    let fraction = bits & ((1u32 << 23) - 1);
+    if exponent == 0xff {
+        if fraction == 0 { f32::INFINITY } else { f32::NAN }
+    } else if exponent != 0 {
+        (exponent - 127) as f32
+    } else if fraction == 0 {
+        f32::NEG_INFINITY
+    } else {
+        (31 - fraction.leading_zeros() as i32 - 149) as f32
+    }
+}
+
 fn compare_ascii_case_insensitive<T: Copy + Into<u32>>(left: &[T], right: &[T], limit: usize) -> i32 {
     for index in 0..limit {
         let a = left.get(index).copied().map(Into::into).unwrap_or(0);
@@ -980,6 +1033,29 @@ mod tests {
         services.dispatch_call(BRIDGE + 48, &mut cpu, &mut memory).unwrap();
         let angle = f32::from_bits(u32::from_le_bytes(cpu.ymm[0][..4].try_into().unwrap()));
         assert!((angle - 0.5f32.acos()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn ucrt_logb_and_modff_obey_xmm_and_pointer_abi() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::CrtLogbf).unwrap();
+        services.register(BRIDGE + 16, Win32MemoryService::CrtModff).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 4, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        let mut cpu = thread();
+
+        cpu.ymm[0][..4].copy_from_slice(&8.0f32.to_bits().to_le_bytes());
+        services.dispatch_call(BRIDGE, &mut cpu, &mut memory).unwrap();
+        assert_eq!(f32::from_bits(u32::from_le_bytes(cpu.ymm[0][..4].try_into().unwrap())), 3.0);
+
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
+        cpu.gpr[2] = 0x9000;
+        cpu.ymm[0][..4].copy_from_slice(&3.25f32.to_bits().to_le_bytes());
+        services.dispatch_call(BRIDGE + 16, &mut cpu, &mut memory).unwrap();
+        assert_eq!(f32::from_bits(u32::from_le_bytes(cpu.ymm[0][..4].try_into().unwrap())), 0.25);
+        assert_eq!(memory.read_u32(0x9000), Ok(3.0f32.to_bits()));
     }
 
     #[test]
