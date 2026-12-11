@@ -59,12 +59,16 @@ impl GuestDllLifecycle {
         thread: &mut GuestThreadContext, memory: &mut GuestMemory,
         program: &GuestProgram, instruction_budget: u64,
     ) -> Result<(), GuestDllLifecycleError> {
-        let mut committed: Vec<String> = Vec::new();
-        for name in modules {
-            let key = normalize(name);
-            if self.process_attached.contains(&key) {
-                return Err(GuestDllLifecycleError::DuplicateProcessAttach(key));
+        let keys = validate_unique_modules(modules)?;
+        // Validate the entire batch before invoking guest code. A late duplicate
+        // must never leave an earlier DLL attached as a side effect.
+        for key in &keys {
+            if self.process_attached.contains(key) {
+                return Err(GuestDllLifecycleError::DuplicateProcessAttach(key.clone()));
             }
+        }
+        let mut committed: Vec<String> = Vec::with_capacity(keys.len());
+        for key in keys {
             if let Err(error) = self.attach_one(&key, registry, tls, tebs, thread, memory, program,
                 GuestTlsCallbackReason::ProcessAttach, 1, instruction_budget) {
                 for loaded in committed.iter().rev() {
@@ -89,12 +93,14 @@ impl GuestDllLifecycle {
         thread: &mut GuestThreadContext, memory: &mut GuestMemory,
         program: &GuestProgram, instruction_budget: u64,
     ) -> Result<(), GuestDllLifecycleError> {
-        for name in modules.iter().rev() {
-            let key = normalize(name);
-            if !self.process_attached.contains(&key) {
-                return Err(GuestDllLifecycleError::MissingProcessAttach(key));
+        let keys = validate_unique_modules(modules)?;
+        for key in &keys {
+            if !self.process_attached.contains(key) {
+                return Err(GuestDllLifecycleError::MissingProcessAttach(key.clone()));
             }
-            self.detach_one(&key, registry, tls, tebs, thread, memory, program,
+        }
+        for key in keys.iter().rev() {
+            self.detach_one(key, registry, tls, tebs, thread, memory, program,
                 GuestTlsCallbackReason::ProcessDetach, 0, instruction_budget)?;
             self.process_attached.remove(&key);
         }
@@ -107,15 +113,18 @@ impl GuestDllLifecycle {
         thread: &mut GuestThreadContext, memory: &mut GuestMemory,
         program: &GuestProgram, instruction_budget: u64,
     ) -> Result<(), GuestDllLifecycleError> {
-        let mut committed = Vec::new();
-        for name in modules {
-            let key = normalize(name);
-            if !self.process_attached.contains(&key) {
-                return Err(GuestDllLifecycleError::MissingProcessAttach(key));
+        let keys = validate_unique_modules(modules)?;
+        // Preflight all state checks so invalid batches are side-effect free.
+        for key in &keys {
+            if !self.process_attached.contains(key) {
+                return Err(GuestDllLifecycleError::MissingProcessAttach(key.clone()));
             }
             if self.thread_attached.contains(&(key.clone(), thread.thread_id)) {
-                return Err(GuestDllLifecycleError::DuplicateThreadAttach { module: key, thread_id: thread.thread_id });
+                return Err(GuestDllLifecycleError::DuplicateThreadAttach { module: key.clone(), thread_id: thread.thread_id });
             }
+        }
+        let mut committed: Vec<String> = Vec::with_capacity(keys.len());
+        for key in keys {
             if let Err(error) = self.attach_one(&key, registry, tls, tebs, thread, memory, program,
                 GuestTlsCallbackReason::ThreadAttach, 2, instruction_budget) {
                 for loaded in committed.iter().rev() {
@@ -138,12 +147,14 @@ impl GuestDllLifecycle {
         thread: &mut GuestThreadContext, memory: &mut GuestMemory,
         program: &GuestProgram, instruction_budget: u64,
     ) -> Result<(), GuestDllLifecycleError> {
-        for name in modules.iter().rev() {
-            let key = normalize(name);
+        let keys = validate_unique_modules(modules)?;
+        for key in &keys {
             if !self.thread_attached.contains(&(key.clone(), thread.thread_id)) {
-                return Err(GuestDllLifecycleError::MissingThreadAttach { module: key, thread_id: thread.thread_id });
+                return Err(GuestDllLifecycleError::MissingThreadAttach { module: key.clone(), thread_id: thread.thread_id });
             }
-            self.detach_one(&key, registry, tls, tebs, thread, memory, program,
+        }
+        for key in keys.iter().rev() {
+            self.detach_one(key, registry, tls, tebs, thread, memory, program,
                 GuestTlsCallbackReason::ThreadDetach, 0, instruction_budget)?;
             self.thread_attached.remove(&(key, thread.thread_id));
         }
@@ -213,6 +224,19 @@ impl GuestDllLifecycle {
         }
         Ok(())
     }
+}
+
+fn validate_unique_modules(modules: &[String]) -> Result<Vec<String>, GuestDllLifecycleError> {
+    let mut seen = BTreeSet::new();
+    let mut keys = Vec::with_capacity(modules.len());
+    for name in modules {
+        let key = normalize(name);
+        if !seen.insert(key.clone()) {
+            return Err(GuestDllLifecycleError::DuplicateProcessAttach(key));
+        }
+        keys.push(key);
+    }
+    Ok(keys)
 }
 
 fn normalize(name: &str) -> String {
