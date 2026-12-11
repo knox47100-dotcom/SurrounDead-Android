@@ -20,6 +20,23 @@ pub const MAX_GUEST_MODULE_FILE_BYTES: usize = 256 * 1024 * 1024;
 pub const MAX_GUEST_MODULE_SET_BYTES: usize = 768 * 1024 * 1024;
 pub const MAX_GUEST_MODULE_COUNT: usize = 256;
 
+/// Per-session limits for recursive module discovery. These bound raw file buffers,
+/// not the additional guest image mappings created during load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GuestModuleDiscoveryLimits {
+    pub max_module_file_bytes: usize,
+    pub max_module_set_bytes: usize,
+    pub max_module_count: usize,
+}
+
+impl Default for GuestModuleDiscoveryLimits {
+    fn default() -> Self {
+        Self { max_module_file_bytes: MAX_GUEST_MODULE_FILE_BYTES,
+            max_module_set_bytes: MAX_GUEST_MODULE_SET_BYTES,
+            max_module_count: MAX_GUEST_MODULE_COUNT }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestModuleProviderError {
     Io(String),
@@ -42,6 +59,7 @@ pub enum GuestModuleDiscoveryError {
     InvalidPe(DependencyGraphError),
     DuplicateModule(String),
     ModuleCountLimit,
+    InvalidLimits,
     FileSizeLimit { module: String, size: usize },
     AggregateSizeLimit,
     Load(GuestModuleSetLoadError),
@@ -84,7 +102,12 @@ struct DiscoveredModuleFiles {
 fn discover_guest_module_files<P: GuestModuleFileProvider>(
     provider: &mut P,
     root_executable: &str,
+    limits: GuestModuleDiscoveryLimits,
 ) -> Result<DiscoveredModuleFiles, GuestModuleDiscoveryError> {
+    if limits.max_module_file_bytes == 0 || limits.max_module_set_bytes == 0
+        || limits.max_module_count == 0
+        || limits.max_module_file_bytes > limits.max_module_set_bytes
+    { return Err(GuestModuleDiscoveryError::InvalidLimits); }
     let root = normalize_module_name(root_executable, true)?;
     let mut pending = VecDeque::from([root.clone()]);
     let mut files = BTreeMap::<String, Vec<u8>>::new();
@@ -97,7 +120,7 @@ fn discover_guest_module_files<P: GuestModuleFileProvider>(
         // Count missing external modules too: otherwise an adversarial import
         // graph could enqueue an unbounded number of absent DLL names while
         // keeping files.len() small.
-        if attempted.len() > MAX_GUEST_MODULE_COUNT {
+        if attempted.len() > limits.max_module_count {
             return Err(GuestModuleDiscoveryError::ModuleCountLimit);
         }
         let Some(bytes) = provider.read_module(&name)? else {
@@ -106,12 +129,12 @@ fn discover_guest_module_files<P: GuestModuleFileProvider>(
             }
             continue;
         };
-        if bytes.len() > MAX_GUEST_MODULE_FILE_BYTES {
+        if bytes.len() > limits.max_module_file_bytes {
             return Err(GuestModuleDiscoveryError::FileSizeLimit { module: name, size: bytes.len() });
         }
         total_bytes = total_bytes.checked_add(bytes.len())
             .ok_or(GuestModuleDiscoveryError::AggregateSizeLimit)?;
-        if total_bytes > MAX_GUEST_MODULE_SET_BYTES {
+        if total_bytes > limits.max_module_set_bytes {
             return Err(GuestModuleDiscoveryError::AggregateSizeLimit);
         }
 
@@ -149,7 +172,16 @@ pub fn discover_and_load_guest_modules<P: GuestModuleFileProvider>(
     max_exports_per_module: usize,
     fallback_base: u64,
 ) -> Result<DiscoveredGuestModuleSet, GuestModuleDiscoveryError> {
-    let discovered = discover_guest_module_files(provider, root_executable)?;
+    discover_and_load_guest_modules_with_limits(provider, root_executable, memory,
+        max_exports_per_module, fallback_base, GuestModuleDiscoveryLimits::default())
+}
+
+/// Memory-constrained variant; rejected closures leave guest memory untouched.
+pub fn discover_and_load_guest_modules_with_limits<P: GuestModuleFileProvider>(
+    provider: &mut P, root_executable: &str, memory: &mut GuestMemory,
+    max_exports_per_module: usize, fallback_base: u64, limits: GuestModuleDiscoveryLimits,
+) -> Result<DiscoveredGuestModuleSet, GuestModuleDiscoveryError> {
+    let discovered = discover_guest_module_files(provider, root_executable, limits)?;
     let sources: Vec<GuestModuleSource<'_>> = discovered.files.iter().map(|(name, bytes)| {
         GuestModuleSource { name, bytes }
     }).collect();
@@ -288,7 +320,7 @@ mod tests {
             ]),
             requests: BTreeMap::new(),
         };
-        let discovered = discover_guest_module_files(&mut provider, "game.exe").unwrap();
+        let discovered = discover_guest_module_files(&mut provider, "game.exe", GuestModuleDiscoveryLimits::default()).unwrap();
         let plan = discovered.graph.plan(["game.exe"]).unwrap();
         assert_eq!(plan.load_order, vec!["second.dll", "first.dll", "game.exe"]);
         assert!(plan.missing_modules.is_empty());
@@ -322,6 +354,22 @@ mod tests {
             &mut provider, "game", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE,
         ).unwrap();
         assert_eq!(provider.requests.get("game.exe"), Some(&1));
+    }
+
+    #[test]
+    fn custom_file_budget_rejects_oversized_root_before_mapping() {
+        let mut provider = FixtureProvider { files: BTreeMap::from([("game.exe".to_owned(), minimal_pe())]), requests: BTreeMap::new() };
+        let mut memory = GuestMemory::new();
+        let limits = GuestModuleDiscoveryLimits { max_module_file_bytes: 128, max_module_set_bytes: 256, max_module_count: 4 };
+        assert!(matches!(discover_and_load_guest_modules_with_limits(&mut provider, "game.exe", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE, limits), Err(GuestModuleDiscoveryError::FileSizeLimit { .. })));
+        assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
+    fn rejects_inconsistent_custom_budgets() {
+        let mut provider = FixtureProvider { files: BTreeMap::new(), requests: BTreeMap::new() };
+        let limits = GuestModuleDiscoveryLimits { max_module_file_bytes: 2048, max_module_set_bytes: 1024, max_module_count: 2 };
+        assert_eq!(discover_guest_module_files(&mut provider, "game.exe", limits).unwrap_err(), GuestModuleDiscoveryError::InvalidLimits);
     }
 
     #[test]
