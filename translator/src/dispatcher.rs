@@ -792,8 +792,9 @@ mod tests {
         // mov eax, 42; ret
         program.add_region(0x4000, vec![0xB8, 0x2A, 0, 0, 0, 0xC3]).unwrap();
         let mut cpu = thread(0x4000);
+        cpu.gpr[4] = 0x7FF8;
         let mut memory = stack_memory();
-        memory.write_u64(0x8000, 0x5000).unwrap();
+        memory.write_u64(0x7FF8, 0x5000).unwrap();
         let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 8, 100_000).unwrap();
         assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 2 });
         assert_eq!(cpu.gpr[0], 42);
@@ -808,9 +809,10 @@ mod tests {
         // JE -> internal JMP -> RET. All control-flow destinations stay in this function.
         program.add_region(0x4000, vec![0x74, 0x02, 0xC3, 0x90, 0xEB, 0xFC]).unwrap();
         let mut cpu = thread(0x4000);
+        cpu.gpr[4] = 0x7FF8;
         cpu.rflags |= 1 << 6;
         let mut memory = stack_memory();
-        memory.write_u64(0x8000, 0x5000).unwrap();
+        memory.write_u64(0x7FF8, 0x5000).unwrap();
 
         let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 16, 100_000).unwrap();
         assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 4 });
