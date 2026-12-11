@@ -1431,3 +1431,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Commits de esta ampliación: `f22d4f417cb28b7225b6bdd7ae097e69aa47ed81`, `2fe48506dd62be31ada125ed5e5e3cad45c3942d`, `9a7a32ae29d986ed334b64f17aaf13f06c61b40b`, `832bfb7d7a12c740de7d631dd0e8f9cae3b4d246`, `f832f841f335f32525324c10e4c9cc027a68c5ea`.
 - CI del último commit `f832f841...`: Android/JNI run `48814223875`, x64 inspector `48814223799`, native research `48814223746`; los tres estaban en cola/en ejecución en el último sondeo. No declarar PASS hasta obtener conclusión.
 - Sigue abierto el trabajo principal: cientos de imports Win32/UI, ABI MSVCP140, unwind/SEH, dependencias DLL reales, ejecución integrada del EXE y validación ARM64/dispositivo.
+
+
+### Validación CI de la ampliación UCRT string (2026-12-11)
+
+- El commit de código `f832f841f335f32525324c10e4c9cc027a68c5ea` pasó x64 instruction inspector run `48814223799`: **366 passed, 0 failed**.
+- Android JNI run `48814223875`: **success**; la compilación de la biblioteca JNI y las pruebas Rust finalizaron correctamente.
+- Native port research run `48814223746`: **success**; compilación ARM64 y pruebas host del traductor correctas, además del chequeo del inspector Unreal.
+- Se comparó el inventario completo de 996 imports normales y 112 diferidos contra el allowlist actual. Solo 69 imports normales están actualmente enlazados por `resolve_import`; 927 quedan fuera de ese allowlist y deben clasificarse entre servicios Windows faltantes, exports de DLL invitadas y dependencias opcionales/desktop-only. Los 112 delay imports requieren resolución y clasificación separada.
+- La validación CI no prueba el arranque del ejecutable original ni la jugabilidad. Bloque 4 continúa abierto.
