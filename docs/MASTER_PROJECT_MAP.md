@@ -1222,3 +1222,14 @@ La CI del commit `f832f84` (Android/JNI `48814223875`, x64 inspector `4881422379
 Se añadieron búsqueda de cadenas narrow/wide (`strstr`, `strchr`, `strrchr`, `wcsstr`, `wcschr`, `wcsrchr`) y 16 servicios CRT de clasificación de caracteres/cambio de mayúsculas, con pruebas sintéticas y allowlist explícito. Las funciones narrow son ASCII y las wide Unicode; todavía no equivalen a los locales UCRT de Windows.
 
 Cobertura estática actual: 96 de 996 imports normales enlazados por el puente, 900 fuera del allowlist; 112 imports diferidos pendientes de clasificación/resolución. CI del commit `238b56c3` pendiente (x64 `48817008642`, Android/JNI `48817008636`, ARM64/native `48817008668`). Bloque 4 continúa abierto.
+
+
+## Cierre del Bloque 4 — estado consolidado al 11-12-2026
+
+El Bloque 4 sigue ABIERTO. Se ha avanzado el puente CRT del EXE principal hasta 118/996 importaciones normales reconocidas por el allowlist estático; 878 siguen fuera de ese allowlist y 112 imports delay-load se clasifican por separado. Este contador no equivale a dependencias de ejecución pendientes: una importación puede resolverse mediante export de DLL invitada, una implementación Win32 nativa o quedar fuera del camino Android solo después de probar que es opcional. No se deben crear stubs para inflar el contador.
+
+Trabajo nuevo: el mapper PE expone el directorio de excepciones x64 como RUNTIME_FUNCTION validado; el cargador transaccional de dependencias registra .pdata/.xdata en GuestUnwindRegistry antes de mapear módulos. Commits: e50ed4747ff58dfff670da0d18243a044ce6a34b y e4f332799d0bc92bfa40603683be12f021bbc447. CI de e4f3327 está en ejecución al actualizar esta sección.
+
+Para cerrar Bloque 4 aún se exige: (1) conectar el registro de unwind con la ejecución y llamadas RtlLookupFunctionEntry/RtlVirtualUnwind, SEH y excepciones MSVC; (2) cerrar la dependencia real del EXE y de las DLL incluidas, incluyendo imports normales y delay-load por resolución comprobada; (3) implementar los servicios Win32 realmente alcanzables en arranque/juego, especialmente archivos/handles, hilos/sincronización, memoria y runtime MSVC/UCRT; (4) ejecutar el EXE original con sus DLL en el runtime ARM64 integrado, depurar los fallos y repetir; (5) pasar CI host, Android/JNI y ARM64; y (6) demostrar arranque estable del juego con la ruta de datos original. Las ventanas/UI Win32 que no tengan equivalente Android deben quedar adaptadas al ciclo de vida Android o justificadas como no alcanzables.
+
+No se declara Bloque 4 terminado por tener el parser o el registro de metadatos: todavía no hay ejecución real del EXE ni APK jugable. El Bloque 5 (Pak/VFS) empieza después del cierre verificado del Bloque 4, según el orden del proyecto.
