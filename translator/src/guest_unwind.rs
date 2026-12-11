@@ -478,6 +478,74 @@ mod tests {
         assert!(matches!(registry.register_module(1, 0x1000, &image, &pdata, 8, 8), Err(GuestUnwindError::InvalidChainTarget { .. })));
     }
     #[test]
+    fn unwinds_chained_function_and_parent_records_in_sequence() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+
+        let mut image = vec![0u8; 0x240];
+        // Parent function: PUSH_NONVOL RBX at prolog offset 1.
+        image[0x80..0x88].copy_from_slice(&[1, 1, 1, 0, 1, 0x30, 0, 0]);
+        // Chained fragment: PUSH_NONVOL RSI, followed by CHAININFO to parent.
+        image[0x90..0xA0].copy_from_slice(&[
+            0x21, 1, 1, 0, 1, 0x60, 0, 0,
+            0x20, 0, 0, 0, 0x60, 0, 0, 0,
+        ]);
+        let mut pdata = vec![0u8; 24];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        put_u32(&mut pdata, 12, 0x60);
+        put_u32(&mut pdata, 16, 0x90);
+        put_u32(&mut pdata, 20, 0x90);
+
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(30, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x2000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x8000, 0x1111_2222_3333_4444).unwrap(); // saved RSI
+        memory.write_u64(0x8008, 0xAAAA_BBBB_CCCC_DDDD).unwrap(); // saved RBX
+        memory.write_u64(0x8010, 0x1400_A000).unwrap(); // caller return
+        let mut thread = GuestThreadContext::new(
+            0x1400_0070, GuestStack::new(0x7000, 0x2000, 0x9000).unwrap(), 30, 4,
+        );
+        thread.gpr[4] = 0x8000;
+        thread.stack.rsp = 0x8000;
+
+        assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Ok(0x1400_A000));
+        assert_eq!(thread.gpr[6], 0x1111_2222_3333_4444);
+        assert_eq!(thread.gpr[3], 0xAAAA_BBBB_CCCC_DDDD);
+        assert_eq!(thread.gpr[4], 0x8018);
+    }
+
+    #[test]
+    fn chained_unwind_cycle_fails_without_mutating_thread() {
+        use crate::guest_memory::GuestMemory;
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+
+        let mut image = vec![0u8; 0x240];
+        image[0x80..0x90].copy_from_slice(&[
+            0x21, 0, 0, 0, 0x60, 0, 0, 0, 0x20, 0, 0, 0, 0x60, 0, 0, 0,
+        ]);
+        image[0x90..0xA0].copy_from_slice(&[
+            0x21, 0, 0, 0, 0x20, 0, 0, 0, 0x60, 0, 0, 0, 0x80, 0, 0, 0,
+        ]);
+        let mut pdata = vec![0u8; 24];
+        put_u32(&mut pdata, 0, 0x20); put_u32(&mut pdata, 4, 0x60); put_u32(&mut pdata, 8, 0x80);
+        put_u32(&mut pdata, 12, 0x60); put_u32(&mut pdata, 16, 0x90); put_u32(&mut pdata, 20, 0x90);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(31, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let memory = GuestMemory::new();
+        let mut thread = GuestThreadContext::new(
+            0x1400_0070, GuestStack::new(0x7000, 0x1000, 0x8000).unwrap(), 31, 5,
+        );
+        let before = thread.clone();
+        assert_eq!(registry.unwind_one_frame(&mut thread, &memory), Err(GuestUnwindError::ChainedUnwindCycle));
+        assert_eq!(thread, before);
+    }
+
+    #[test]
     fn restores_nonvolatile_xmm_register_with_simd_context() {
         use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
         use crate::guest_stack::GuestStack;
