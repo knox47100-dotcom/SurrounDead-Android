@@ -1506,3 +1506,15 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Scope limits: no actual `.utoc`/`.ucas` file has been identified in the supplied SurrounDead inventory; no body/index parser, chunk lookup, directory-index parser, AES/decryption, compression, partition reader, VFS or asset decoder is implemented. Existing Pak footer parser is reused, not duplicated.
 - Reference used for the TOC wire layout: `r6e/paksmith` IoStore format notes, cross-validated there against CUE4Parse. Treat this as a research reference, not proof of the exact game's container version.
 - Next Block 5 task: parse the bounded fixed TOC body arrays (chunk IDs, chunk offset/length records, compressed-block table and compression-name table) with strict file-range and arithmetic validation; keep directory-index decoding and payload reads as separate gates.
+
+
+### 2026-12-11 — Block 5 delivery 2: bounded IoStore TOC body reader
+
+- Commit `11ef57ffcde76df51544be63f95ce58566836811` expands `translator/src/iostore_toc.rs` from header-only parsing to mandatory TOC tables.
+- Corrected the prior minimum-body calculation: chunk IDs (12 bytes each), chunk offset/length (10 bytes each), v4+ perfect-hash seeds, v5+ overflow indices, compressed-block records (12 bytes each), v10 AES-CTR IVs (12 bytes each), and compression-method names. Signature header minimum is accounted for separately.
+- Added bounded cursor decoding for chunk IDs (including big-endian chunk index), 40-bit big-endian chunk offsets/lengths, packed little-endian 40/24/24-bit compression-block records, version-gated hash arrays, compression method names, optional signature skip and optional directory-index byte extraction.
+- Validates chunk padding, method indexes, compression block sizes, perfect-hash overflow indexes, chunk ranges against the uncompressed block stream, and checked cursor arithmetic.
+- Added 7 synthetic unit tests for normal chunk/block parsing, version 5 hash arrays, signed/indexed sections, invalid header fields, invalid ranges/padding/compression records.
+- Important limitations: directory index is retained as opaque bytes (not decoded to paths yet); no .ucas reads, partition routing, AES decryption, codec decompression, per-chunk metadata decoding, or VFS. The parser does not claim actual SurrounDead compatibility until tested against its real containers.
+- Validation: GitHub workflow file `.github/workflows/native-port-checks.yml` covers `translator/**` and runs host Rust tests plus Android ARM64 cargo check. A workflow run has not yet been observed for this commit; do not mark tests passed until a run reports success.
+- Format cross-checks: r6e/paksmith IoStore TOC format documentation, with its field layout cross-checked against CUE4Parse/retoc. Exact references: https://github.com/r6e/paksmith/blob/main/docs/formats/container/iostore-utoc.md and https://github.com/trumank/retoc.
