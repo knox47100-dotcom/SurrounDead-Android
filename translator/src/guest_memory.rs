@@ -5,6 +5,7 @@
 //! host memory. This backing store still does not execute machine code.
 
 use std::collections::BTreeMap;
+use surroundead_unicorn_backend::{GuestAccessKind, GuestMemoryProvider, GuestPage};
 
 pub const GUEST_MEMORY_PAGE_SIZE: usize = 4096;
 
@@ -41,6 +42,12 @@ struct Region {
     pages: BTreeMap<usize, Box<[u8; GUEST_MEMORY_PAGE_SIZE]>>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestMemoryCpuPage {
+    pub bytes: [u8; GUEST_MEMORY_PAGE_SIZE],
+    pub access: GuestMemoryAccess,
+}
+
 /// Permission-checked sparse guest address space. Missing pages read as zero.
 #[derive(Debug, Default)]
 pub struct GuestMemory {
@@ -48,6 +55,31 @@ pub struct GuestMemory {
 }
 
 impl GuestMemory {
+    /// Snapshot one complete, page-aligned committed guest page for the CPU.
+    /// The page must fit inside a single mapped region; partial pages fail closed.
+    pub fn cpu_page_snapshot(&self, page_base: u64) -> Result<GuestMemoryCpuPage, GuestMemoryError> {
+        if page_base % GUEST_MEMORY_PAGE_SIZE as u64 != 0 {
+            return Err(GuestMemoryError::UnmappedAddress);
+        }
+        let access = self.access(page_base)?;
+        let bytes = self.read(page_base, GUEST_MEMORY_PAGE_SIZE)?;
+        let bytes: [u8; GUEST_MEMORY_PAGE_SIZE] = bytes
+            .try_into()
+            .map_err(|_| GuestMemoryError::UnmappedAddress)?;
+        Ok(GuestMemoryCpuPage { bytes, access })
+    }
+
+    /// Commit a full CPU-written page back to the authoritative sparse guest memory.
+    pub fn cpu_page_write(
+        &mut self,
+        page_base: u64,
+        bytes: &[u8; GUEST_MEMORY_PAGE_SIZE],
+    ) -> Result<(), GuestMemoryError> {
+        if page_base % GUEST_MEMORY_PAGE_SIZE as u64 != 0 {
+            return Err(GuestMemoryError::UnmappedAddress);
+        }
+        self.write(page_base, bytes)
+    }
     pub fn new() -> Self {
         Self::default()
     }
@@ -295,9 +327,55 @@ fn write_region(region: &mut Region, offset: usize, data: &[u8]) {
     }
 }
 
+impl GuestMemoryProvider for GuestMemory {
+    fn map_page(
+        &mut self,
+        page_base: u64,
+        access: GuestAccessKind,
+    ) -> Result<Option<GuestPage>, ()> {
+        let page = match self.cpu_page_snapshot(page_base) {
+            Ok(page) => page,
+            Err(_) => return Ok(None),
+        };
+        let allowed = match access {
+            GuestAccessKind::Read => page.access.read,
+            GuestAccessKind::Write => page.access.write,
+            GuestAccessKind::Execute => page.access.execute,
+        };
+        if !allowed { return Ok(None); }
+        Ok(Some(GuestPage {
+            bytes: page.bytes,
+            readable: page.access.read,
+            writable: page.access.write,
+            executable: page.access.execute,
+        }))
+    }
+
+    fn write_page(
+        &mut self,
+        page_base: u64,
+        bytes: &[u8; GUEST_MEMORY_PAGE_SIZE],
+    ) -> Result<(), ()> {
+        self.cpu_page_write(page_base, bytes).map_err(|_| ())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cpu_page_bridge_preserves_permissions_and_commits_writes() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x1000, GUEST_MEMORY_PAGE_SIZE, GuestMemoryAccess::READ_WRITE, &[1, 2]).unwrap();
+        let page = memory.map_page(0x1000, GuestAccessKind::Read).unwrap().unwrap();
+        assert_eq!(&page.bytes[..2], &[1, 2]);
+        assert!(page.readable && page.writable && !page.executable);
+        let mut changed = page.bytes;
+        changed[..4].copy_from_slice(&[9, 8, 7, 6]);
+        memory.write_page(0x1000, &changed).unwrap();
+        assert_eq!(memory.read(0x1000, 4).unwrap(), vec![9, 8, 7, 6]);
+    }
 
     #[test]
     fn maps_reads_writes_and_unmaps_regions() {
