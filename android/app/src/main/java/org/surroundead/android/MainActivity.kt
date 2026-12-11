@@ -14,6 +14,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.ParcelFileDescriptor
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -327,8 +328,42 @@ class MainActivity : Activity() {
                             if (runtimeHandle == 0L) {
                                 "CARGADOR PE RUST: no se pudo crear la sesión persistente."
                             } else {
-                                folder.openReadOnly(root.path).use { descriptor ->
-                                    nativeAttemptLoadPe(runtimeHandle, descriptor.fd, descriptor.statSize)
+                                val closure = preflight.modules
+                                val descriptors = ArrayList<ParcelFileDescriptor>()
+                                try {
+                                    val names = ArrayList<String>(closure.size)
+                                    val sizes = LongArray(closure.size)
+                                    var totalBytes = 0L
+                                    for ((index, module) in closure.withIndex()) {
+                                        val descriptor = folder.openReadOnly(module.path)
+                                        descriptors += descriptor
+                                        val size = descriptor.statSize
+                                        if (size < 256L || size > 256L * 1024L * 1024L) {
+                                            error("Tamaño no permitido para ${module.path}: $size bytes")
+                                        }
+                                        totalBytes = Math.addExact(totalBytes, size)
+                                        if (totalBytes > 256L * 1024L * 1024L) {
+                                            error("El conjunto PE/DLL supera el límite seguro de 256 MiB para esta prueba.")
+                                        }
+                                        names += module.path.substringAfterLast('/')
+                                        sizes[index] = size
+                                    }
+                                    val rootName = root.path.substringAfterLast('/')
+                                    if (closure.isEmpty() || closure.size > 256 ||
+                                        names.none { it.equals(rootName, ignoreCase = true) }) {
+                                        error("El inventario de dependencias no contiene un conjunto raíz válido.")
+                                    }
+                                    nativeLoadModuleSet(
+                                        runtimeHandle,
+                                        rootName,
+                                        names.toTypedArray(),
+                                        IntArray(descriptors.size) { descriptors[it].fd },
+                                        sizes
+                                    )
+                                } finally {
+                                    descriptors.forEach { descriptor ->
+                                        try { descriptor.close() } catch (_: Exception) { }
+                                    }
                                 }
                             }
                         }
