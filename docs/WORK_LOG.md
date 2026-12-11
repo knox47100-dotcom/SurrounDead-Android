@@ -1108,3 +1108,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - CI follow-up for LEA commit `29d3f40021874dfb5ec543605bf5dc51bd40eb41`: x64 instruction-inspector run `48709872745` **PASS**; native research run `48709872758` completed Android ARM64 compilation, host translator tests, and Unreal package-inspector tests successfully (job cleanup was still finishing at poll time). Android source/JNI/Kotlin job `48709872737` was still at Android SDK setup, so Android-specific verification remains pending.
 
 - Android packaging follow-up on earlier API-set/JNI commit `874323ac86c0ca1c6ba41ab3ac8ab82ce5fe81a7`: run `48709656454` completed successfully, including Rust tests, Android JNI link, Kotlin unit tests, `assembleDebug`, and artifact upload. Artifact `surroundead-android-diagnostic-apk` (2,136,494 bytes; artifact ID `16484454432`) exists and expires 2026-12-25. This is a **diagnostic/bootstrap app only**, not a playable SurrounDead APK. A second run `48709660880` remained in Android unit tests at last poll. The LEA commit's Android job `48709872737` was still installing Android SDK components.
+
+
+### Step 1 — x64 interpreter expansion: shifts and 16-bit GPR views
+
+- Commit `17e627b7888963b3cbcae7e0b8d6a78ba01beee8`: added x86-defined result/flag handling for SHL, SHR and SAR. Count-zero preserves flags; AF and undefined multi-bit OF are preserved rather than fabricated; count masking is width-aware; invalid counts fail closed.
+- Commit `594d2e8fe798557a57649b39bd9342a4eed65d3d`: wired SHL/SHR/SAR into the checked interpreter for register and memory operands, immediate and CL counts, and 8/16/32/64-bit widths. Added 16-bit GPR aliases and UInt16 memory access width. Memory write faults leave thread flags/RIP unchanged.
+- Added tests for byte/word/dword shifts, CL count, carry/overflow behavior, 16-bit memory update and write-fault rollback.
+- CI for these commits is required before counting this work as verified. This does **not** complete Step 1: SIMD/XMM state and instructions, atomic/LOCK semantics, x86 exceptions/SEH, complete instruction/register coverage, and execution integration remain unimplemented. Do not describe the x64 CPU as complete.
