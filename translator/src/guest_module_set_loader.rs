@@ -12,6 +12,8 @@ use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
 use crate::guest_unwind::{GuestUnwindError, GuestUnwindRegistry};
 use crate::pe_image::{map_pe64_image, read_pe_data_directory, PeImageError};
+use crate::import_plan::import_key;
+use crate::win32_imports::{Win32ImportRegistry, DEFAULT_GUEST_THUNK_BASE};
 use crate::tls_runtime::{build_tls_thread_template, TlsRuntimeError, TlsThreadTemplate};
 use crate::guest_pe_loader::{
     load_pe_into_guest_with_dlls_at, unload_pe_from_guest, GuestLoadedPeWithDlls,
@@ -45,6 +47,7 @@ pub enum GuestModuleSetLoadError {
     Tls(TlsRuntimeError),
     Win32Services(ServiceError),
     Unwind(GuestUnwindError),
+    ImportPreflight { module: String, error: GuestDllError },
 }
 
 impl From<DependencyGraphError> for GuestModuleSetLoadError {
@@ -135,6 +138,34 @@ pub fn load_dependency_closure(
         dll_registry.register_pe_file_exports(
             file.name, file.bytes, file.guest_base, max_exports_per_module,
         )?;
+    }
+
+    // Resolve the complete static import closure for every image before the
+    // first guest page is committed. This catches a missing export in a late
+    // dependency without relying on map-then-rollback as the first validation.
+    // Built-in services and registered guest exports follow the same precedence
+    // as the actual loader; delay imports are included, not silently skipped.
+    for (module_position, file) in ordered_files.iter().enumerate() {
+        let mapped = map_pe64_image(file.bytes, file.guest_base)?;
+        let imports: Vec<_> = mapped.imports.iter()
+            .chain(mapped.delay_imports.iter()).cloned().collect();
+        let thunk_base = DEFAULT_GUEST_THUNK_BASE
+            .checked_add((module_position as u64).checked_mul(0x1000_0000)
+                .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?)
+            .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
+        let builtins = Win32ImportRegistry::build_supported_at(&imports, thunk_base)
+            .map_err(|error| GuestModuleSetLoadError::GuestPe(
+                GuestPeLoadError::Win32Imports(error)))?;
+        let unresolved: Vec<_> = imports.into_iter()
+            .filter(|import| !builtins.bindings().contains_key(&import_key(import)))
+            .collect();
+        if !unresolved.is_empty() {
+            dll_registry.resolve_imports(&unresolved).map_err(|error|
+                GuestModuleSetLoadError::ImportPreflight {
+                    module: normalize_module_name(file.name).unwrap_or_else(|_| file.name.to_ascii_lowercase()),
+                    error,
+                })?;
+        }
     }
 
     // Validate and retain every TLS template before mapping any image. A malformed
