@@ -918,3 +918,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Native port research run 48689527041: **PASS**. Android ARM64 Rust compilation, host translator tests, and Unreal package-inspector unit tests completed successfully.
 - Android and translator run 48689581876: **PASS**. Rust research tests, JNI library build, and Android unit tests all completed successfully. No APK packaging was performed.
 - This confirms the isolated NOT change compiles and its tests pass; it does not establish x64 program execution or compatibility with SurrounDead.
+
+
+### 2026-12-11 — x64 NEG architectural flag semantics
+
+- Commit 5cd0bd199aa0240da5219030485f1fabb2a39150 adds X64Flags::neg for operand widths 8, 16, 32 and 64. It computes the two's-complement result and models NEG's defined CF, AF, OF, ZF, SF and PF effects while preserving unrelated RFLAGS bits.
+- Added regression cases for zero, one, signed minimum, 32-bit truncation, 64-bit wraparound, invalid widths, and preservation of IF/DF.
+- This is a semantic helper for the interpreter/runtime; it is not yet wired into the x64 interpreter or translator. No CI run was returned for this commit at the time of this log entry, so treat it as unverified until tests/formatting and Android ARM64 compile complete.
+- Next single task: integrate NEG into the bounded interpreter's arithmetic execution path using this tested flag helper, or reject it explicitly if its operand forms exceed the interpreter's checked memory/register model.
