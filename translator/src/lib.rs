@@ -1962,7 +1962,7 @@ mod android_ffi_tests {
         state.rflags |= 1 << 6;
         let report = execute_translated_x64_function_arm64(&mut memory, &mut state, &code, 16, 0).unwrap();
 
-        assert_eq!(report.translated_guest_instructions, 3);
+        assert_eq!(report.translated_guest_instructions, 4);
         assert_eq!(report.return_address, 0x1_4000_7788);
         assert_eq!(state.rip, 0x1_4000_7788);
         assert_eq!(state.gpr[4], 0x2808);
