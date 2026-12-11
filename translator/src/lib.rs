@@ -1184,6 +1184,104 @@ mod android_ffi_tests {
         unsafe { surroundead_runtime_destroy(handle); }
     }
 
+    fn minimal_api_set_namespace() -> Vec<u8> {
+        let mut bytes = vec![0u8; 72];
+        fn put32(bytes: &mut [u8], at: usize, value: u32) {
+            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        fn append_utf16(bytes: &mut Vec<u8>, value: &str) -> (u32, u32) {
+            let offset = bytes.len() as u32;
+            for unit in value.encode_utf16() { bytes.extend_from_slice(&unit.to_le_bytes()); }
+            (offset, bytes.len() as u32 - offset)
+        }
+        put32(&mut bytes, 0, 6);
+        put32(&mut bytes, 12, 1);
+        put32(&mut bytes, 16, 28);
+        let (name, name_len) = append_utf16(&mut bytes, "api-ms-win-core-file-l1-1-0");
+        let (host, host_len) = append_utf16(&mut bytes, "kernelbase.dll");
+        let size = bytes.len() as u32;
+        put32(&mut bytes, 4, size);
+        put32(&mut bytes, 32, name);
+        put32(&mut bytes, 36, name_len);
+        put32(&mut bytes, 40, name_len);
+        put32(&mut bytes, 44, 52);
+        put32(&mut bytes, 48, 1);
+        put32(&mut bytes, 64, host);
+        put32(&mut bytes, 68, host_len);
+        bytes
+    }
+
+    #[test]
+    fn c_abi_bootstraps_guest_process_initial_thread_and_static_tls_lifecycle() {
+        let bytes = minimal_import_free_pe64();
+        let name = b"root.exe";
+        let input = RuntimeModuleFile {
+            name: name.as_ptr(), name_length: name.len(),
+            data: bytes.as_ptr(), data_length: bytes.len(),
+        };
+        let handle = surroundead_runtime_create();
+        let mut set_summary = RuntimeModuleSetSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_module_set(
+                handle, name.as_ptr(), name.len(), &input, 1, &mut set_summary,
+            )
+        }, 0);
+        let api_set = minimal_api_set_namespace();
+        let mut summary = RuntimeProcessBootstrapSummary::default();
+        let status = unsafe {
+            surroundead_runtime_bootstrap_process(
+                handle, 101, 202, 0x3000_0000, 0x3100_0000,
+                api_set.as_ptr(), api_set.len(), 0x3200_0000, 1024 * 1024,
+                &mut summary,
+            )
+        };
+        assert_eq!(status, 0);
+        assert_eq!(summary.process_id, 101);
+        assert_eq!(summary.thread_id, 202);
+        assert_ne!(summary.peb_base, 0);
+        assert_ne!(summary.teb_base, 0);
+        assert_ne!(summary.tls_vector_base, 0);
+        assert_eq!(summary.static_tls_module_count, 0);
+        assert_eq!(summary.attached_tls_block_count, 0);
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        let process = runtime.process_runtime.as_ref().unwrap();
+        assert_eq!(process.process_count(), 1);
+        assert_eq!(process.thread_count(), 1);
+        assert_eq!(process.thread(202).unwrap().context.rip, set_summary.root_entry_point);
+        unsafe { surroundead_runtime_destroy(handle); }
+    }
+
+    #[test]
+    fn c_abi_bootstrap_rejects_invalid_api_set_without_leaking_process_structures() {
+        let bytes = minimal_import_free_pe64();
+        let name = b"root.exe";
+        let input = RuntimeModuleFile {
+            name: name.as_ptr(), name_length: name.len(),
+            data: bytes.as_ptr(), data_length: bytes.len(),
+        };
+        let handle = surroundead_runtime_create();
+        let mut set_summary = RuntimeModuleSetSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_load_module_set(
+                handle, name.as_ptr(), name.len(), &input, 1, &mut set_summary,
+            )
+        }, 0);
+        let invalid_namespace = [0u8; 32];
+        let mut summary = RuntimeProcessBootstrapSummary::default();
+        assert_eq!(unsafe {
+            surroundead_runtime_bootstrap_process(
+                handle, 11, 12, 0x3000_0000, 0x3100_0000,
+                invalid_namespace.as_ptr(), invalid_namespace.len(),
+                0x3200_0000, 1024 * 1024, &mut summary,
+            )
+        }, 2);
+        let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
+        assert!(runtime.process_runtime.is_none());
+        assert_eq!(runtime.memory.region_size(0x3000_0000), None);
+        assert_eq!(runtime.memory.region_size(0x3200_0000), None);
+        unsafe { surroundead_runtime_destroy(handle); }
+    }
+
     #[test]
     fn c_abi_module_set_rejects_bad_inputs_without_creating_a_session() {
         let bytes = minimal_import_free_pe64();
