@@ -58,6 +58,8 @@ pub enum Win32MemoryService {
     CrtCalloc,
     CrtRealloc,
     CrtFree,
+    CrtStrdup,
+    CrtWcsdup,
     CrtStrcpyS,
     CrtWcscpyS,
     CrtStrcatS,
@@ -538,6 +540,46 @@ impl Win32MemoryServices {
                 }
                 None
             }
+            Win32MemoryService::CrtStrdup | Win32MemoryService::CrtWcsdup => {
+                let vm = virtual_memory.as_deref_mut().ok_or(ServiceError::VirtualMemoryManagerRequired)?;
+                let heaps = heaps.as_deref_mut().ok_or(ServiceError::HeapManagerRequired)?;
+                let heap = heaps.process_heap(memory, vm)?;
+                if service == Win32MemoryService::CrtStrdup {
+                    let source = read_guest_c_string(memory, destination)?;
+                    let size = source.len().checked_add(1).ok_or(ServiceError::LengthLimitExceeded)?;
+                    match heaps.allocate(memory, vm, heap, size, 0) {
+                        Ok(pointer) => {
+                            let mut bytes = source;
+                            bytes.push(0);
+                            if let Err(error) = memory.write(pointer, &bytes) {
+                                let _ = heaps.free(heap, pointer, 0);
+                                return Err(ServiceError::GuestMemory(error));
+                            }
+                            Some(pointer)
+                        }
+                        Err(GuestHeapError::OutOfMemory) => Some(0),
+                        Err(error) => return Err(ServiceError::GuestHeap(error)),
+                    }
+                } else {
+                    let source = read_guest_wide_string(memory, destination)?;
+                    let size = source.len().checked_add(1).and_then(|n| n.checked_mul(2))
+                        .ok_or(ServiceError::LengthLimitExceeded)?;
+                    match heaps.allocate(memory, vm, heap, size, 0) {
+                        Ok(pointer) => {
+                            let mut bytes = Vec::with_capacity(size);
+                            for unit in source { bytes.extend_from_slice(&unit.to_le_bytes()); }
+                            bytes.extend_from_slice(&[0, 0]);
+                            if let Err(error) = memory.write(pointer, &bytes) {
+                                let _ = heaps.free(heap, pointer, 0);
+                                return Err(ServiceError::GuestMemory(error));
+                            }
+                            Some(pointer)
+                        }
+                        Err(GuestHeapError::OutOfMemory) => Some(0),
+                        Err(error) => return Err(ServiceError::GuestHeap(error)),
+                    }
+                }
+            }
             Win32MemoryService::CrtStrcpyS | Win32MemoryService::CrtStrcatS => {
                 let capacity = checked_length(second)?;
                 let result = if destination == 0 || capacity == 0 {
@@ -815,6 +857,29 @@ mod tests {
         cpu.gpr[1] = 0;
         cpu.rip = BRIDGE + 32;
         services.dispatch_call_with_runtime(BRIDGE + 32, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+    }
+
+    #[test]
+    fn crt_strdup_allocates_independent_guest_string_on_process_heap() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::CrtStrdup).unwrap();
+        let mut memory = stack_memory();
+        memory.map(0x9000, 16, GuestMemoryAccess::READ_WRITE, b"SurrounDead\\0").unwrap();
+        let mut cpu = thread();
+        let mut vm = GuestVirtualMemory::default();
+        let mut heaps = GuestHeapManager::new();
+        cpu.gpr[1] = 0x9000;
+        services.dispatch_call_with_runtime(BRIDGE, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
+        let copy = cpu.gpr[0];
+        assert_ne!(copy, 0);
+        assert_eq!(memory.read(copy, 12), Ok(b"SurrounDead\\0".to_vec()));
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
+        cpu.gpr[1] = copy;
+        services.register(BRIDGE + 16, Win32MemoryService::CrtFree).unwrap();
+        cpu.rip = BRIDGE + 16;
+        services.dispatch_call_with_runtime(BRIDGE + 16, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
     }
 
     #[test]
