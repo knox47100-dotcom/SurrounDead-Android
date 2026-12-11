@@ -373,6 +373,29 @@ mod tests {
     }
 
     #[test]
+    fn aggregate_budget_rejects_dependency_closure_before_mapping() {
+        let mut provider = FixtureProvider { files: BTreeMap::from([
+            ("game.exe".to_owned(), minimal_pe_at(0x1_4000_0000, Some("first.dll"))),
+            ("first.dll".to_owned(), minimal_pe()),
+        ]), requests: BTreeMap::new() };
+        let mut memory = GuestMemory::new();
+        let limits = GuestModuleDiscoveryLimits { max_module_file_bytes: 2048, max_module_set_bytes: 2048, max_module_count: 4 };
+        assert!(matches!(discover_and_load_guest_modules_with_limits(&mut provider, "game.exe", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE, limits), Err(GuestModuleDiscoveryError::AggregateSizeLimit)));
+        assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
+    fn module_count_budget_includes_missing_external_dependencies() {
+        let mut provider = FixtureProvider { files: BTreeMap::from([
+            ("game.exe".to_owned(), minimal_pe_at(0x1_4000_0000, Some("absent.dll"))),
+        ]), requests: BTreeMap::new() };
+        let mut memory = GuestMemory::new();
+        let limits = GuestModuleDiscoveryLimits { max_module_file_bytes: 2048, max_module_set_bytes: 4096, max_module_count: 1 };
+        assert!(matches!(discover_and_load_guest_modules_with_limits(&mut provider, "game.exe", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE, limits), Err(GuestModuleDiscoveryError::ModuleCountLimit)));
+        assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
     fn rejects_unsafe_module_names() {
         assert!(matches!(normalize_module_name("../evil.dll", false),
             Err(GuestModuleDiscoveryError::InvalidModuleName(_))));
