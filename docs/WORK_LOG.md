@@ -1229,3 +1229,13 @@ A re-audit confirms this block is already implemented and must not be rebuilt:
 - CI for branch HEAD `008082213718bd25f96fdbc7b94f0e095c9f8f7d`: Android JNI build and translator tests, run `48792185422`, PASS.
 
 Next implementation block: integrate the retained module set with ordered DLL process attach (TLS callbacks then DllMain), then bounded initial-thread entry-point dispatch. Fail closed on unsupported instructions/imports; synthetic end-to-end tests are required before calling startup functional. No playable APK is produced by this checkpoint.
+
+
+### DLL lifecycle integration — code committed, verification pending (2026-12-11)
+
+- Connected `GuestProcessRuntime` to the existing `GuestDllLifecycle` coordinator through `attach_loaded_module_set`; it passes the module-set dependency order, retained DLL registry, process TLS manager, initial thread/TEB and bounded instruction budget.
+- The process bootstrap now registers TLS templates and delegates TLS block attachment, TLS callbacks and DLL process notifications to that coordinator. This removes the previous separate pre-attach loop so TLS is not attached twice.
+- Corrected lifecycle semantics for the executable: its TLS callbacks participate in process attach/detach, but its PE entry point is not incorrectly invoked with the DllMain signature. EXE startup remains a separate, not-yet-implemented dispatch.
+- Commits: `1553eca7a60e902afe1c8c9f682d2801f624eee8`, `912140946494f6882189b1210db04201a553422e`, `7d393fc854c5ed2b8a936150ea3c734f0b405a13`.
+- GitHub Actions returned no runs for the latest commit when checked. Therefore compilation/tests are **not verified** for these changes and this block must not be marked complete yet.
+- Next: obtain a real CI run, fix any compile/test failures, add synthetic integration coverage for DLL attach rollback and EXE TLS-vs-entry-point behavior, then implement bounded EXE entry-point dispatch. No original game code has been executed; no playable APK exists.
