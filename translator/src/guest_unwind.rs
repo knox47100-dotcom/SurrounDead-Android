@@ -59,6 +59,8 @@ pub struct GuestVirtualUnwindResult {
     pub image_base: u64,
     pub function: RuntimeFunction,
     pub return_address: u64,
+    /// Undefined by Windows while ControlPc is in an epilogue.
+    pub establisher_frame: Option<u64>,
     pub language_handler: Option<GuestLanguageHandler>,
 }
 
@@ -283,9 +285,11 @@ impl GuestUnwindRegistry {
                 image_base,
                 function,
                 return_address,
+                establisher_frame: None,
                 language_handler: None,
             });
         }
+        let establisher_frame = self.establisher_frame_for_ip(thread.rip, &thread.gpr);
         let handler = self.language_handler_for_ip(thread.rip);
         let mut xmm = GuestXmmContext::default();
         for index in 0..16 {
@@ -301,6 +305,7 @@ impl GuestUnwindRegistry {
             image_base,
             function,
             return_address,
+            establisher_frame,
             language_handler: handler,
         })
     }
