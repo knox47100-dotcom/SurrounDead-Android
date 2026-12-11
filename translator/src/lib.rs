@@ -2035,3 +2035,17 @@ pub unsafe extern "C" fn surroundead_runtime_execute_x64(
 ) -> i32 {
     4 // execution backend unavailable in this build
 }
+
+/// Stable C ABI when the optional Unicorn CPU backends are disabled.
+#[cfg(not(feature = "unicorn-backend"))]
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_execute_translated_arm64(
+    _handle: *mut std::ffi::c_void,
+    _state: *mut guest_thread::GuestCpuState,
+    _x64_code: *const u8,
+    _x64_code_length: usize,
+    _max_guest_instructions: u64,
+    _timeout_micros: u64,
+) -> i32 {
+    4 // translated ARM64 execution backend unavailable in this build
+}
