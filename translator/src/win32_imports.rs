@@ -137,6 +137,12 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "memcpy" => Win32MemoryService::Memcpy,
             "memmove" => Win32MemoryService::Memmove,
             "memset" => Win32MemoryService::Memset,
+            "memcmp" => Win32MemoryService::Memcmp,
+            "strlen" => Win32MemoryService::Strlen,
+            "strcmp" => Win32MemoryService::Strcmp,
+            "strncmp" => Win32MemoryService::Strncmp,
+            "wcslen" => Win32MemoryService::Wcslen,
+            "wcscmp" => Win32MemoryService::Wcscmp,
             _ => return None,
         });
     }
