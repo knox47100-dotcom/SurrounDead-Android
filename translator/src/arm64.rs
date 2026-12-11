@@ -519,7 +519,6 @@ pub fn translate_x64_function_subset(
         }
         source_to_dest.insert(ins.ip(), out.len());
         final_instruction_terminates = ins.mnemonic() == Mnemonic::Ret
-            && ins.op_count() == 0
             || ins.mnemonic() == Mnemonic::Jmp
                 && ins.flow_control() == FlowControl::UnconditionalBranch;
 
@@ -571,6 +570,26 @@ pub fn translate_x64_function_subset(
             if destination != 4 {
                 emit_word(&mut out, 0x91002084); // ADD X4, X4, #8
             }
+        } else if ins.mnemonic() == Mnemonic::Leave && ins.op_count() == 0 {
+            // LEAVE is MOV RSP,RBP followed by POP RBP.
+            emit_word(&mut out, 0xAA0503E4); // MOV X4, X5
+            emit_word(&mut out, 0xF9400085); // LDR X5, [X4]
+            emit_word(&mut out, 0x91002084); // ADD X4, X4, #8
+        } else if ins.mnemonic() == Mnemonic::Ret
+            && ins.op_count() == 1
+            && ins.op0_kind() == OpKind::Immediate16
+        {
+            // RET imm16: pop the return target, discard stack bytes, branch via X16.
+            let discard = 8u32 + ins.immediate16() as u32;
+            if discard > 0xFFF {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "RET immediate exceeds the supported AArch64 stack adjustment",
+                });
+            }
+            emit_word(&mut out, 0xF9400090); // LDR X16, [X4]
+            emit_word(&mut out, 0x91000000 | (discard << 10) | (4 << 5) | 4);
+            emit_word(&mut out, 0xD61F0200); // BR X16
         } else if ins.mnemonic() == Mnemonic::Cdqe && ins.op_count() == 0 {
             // CDQE sign-extends EAX into RAX. In this bounded register map,
             // RAX/EAX both map to AArch64 register 0.
@@ -919,6 +938,28 @@ pub fn translate_rip_relative_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translates_leave_and_bounded_ret_immediate() {
+        let translated = translate_x64_function_subset(
+            &[0xC9, 0xC2, 0x10, 0x00], 0x19200,
+        ).unwrap();
+        let words: Vec<u32> = translated.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0xAA0503E4, 0xF9400085, 0x91002084,
+            0xF9400090, 0x91006084, 0xD61F0200,
+        ]);
+        assert_eq!(translated.instruction_count, 2);
+    }
+
+    #[test]
+    fn rejects_ret_immediate_outside_bounded_adjustment() {
+        assert!(translate_x64_function_subset(
+            &[0xC2, 0x00, 0x10], 0x19300,
+        ).is_err());
+    }
 
     #[test]
     fn translates_register_push_pop_and_rsp_special_cases() {
