@@ -1252,3 +1252,14 @@ Next implementation block: integrate the retained module set with ordered DLL pr
   - x64 instruction inspector, push run `48794039947`: **PASS**, including rustfmt and decoder tests.
 - Scope boundary: Block 2 completes the ordered process/thread DLL lifecycle integration at the current bounded interpreter level. It does **not** prove the actual SurrounDead DLL callbacks run successfully, because the user's real PE files are not being executed in CI and many Win32 imports remain unsupported. It also does not execute the EXE entry point or start the game.
 - Next block: controlled execution of the EXE entry point, with a correct Windows x64 startup stack/return path and fail-closed handling for unsupported instructions/imports. Do not generate a diagnostic APK. A playable APK remains out of reach until the actual game startup path, services, graphics, assets and input are integrated and tested.
+
+
+### 2026-12-11 — Block 3: first bounded EXE-entry dispatch slice (not complete)
+
+- Added GuestProgram::run_executable_entry_point: it creates a Windows x64 entry stack frame (32-byte shadow space, 8-byte return alignment), does not pass DllMain's module/reason/reserved arguments, uses a private return sentinel, applies a strict instruction budget, and supplies the initial thread's GS/TEB base.
+- The guest thread context is retained at an unresolved external target or instruction-budget stop so a future runtime/service layer can resume it. External addresses are never called as host function pointers.
+- Added regression tests for a synthetic EXE entry routine returning through the sentinel and for an unresolved import yielding as an external target.
+- Added surroundead_runtime_start_process C ABI and a result structure so the caller can explicitly begin the initial EXE entry after process bootstrap. The exact initial thread ID is retained; startup dispatch is one-shot to prevent accidentally invoking the PE entry point twice.
+- Commits: 606448fcc6f90273d51bc51556a3bfed4af6f4eb, 508fb6047c3f6dda625ce368c6589f6828b7e748, b9b167d70ded22a988f6a16a85c0dfc0c8358fe8, 3728c330427ef0827c47fa74cb2b23ed9c788fc5.
+- Verification is pending. CI runs attached to the first code commit are running, but later commits in this slice are not yet covered by a fresh run. Do not mark Block 3 complete until the final branch head passes Android ARM64/JNI build and Rust tests.
+- Critical limitations: the C ABI start call is not yet wired into the Android JNI/Kotlin runtime flow; the Android build disables the optional Unicorn CPU backend, and the bounded interpreter is not a complete x86-64 CPU. The startup path currently has no complete Win32 import/service implementation, no real game-file execution, and no Unreal Engine, Pak/VFS, renderer, audio or input runtime. A real SurrounDead startup is therefore not established and no playable APK exists.
