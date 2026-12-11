@@ -1083,3 +1083,10 @@ The process coordinator can now register the retained static-TLS templates for a
 ### Persistent C ABI process bootstrap milestone
 
 The persistent native runtime handle now owns a process coordinator and exposes an explicit bootstrap C ABI. Given a caller-provided valid Windows API-set namespace, PEB/API-set guest addresses, stack bounds and a loaded executable module set, it can construct the guest process PEB, initial TEB/TLS vector, stack and thread context; it then batch-registers retained static TLS templates and attaches those TLS blocks to the initial thread. This is only structural bootstrap. No TLS callbacks, DllMain or EXE entry point are run. The JNI/Kotlin layer does not call this function yet, and Android still needs a real API-set namespace source. The first test run found a Result-vs-Option mismatch in two rollback assertions; commit 987f9b1 corrects it, and fresh CI is required. No APK or playable port exists yet.
+
+
+### Android process-bootstrap JNI bridge (2026-12-11)
+
+The persistent C ABI process bootstrap is now exposed to Android through JNI and a Kotlin SAF picker. The picker accepts a caller-supplied raw binary `ApiSetNamespace` dump, applies a 16-byte–16-MiB size bound, and passes the descriptor to native code. JNI invokes the Rust bootstrap with bounded guest PEB/API-set/stack addresses and reports the resulting PEB, TEB, TLS vector and static-TLS counts. Failed one-shot bootstrap attempts close the runtime session so the UI cannot accidentally reuse it.
+
+The input is deliberately not guessed: `apisetschema.dll` is not accepted as though it were the in-memory PEB namespace blob. A compatible namespace dump from a Windows environment is still required. Thus the Android source bridge is implemented, but end-to-end bootstrap with real namespace data remains unverified. No guest callbacks, DllMain, EXE entry point or game code are invoked. No APK has been packaged. New JNI/Kotlin changes are awaiting fresh CI.
