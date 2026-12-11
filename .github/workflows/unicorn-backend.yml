@@ -53,12 +53,22 @@ jobs:
         with:
           packages: ndk;27.2.12479018
 
+      - name: Configure Android NDK toolchain and bindgen sysroot
+        shell: bash
+        run: |
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          test -f "$TOOLCHAIN/sysroot/usr/include/stdint.h"
+          {
+            echo "ANDROID_NDK_HOME=$NDK"
+            echo "CMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake"
+            echo "ANDROID_ABI=arm64-v8a"
+            echo "ANDROID_PLATFORM=android-26"
+            echo "CC_aarch64_linux_android=$TOOLCHAIN/bin/aarch64-linux-android26-clang"
+            echo "CXX_aarch64_linux_android=$TOOLCHAIN/bin/aarch64-linux-android26-clang++"
+            echo "AR_aarch64_linux_android=$TOOLCHAIN/bin/llvm-ar"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android=--target=aarch64-linux-android26 --sysroot=$TOOLCHAIN/sysroot"
+          } >> "$GITHUB_ENV"
+
       - name: Cross-compile x64 guest CPU for ARM64 Android
-        env:
-          CMAKE_TOOLCHAIN_FILE: ${{ env.ANDROID_NDK_HOME }}/build/cmake/android.toolchain.cmake
-          ANDROID_ABI: arm64-v8a
-          ANDROID_PLATFORM: android-26
-          CC_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
-          CXX_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++
-          AR_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
         run: cargo build --manifest-path cpu/unicorn-backend/Cargo.toml --target aarch64-linux-android --release
