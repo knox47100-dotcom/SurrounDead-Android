@@ -1058,3 +1058,10 @@ A bounded dispatcher code map can now be derived from already mapped PE images. 
 This is a code-map integration milestone only. The interpreter remains a limited x64 subset. The session still lacks a fully initialized Windows process environment and scheduler. PEB/TEB population, dynamic TLS lifecycle, callbacks, DllMain, exception startup path and the EXE entry point remain gated; no game code is being started. The code map duplicates executable bytes, so actual memory feasibility must be profiled against the device before increasing its cap.
 
 Commits: `5807553` (mapped region size API), `6379851` (validated executable-only GuestProgram builder), `114d1ce` (persistent module-set session owns the map). CI for `114d1ce` is pending. Next block: process/thread bootstrap composition—bounded guest stack reservation, TEB/PEB structures and per-thread TLS vector wiring—without invoking guest startup callbacks until all required invariants and import services are implemented.
+
+
+### Coordinated process bootstrap checkpoint — 2026-12-11
+
+Added `translator/src/guest_process.rs` and exported it from the crate. It composes the existing PEB/API-set mapping, TEB/TLS-vector creation, explicit guest stack mapping and x64 thread context into a single fail-closed bootstrap API. It also coordinates thread teardown and prevents destroying a process PEB while guest threads remain. Four tests cover composition, rollback, teardown ordering and invalid stack input.
+
+This is not a Windows process scheduler or executable startup: it is not yet owned by the persistent C ABI/JNI runtime, does not register TLS metadata from the loaded module set, and does not invoke TLS callbacks, DllMain or the EXE entry point. CI for this increment is pending. Next: bridge validated TLS metadata and module identities from the transactional PE loader into the process coordinator, preserving rollback.
