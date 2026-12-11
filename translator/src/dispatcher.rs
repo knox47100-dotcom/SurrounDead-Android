@@ -591,7 +591,7 @@ mod tests {
         let mut huge = GuestMemory::new();
         huge.map(0x1700_0000, MAX_GUEST_EXECUTABLE_BYTES + 1, GuestMemoryAccess::READ_EXECUTE, &[]).unwrap();
         let oversized = GuestLoadedPeImage {
-            guest_base: 0x1700_0000, image_size: (MAX_GUEST_EXECUTABLE_BYTES + 1) as u64,
+            guest_base: 0x1700_0000, image_size: MAX_GUEST_EXECUTABLE_BYTES + 1,
             entry_point: 0x1700_0000, imports_bound: true, normal_import_count: 0,
             delay_import_count: 0, mapped_regions: vec![0x1700_0000],
         };
