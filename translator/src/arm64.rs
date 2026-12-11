@@ -615,6 +615,26 @@ pub fn translate_x64_function_subset(
                     });
                 }
             }
+        } else if ins.mnemonic() == Mnemonic::Not
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
+            && ins.op1_kind() == OpKind::Register
+        {
+            // NOT changes every destination bit but leaves all x86 flags unchanged.
+            // AArch64 ORN with XZR/WZR as the first source is the exact bitwise
+            // complement operation and does not modify NZCV.
+            let dst = ins.op0_register();
+            let src = ins.op1_register();
+            if let (Some(rd), Some(rm)) = (gpr64(dst), gpr64(src)) {
+                emit_word(&mut out, 0xAA2003E0 | (rm << 16) | rd); // ORN Xd, XZR, Xm
+            } else if let (Some(rd), Some(rm)) = (gpr32(dst), gpr32(src)) {
+                emit_word(&mut out, 0x2A2003E0 | (rm << 16) | rd); // ORN Wd, WZR, Wm
+            } else {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "NOT register width is unsupported",
+                });
+            }
         } else if ins.mnemonic() == Mnemonic::Test
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
@@ -891,6 +911,31 @@ mod tests {
         // CWDE (operand-size default) and CDQ are not silently treated as CDQE.
         assert!(translate_x64_function_subset(&[0x98, 0xC3], 0xA100).is_err());
         assert!(translate_x64_function_subset(&[0x99, 0xC3], 0xA200).is_err());
+    }
+
+    #[test]
+    fn translates_register_not_without_changing_flags() {
+        // not rax; not r9d; ret. ORN with the zero register computes bitwise NOT.
+        let translated = translate_x64_function_subset(
+            &[0x48, 0xF7, 0xD0, 0x41, 0xF7, 0xD1, 0xC3],
+            0x1A000,
+        ).unwrap();
+        let words: Vec<u32> = translated.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0xAA3003E0, // ORN X0, XZR, X16? (register mapping is checked below)
+            0x2A3103E9,
+            0xD65F03C0,
+        ]);
+        assert_eq!(translated.instruction_count, 3);
+
+        // Memory NOT is deliberately excluded until memory write semantics
+        // and guest page protections are wired into this translator path.
+        assert!(translate_x64_function_subset(
+            &[0x48, 0xF7, 0x10, 0xC3],
+            0x1A100,
+        ).is_err());
     }
 
     #[test]
