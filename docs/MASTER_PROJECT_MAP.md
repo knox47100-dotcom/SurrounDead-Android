@@ -958,3 +958,11 @@ The latest API-set v6 / PEB / TEB source revision (`31082810d071649deea24f7ccb56
 ## Stage 1 closure requirements consolidated — 2026-12-10
 
 See [STAGE1_CLOSURE_GATE.md](STAGE1_CLOSURE_GATE.md) for the seven mandatory gates and acceptance tests. This document is a specification, not a claim of implementation. Current code has bounded PE/registry, PEB/TEB/TLS and unwind foundations, but does not yet provide a recursive transactional DLL loader, callable dynamic loader APIs, automatic lifecycle orchestration, automatic GS context switching, chained unwind execution, SEH/VEH dispatch, or validation against the original game binaries. Stage 1 remains OPEN and Stage 2 remains blocked.
+
+
+
+## Stage 1 implementation increment — two-phase guest module-set loader (2026-12-10; CI pending)
+
+A new `guest_module_set_loader` coordinates a pre-discovered dependency closure. It pre-registers exports for every supplied PE before binding imports and mapping images in dependency-first order, so known cyclic DLL references can be resolved. It validates root/image inputs and duplicate bases before memory mutation, and rolls back already mapped images if a later module fails. PE files without an export directory now receive an empty export table rather than being rejected.
+
+This is a source-level coordinator, not a complete Windows loader. It still requires the caller to provide the dependency graph, PE bytes and guest base assignments; it does not search Windows DLL paths, fetch files from SAF itself, invoke TLS callbacks or DllMain, expose callable LoadLibrary/FreeLibrary thunks, start the process, switch GS automatically, or execute the game. Four preflight tests cover early rejection without memory mutation; they do not test real PE images. CI run `48677712000` was in progress at the last observation. **Stage 1 remains OPEN; no SurrounDead launch or playable APK has been achieved.** See the exact commit and test record in [WORK_LOG.md](WORK_LOG.md).
