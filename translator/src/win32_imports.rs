@@ -150,8 +150,15 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             _ => return None,
         });
     }
-    if dll == "ntdll.dll" && name == "RtlCompareMemory" {
-        return Some(Win32MemoryService::RtlCompareMemory);
+    if dll == "ntdll.dll" {
+        return Some(match name {
+            "RtlCompareMemory" => Win32MemoryService::RtlCompareMemory,
+            "RtlCopyMemory" => Win32MemoryService::RtlCopyMemory,
+            "RtlMoveMemory" => Win32MemoryService::RtlMoveMemory,
+            "RtlZeroMemory" => Win32MemoryService::RtlZeroMemory,
+            "RtlFillMemory" => Win32MemoryService::RtlFillMemory,
+            _ => return None,
+        });
     }
     None
 }
@@ -200,6 +207,10 @@ mod tests {
             named("ucrtbase.dll", "wcsnlen", 0x130),
             named("ucrtbase.dll", "wcsncmp", 0x138),
             named("ntdll.dll", "RtlCompareMemory", 0x140),
+            named("ntdll.dll", "RtlCopyMemory", 0x148),
+            named("ntdll.dll", "RtlMoveMemory", 0x150),
+            named("ntdll.dll", "RtlZeroMemory", 0x158),
+            named("ntdll.dll", "RtlFillMemory", 0x160),
         ];
         let registry = Win32ImportRegistry::build(&imports).unwrap();
         assert_eq!(registry.bindings().len(), imports.len());
