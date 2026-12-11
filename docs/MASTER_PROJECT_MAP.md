@@ -82,6 +82,14 @@ Paths below are in this repository, on the research branch unless stated otherwi
 
 The function-level x64-to-AArch64 subset now includes `MOVSXD r64, r/m32`: register sources lower to AArch64 `SXTW`, and a bounded base-plus-positive-displacement memory source lowers to `LDRSW`. Tests cover sign extension, extended registers, the memory load encoding, and fail-closed rejection of indexed/negative-displacement forms. This is a narrow instruction-coverage increment only; it does not change runtime readiness or playable-port status. CI validation is required before treating the change as verified.
 
+## Latest Block 4 increment — real executable import audit and CRT services
+
+The main Shipping executable was inspected on-device in bounded reads: PE32+ AMD64, 168,432,128 bytes, 9 sections, and 38 normal import DLL names. The staged report identified 266 KERNEL32 imports, 145 USER32 imports, 122 MSVCP140 imports, 27 VCRUNTIME140 imports, one VCRUNTIME140_1 import, plus graphics/audio/network/system/CRT dependencies. Fourteen delay-load DLL names were found; the device-side script used the wrong delay-descriptor field for function enumeration, so its zero counts are invalid and must not be treated as empty imports. See [SURROUNDEAD_EXECUTABLE_IMPORT_AUDIT.md](SURROUNDEAD_EXECUTABLE_IMPORT_AUDIT.md).
+
+New checked guest services now cover process-heap-backed UCRT `malloc`, `calloc`, `realloc`, `free`, secure bounded `strcpy_s`, `wcscpy_s`, `strcat_s`, and ASCII case-insensitive `_stricmp`, `_wcsicmp`, `_strnicmp`. The API-set CRT contracts and VCRUNTIME aliases route only these implemented symbols; unsupported symbols remain fail-closed. Unit tests were added. The relevant CI run was still pending at the latest check, so do not mark this increment verified yet.
+
+**Block 4 remains open.** The audit does not implement the 122 MSVC C++ decorated exports/imports, full Windows file/process/thread/synchronization/registry/COM/graphics/audio APIs, MSVC exception/SEH runtime, complete real dependency closure, or end-to-end execution of the actual game EXE/DLLs. No game boot or playable APK has been demonstrated.
+
 ## 5. Implementation status — distinguish real code from plans
 
 ### Implemented foundations (not a game runtime)
