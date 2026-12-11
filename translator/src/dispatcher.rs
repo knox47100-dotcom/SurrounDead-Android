@@ -822,6 +822,29 @@ mod tests {
 
     #[cfg(feature = "unicorn-backend")]
     #[test]
+    fn dispatcher_reuses_cached_arm64_translation_for_same_function_bytes() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x6000, vec![0xB8, 0x2A, 0, 0, 0, 0xC3]).unwrap();
+
+        let mut first = thread(0x6000);
+        first.gpr[4] = 0x7FF8;
+        let mut first_memory = stack_memory();
+        first_memory.write_u64(0x7FF8, 0x7000).unwrap();
+        program.run_translated_function_arm64(&mut first, &mut first_memory, 6, 8, 100_000).unwrap();
+        assert_eq!(program.translated_function_cache.borrow().len(), 1);
+
+        let mut second = thread(0x6000);
+        second.gpr[4] = 0x7FF8;
+        let mut second_memory = stack_memory();
+        second_memory.write_u64(0x7FF8, 0x7100).unwrap();
+        program.run_translated_function_arm64(&mut second, &mut second_memory, 6, 8, 100_000).unwrap();
+        assert_eq!(program.translated_function_cache.borrow().len(), 1);
+        assert_eq!(second.gpr[0], 42);
+        assert_eq!(second.rip, 0x7100);
+    }
+
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
     fn dispatcher_executes_translated_internal_branch_and_tail_jump() {
         let mut program = GuestProgram::new();
         // JE -> internal JMP -> RET. All control-flow destinations stay in this function.
