@@ -733,9 +733,33 @@ pub struct RuntimePeLoadSummary {
     pub reserved: u32,
 }
 
+/// C-compatible input record for one file already obtained from the selected
+/// Android game folder. Names are UTF-8 basenames (no path separators).
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RuntimeModuleFile {
+    pub name: *const u8,
+    pub name_length: usize,
+    pub data: *const u8,
+    pub data_length: usize,
+}
+
+/// Summary for a transactional executable + dependency-closure load.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RuntimeModuleSetSummary {
+    pub module_count: u64,
+    pub cycle_edge_count: u64,
+    pub unresolved_module_count: u64,
+    pub total_file_bytes: u64,
+    pub root_entry_point: u64,
+    pub root_image_size: u64,
+}
+
 struct RuntimePeHandle {
     memory: guest_memory::GuestMemory,
     loaded: Vec<guest_pe_loader::GuestLoadedPeRuntime>,
+    module_sets: Vec<guest_module_set_loader::LoadedGuestModuleSet>,
 }
 
 /// Create an isolated guest address space for the JNI bridge.
@@ -746,6 +770,7 @@ pub extern "C" fn surroundead_runtime_create() -> *mut std::ffi::c_void {
         Box::into_raw(Box::new(RuntimePeHandle {
             memory: guest_memory::GuestMemory::new(),
             loaded: Vec::new(),
+            module_sets: Vec::new(),
         })) as *mut std::ffi::c_void
     }) {
         Ok(handle) => handle,
@@ -792,6 +817,93 @@ pub unsafe extern "C" fn surroundead_runtime_load_pe(
             reserved: 0,
         };
         runtime.loaded.push(loaded);
+        std::ptr::write(output, summary);
+        0
+    }));
+    result.unwrap_or(3)
+}
+
+/// Load an executable and a caller-supplied inventory of candidate DLLs as
+/// one rollback-capable dependency closure. The caller (Android SAF layer)
+/// performs bounded file discovery; Rust validates every PE and resolves the
+/// transitive graph before mapping. Missing system DLLs are accepted only when
+/// every import is covered by the checked Win32 bridge allowlist.
+/// Status: 0 success, 1 invalid arguments/limits, 2 discovery or load rejected,
+/// 3 caught panic. This does not invoke TLS/DllMain or the process entry point.
+#[no_mangle]
+pub unsafe extern "C" fn surroundead_runtime_load_module_set(
+    handle: *mut std::ffi::c_void,
+    root_name: *const u8,
+    root_name_length: usize,
+    files: *const RuntimeModuleFile,
+    file_count: usize,
+    output: *mut RuntimeModuleSetSummary,
+) -> i32 {
+    const MAX_MODULES: usize = 256;
+    const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+    const MAX_SET_BYTES: usize = 768 * 1024 * 1024;
+    if handle.is_null() || root_name.is_null() || files.is_null() || output.is_null()
+        || root_name_length == 0 || root_name_length > 260
+        || file_count == 0 || file_count > MAX_MODULES
+    { return 1; }
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let root = match std::str::from_utf8(std::slice::from_raw_parts(root_name, root_name_length)) {
+            Ok(value) if !value.trim().is_empty() => value,
+            _ => return 1,
+        };
+        let inputs = std::slice::from_raw_parts(files, file_count);
+        let mut owned = Vec::<(String, Vec<u8>)>::with_capacity(file_count);
+        let mut total = 0usize;
+        for input in inputs {
+            if input.name.is_null() || input.data.is_null()
+                || input.name_length == 0 || input.name_length > 260
+                || input.data_length < 256 || input.data_length > MAX_FILE_BYTES
+            { return 1; }
+            let name = match std::str::from_utf8(std::slice::from_raw_parts(input.name, input.name_length)) {
+                Ok(value) if !value.trim().is_empty() => value.to_owned(),
+                _ => return 1,
+            };
+            total = match total.checked_add(input.data_length) {
+                Some(value) if value <= MAX_SET_BYTES => value,
+                _ => return 1,
+            };
+            let bytes = std::slice::from_raw_parts(input.data, input.data_length).to_vec();
+            owned.push((name, bytes));
+        }
+
+        let mut graph = guest_dependency_graph::GuestDependencyGraph::new();
+        for (name, bytes) in &owned {
+            if graph.insert_pe_file(name, bytes).is_err() { return 2; }
+        }
+        let sources: Vec<guest_module_set_loader::GuestModuleSource<'_>> = owned.iter()
+            .map(|(name, bytes)| guest_module_set_loader::GuestModuleSource { name, bytes })
+            .collect();
+        let runtime = &mut *(handle as *mut RuntimePeHandle);
+        let (loaded, addresses) = match guest_module_set_loader::load_dependency_closure_auto(
+            &graph, &[root], &sources, &mut runtime.memory, 65_536, 0x0000_0001_0000_0000,
+        ) {
+            Ok(value) => value,
+            Err(_) => return 2,
+        };
+        let root_key = if root.to_ascii_lowercase().ends_with(".exe") {
+            root.to_ascii_lowercase()
+        } else { format!("{}.exe", root.to_ascii_lowercase()) };
+        let root_image = match addresses.iter().find(|item| item.name == root_key) {
+            Some(value) => value,
+            None => return 2,
+        };
+        let root_entry = loaded.modules.iter().find(|item| item.name == root_key)
+            .and_then(|item| item.loaded.image.entry_point)
+            .unwrap_or(0);
+        let summary = RuntimeModuleSetSummary {
+            module_count: loaded.modules.len() as u64,
+            cycle_edge_count: loaded.cycle_edges.len() as u64,
+            unresolved_module_count: graph.plan([root]).map(|p| p.missing_modules.len() as u64).unwrap_or(0),
+            total_file_bytes: total as u64,
+            root_entry_point: root_entry,
+            root_image_size: root_image.image_size,
+        };
+        runtime.module_sets.push(loaded);
         std::ptr::write(output, summary);
         0
     }));
