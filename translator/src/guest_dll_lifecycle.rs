@@ -65,8 +65,16 @@ impl GuestDllLifecycle {
             if self.process_attached.contains(&key) {
                 return Err(GuestDllLifecycleError::DuplicateProcessAttach(key));
             }
-            self.attach_one(&key, registry, tls, tebs, thread, memory, program,
-                GuestTlsCallbackReason::ProcessAttach, 1, instruction_budget)?;
+            if let Err(error) = self.attach_one(&key, registry, tls, tebs, thread, memory, program,
+                GuestTlsCallbackReason::ProcessAttach, 1, instruction_budget) {
+                for loaded in committed.iter().rev() {
+                    if self.detach_one(loaded, registry, tls, tebs, thread, memory, program,
+                        GuestTlsCallbackReason::ProcessDetach, 0, instruction_budget).is_ok() {
+                        self.process_attached.remove(loaded);
+                    }
+                }
+                return Err(error);
+            }
             self.process_attached.insert(key.clone());
             committed.push(key);
         }
@@ -108,8 +116,16 @@ impl GuestDllLifecycle {
             if self.thread_attached.contains(&(key.clone(), thread.thread_id)) {
                 return Err(GuestDllLifecycleError::DuplicateThreadAttach { module: key, thread_id: thread.thread_id });
             }
-            self.attach_one(&key, registry, tls, tebs, thread, memory, program,
-                GuestTlsCallbackReason::ThreadAttach, 2, instruction_budget)?;
+            if let Err(error) = self.attach_one(&key, registry, tls, tebs, thread, memory, program,
+                GuestTlsCallbackReason::ThreadAttach, 2, instruction_budget) {
+                for loaded in committed.iter().rev() {
+                    if self.detach_one(loaded, registry, tls, tebs, thread, memory, program,
+                        GuestTlsCallbackReason::ThreadDetach, 0, instruction_budget).is_ok() {
+                        self.thread_attached.remove(&(loaded.clone(), thread.thread_id));
+                    }
+                }
+                return Err(error);
+            }
             self.thread_attached.insert((key.clone(), thread.thread_id));
             committed.push(key);
         }
@@ -153,7 +169,7 @@ impl GuestDllLifecycle {
         }
         match registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
             reason as u32, reserved, budget, gs)? {
-            Some((stop, false)) => {
+            Some((_stop, false)) => {
                 if has_tls {
                     let _ = tebs.detach_module_tls(base, thread.thread_id, tls, memory);
                 }
@@ -179,7 +195,7 @@ impl GuestDllLifecycle {
         let has_tls = tls.module_tls_index(base).is_some();
         match registry.invoke_entry_point_with_gs_base(name, program, thread, memory,
             reason as u32, reserved, budget, gs)? {
-            Some((stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected { module: name.to_owned(), reason: reason as u32 }),
+            Some((_stop, false)) => return Err(GuestDllLifecycleError::DllMainRejected { module: name.to_owned(), reason: reason as u32 }),
             Some((DispatchStop::ExternalTarget { .. }, true)) | None => {}
             Some((stop, true)) => return Err(GuestDllLifecycleError::UnexpectedDispatchStop { module: name.to_owned(), stop }),
         }
