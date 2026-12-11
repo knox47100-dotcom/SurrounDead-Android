@@ -42,6 +42,24 @@ extern "C" int32_t surroundead_runtime_load_pe(
     void* handle, const uint8_t* data, size_t length, uint64_t guest_base,
     RuntimePeLoadSummary* output);
 extern "C" void surroundead_runtime_destroy(void* handle);
+struct RuntimeModuleFile {
+    const uint8_t* name;
+    size_t name_length;
+    const uint8_t* data;
+    size_t data_length;
+};
+struct RuntimeModuleSetSummary {
+    uint64_t module_count;
+    uint64_t cycle_edge_count;
+    uint64_t unresolved_module_count;
+    uint64_t total_file_bytes;
+    uint64_t root_entry_point;
+    uint64_t root_image_size;
+};
+extern "C" int32_t surroundead_runtime_load_module_set(
+    void* handle, const uint8_t* root_name, size_t root_name_length,
+    const RuntimeModuleFile* files, size_t file_count,
+    RuntimeModuleSetSummary* output);
 
 namespace {
 std::string versionString(uint32_t version) {
@@ -375,6 +393,63 @@ uint32_t u32(const uint8_t* p) {
     return static_cast<uint32_t>(p[0]) | (static_cast<uint32_t>(p[1]) << 8) |
            (static_cast<uint32_t>(p[2]) << 16) | (static_cast<uint32_t>(p[3]) << 24);
 }
+std::string attemptModuleSetLoad(
+    void* runtime, const std::string& rootName,
+    const std::vector<std::string>& names,
+    const std::vector<jint>& descriptors,
+    const std::vector<jlong>& suppliedSizes) {
+    constexpr size_t kMaxModules = 256;
+    constexpr uint64_t kMaxFileBytes = 256ULL * 1024 * 1024;
+    constexpr uint64_t kMaxSetBytes = 768ULL * 1024 * 1024;
+    if (runtime == nullptr) return "ERROR: sesión del runtime no disponible.";
+    if (rootName.empty() || names.empty() || names.size() > kMaxModules ||
+        names.size() != descriptors.size() || names.size() != suppliedSizes.size())
+        return "ERROR: inventario de módulos inválido.";
+    std::vector<std::vector<uint8_t>> contents;
+    contents.reserve(names.size());
+    uint64_t total = 0;
+    for (size_t i = 0; i < names.size(); ++i) {
+        struct stat st{};
+        if (descriptors[i] < 0 || fstat(descriptors[i], &st) != 0)
+            return "ERROR: no se pudo consultar un archivo DLL/EXE.";
+        const uint64_t size = suppliedSizes[i] > 0
+            ? static_cast<uint64_t>(suppliedSizes[i]) : static_cast<uint64_t>(st.st_size);
+        if (size < 256 || size > kMaxFileBytes || total > kMaxSetBytes - size)
+            return "ERROR: límite de tamaño del conjunto PE excedido.";
+        total += size;
+        contents.emplace_back(static_cast<size_t>(size));
+        if (!readExactAt(descriptors[i], contents.back().data(), contents.back().size(), 0))
+            return "ERROR: lectura completa de un módulo fallida.";
+    }
+    std::vector<RuntimeModuleFile> inputs;
+    inputs.reserve(names.size());
+    for (size_t i = 0; i < names.size(); ++i) {
+        inputs.push_back(RuntimeModuleFile{
+            reinterpret_cast<const uint8_t*>(names[i].data()), names[i].size(),
+            contents[i].data(), contents[i].size()});
+    }
+    RuntimeModuleSetSummary summary{};
+    const int32_t status = surroundead_runtime_load_module_set(
+        runtime, reinterpret_cast<const uint8_t*>(rootName.data()), rootName.size(),
+        inputs.data(), inputs.size(), &summary);
+    if (status != 0) {
+        std::ostringstream error;
+        error << "ERROR: el cargador transaccional de módulos rechazó el conjunto (estado "
+              << status << "). No se ejecutó código del juego.";
+        return error.str();
+    }
+    std::ostringstream out;
+    out << "CARGA TRANSACCIONAL DEL CONJUNTO PE/DLL\n"
+        << "Módulos mapeados: " << summary.module_count << "\n"
+        << "Ciclos de dependencias detectados: " << summary.cycle_edge_count << "\n"
+        << "Dependencias externas no incluidas: " << summary.unresolved_module_count << "\n"
+        << "Bytes leídos: " << summary.total_file_bytes << "\n"
+        << "Entry point del EXE: 0x" << std::hex << summary.root_entry_point << "\n"
+        << "Tamaño de imagen raíz: " << std::dec << summary.root_image_size << " bytes\n"
+        << "Estado: CARGADO; EJECUCIÓN AÚN DESHABILITADA.";
+    return out.str();
+}
+
 std::string attemptPeImageLoad(void* runtime, int fd, jlong suppliedSize) {
     struct stat st{};
     if (fd < 0 || fstat(fd, &st) != 0)
@@ -438,5 +513,48 @@ Java_org_surroundead_android_probe_MainActivity_nativeAttemptLoadPe(
     JNIEnv* env, jobject, jlong runtimeHandle, jint fd, jlong fileSize) {
     void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
     const std::string result = attemptPeImageLoad(runtime, fd, fileSize);
+    return env->NewStringUTF(result.c_str());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_org_surroundead_android_probe_MainActivity_nativeLoadModuleSet(
+    JNIEnv* env, jobject, jlong runtimeHandle, jstring rootName,
+    jobjectArray moduleNames, jintArray fileDescriptors, jlongArray fileSizes) {
+    if (rootName == nullptr || moduleNames == nullptr ||
+        fileDescriptors == nullptr || fileSizes == nullptr)
+        return env->NewStringUTF("ERROR: argumentos JNI incompletos.");
+    const jsize count = env->GetArrayLength(moduleNames);
+    if (count <= 0 || count > 256 ||
+        env->GetArrayLength(fileDescriptors) != count ||
+        env->GetArrayLength(fileSizes) != count)
+        return env->NewStringUTF("ERROR: inventario JNI fuera de límites.");
+    const char* rootChars = env->GetStringUTFChars(rootName, nullptr);
+    if (rootChars == nullptr) return env->NewStringUTF("ERROR: no se pudo leer el nombre raíz.");
+    const std::string root(rootChars);
+    env->ReleaseStringUTFChars(rootName, rootChars);
+    std::vector<std::string> names;
+    names.reserve(static_cast<size_t>(count));
+    for (jsize i = 0; i < count; ++i) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(moduleNames, i));
+        if (value == nullptr) return env->NewStringUTF("ERROR: nombre de módulo nulo.");
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        if (chars == nullptr) {
+            env->DeleteLocalRef(value);
+            return env->NewStringUTF("ERROR: no se pudo leer un nombre de módulo.");
+        }
+        names.emplace_back(chars);
+        env->ReleaseStringUTFChars(value, chars);
+        env->DeleteLocalRef(value);
+    }
+    std::vector<jint> fds(static_cast<size_t>(count));
+    std::vector<jlong> sizes(static_cast<size_t>(count));
+    env->GetIntArrayRegion(fileDescriptors, 0, count, fds.data());
+    env->GetLongArrayRegion(fileSizes, 0, count, sizes.data());
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        return env->NewStringUTF("ERROR: no se pudieron leer los descriptores de archivos.");
+    }
+    void* runtime = reinterpret_cast<void*>(static_cast<intptr_t>(runtimeHandle));
+    const std::string result = attemptModuleSetLoad(runtime, root, names, fds, sizes);
     return env->NewStringUTF(result.c_str());
 }
