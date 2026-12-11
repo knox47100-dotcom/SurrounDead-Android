@@ -880,3 +880,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Commit 77c59bdc2846ebd5d42075d3c7d9d20512243703 passed all three source workflows: x64 instruction inspector run 48687539511, native port research run 48687539538 (including host tests and Android ARM64 Rust compilation), and Android/translator run 48687539534 (including JNI library build and Android unit tests).
 - The intermediate Android run for C++ bridge commit f6a5eba9dc028182274608a47ff2f105848d0c73 failed only while resolving junit:junit:4.13.2 because Maven Central returned HTTP 429. The subsequent full Android run for 77c59 passed, so this was a transient dependency-rate-limit failure rather than a source compile/test failure.
 - Latest SAF activity integration commit 1ed06c5931a16d31eede446ce2c5aa2c0fa51480 has passed the Android JNI library build step (including Kotlin compilation). Its Android unit-test step was still in progress at the last check; no final result claimed yet.
+
+
+## 121. Configurable bounded dependency discovery budgets (2026-12-11)
+
+- Added `GuestModuleDiscoveryLimits` and `discover_and_load_guest_modules_with_limits`, allowing the Android integration to choose per-file, aggregate raw-input and module-count ceilings appropriate to a constrained process. The existing API remains source-compatible and delegates to the default limits.
+- Invalid/inconsistent limits are rejected before provider reads; file, aggregate and dependency-name caps are enforced during discovery, before guest memory is modified.
+- Added synthetic tests for oversized roots, aggregate closure overflow, missing-dependency count enforcement, invalid budgets and the no-mapping-on-rejection invariant.
+- Source commits: `b2379d961dcda2f10fe9d607038f5680553abe07`, `f11b8c7e6060f650f2e75392821fc36a6670d16a`.
+- CI has not yet been observed for these commits. This does not connect SAF to Rust or establish a safe device memory target; the current defaults remain generous research ceilings and must not be used as a POCO C71 tuning claim.
+- Next: expose the Rust dependency-closure loader through a persistent runtime handle and feed it only the recursively reachable SAF files, with strict per-file and aggregate limits and no full-folder copy.
