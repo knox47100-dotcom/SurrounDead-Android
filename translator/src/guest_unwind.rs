@@ -196,6 +196,13 @@ impl GuestUnwindRegistry {
     /// This identifies a guest handler address; it does not execute or emulate SEH.
     pub fn language_handler_for_ip(&self, instruction_pointer: u64) -> Option<GuestLanguageHandler> {
         let (module, entry) = self.lookup(instruction_pointer)?;
+        let control_offset = u32::try_from(instruction_pointer.checked_sub(module.image_base)?).ok()?
+            .checked_sub(entry.function.begin_rva)?;
+        // Windows does not invoke a language handler while the instruction
+        // pointer is still in the function prologue.
+        if control_offset <= u32::from(entry.info.prolog_size) {
+            return None;
+        }
         let rva = entry.info.handler_or_chain_rva?;
         let kind = match entry.info.flags & 3 {
             1 => GuestLanguageHandlerKind::Exception,
@@ -643,6 +650,21 @@ mod tests {
             0x1400_0000,
         )));
         assert_eq!(registry.rtl_lookup_function_entry(0x1500_0000), None);
+    }
+
+    #[test]
+    fn language_handler_is_not_exposed_from_inside_the_function_prologue() {
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x8c].copy_from_slice(&[9, 1, 1, 0, 1, 0x50, 0, 0, 0xA0, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        put_u32(&mut pdata, 0, 0x20);
+        put_u32(&mut pdata, 4, 0x60);
+        put_u32(&mut pdata, 8, 0x80);
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module(24, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        assert_eq!(registry.language_handler_for_ip(0x1400_0020), None);
+        assert_eq!(registry.language_handler_for_ip(0x1400_0021), None);
+        assert!(registry.language_handler_for_ip(0x1400_0022).is_some());
     }
 
     #[test]
