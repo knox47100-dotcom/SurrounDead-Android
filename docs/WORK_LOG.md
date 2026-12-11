@@ -826,3 +826,15 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Corrected the test's bounded NUL-terminated ANSI fixture length.
 - Test commit: `9093d021e24aa900b6e34536ca532679337b2078`; fixture correction: `218846841a2020ad018e7c61d68de46730c3ba4f`.
 - These are synthetic registry/guest-memory tests, not calls into SurrounDead binaries. Latest CI status pending.
+
+ 
+## 116. Bounded recursive module discovery provider (2026-12-11)
+
+- Added `guest_module_discovery.rs` with an abstract `GuestModuleFileProvider` boundary suitable for a future Android SAF-backed provider and deterministic host-side fixtures.
+- Discovery starts from the executable, parses normal and delay imports, recursively requests available dependencies, and builds the existing dependency graph before touching guest memory.
+- Missing non-root modules are reported as external dependencies; the existing loader still accepts them only when every import is covered by the explicit Win32 bridge allowlist. Unresolved imports remain fail-closed.
+- Added defensive limits: 256 modules, 256 MiB per PE file and 768 MiB aggregate raw input; module names reject path separators, drive-colon syntax and NUL.
+- On successful discovery, the existing address planner and transactional module-set loader map/relocate/bind the complete discovered closure. This is still an in-memory provider interface, not yet wired to Android SAF and not a complete Windows loader.
+- Added synthetic tests for root discovery, missing-root no-mapping behavior and unsafe module-name rejection.
+- Source commits: `df7726ded8e64bb29fe9eadae489d22cb0ce4e09`, `3a3be6544f3199890f5415bcd92ed61e4111d39f`.
+- CI for the integrated source is running; no passing result claimed yet.
