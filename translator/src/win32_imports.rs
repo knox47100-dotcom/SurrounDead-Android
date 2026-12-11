@@ -138,7 +138,9 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "memmove" => Win32MemoryService::Memmove,
             "memset" => Win32MemoryService::Memset,
             "memcmp" => Win32MemoryService::Memcmp,
+            "memchr" => Win32MemoryService::Memchr,
             "strlen" => Win32MemoryService::Strlen,
+            "strnlen" => Win32MemoryService::Strnlen,
             "strcmp" => Win32MemoryService::Strcmp,
             "strncmp" => Win32MemoryService::Strncmp,
             "wcslen" => Win32MemoryService::Wcslen,
@@ -183,6 +185,8 @@ mod tests {
     fn resolves_bounded_crt_string_and_memory_imports() {
         let imports = [
             named("ucrtbase.dll", "memcmp", 0x100),
+            named("ucrtbase.dll", "memchr", 0x104),
+            named("ucrtbase.dll", "strnlen", 0x106),
             named("msvcrt.dll", "strlen", 0x108),
             named("ucrtbase.dll", "strcmp", 0x110),
             named("ucrtbase.dll", "strncmp", 0x118),
