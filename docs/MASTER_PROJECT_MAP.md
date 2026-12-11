@@ -1250,3 +1250,8 @@ Esto todavía no equivale a la integración completa de las importaciones nativa
 ### Block 5 update — bounded IoStore TOC body reader (2026-12-11)
 
 Commit `11ef57ffcde76df51544be63f95ce58566836811` adds a bounded parser for the mandatory IoStore TOC body tables: chunk IDs, 40-bit chunk offset/length pairs, version 4/5 perfect-hash arrays, compressed-block descriptors, v10 AES-CTR IV skipping, compression method names, optional signature skipping, and opaque directory-index extraction. It validates cursor bounds, chunk ranges, method indices and block sizes. Seven synthetic tests were added. Follow-up work-log commit: `5418e6733d93e79e4e7310ac2f92a7bad38811e7`. **Not yet CI-verified and not tested on SurrounDead files.** Directory index remains opaque; .ucas reading, decryption, decompression, partition handling, chunk metadata and VFS remain future tasks.
+
+
+### Block 5 update — IoStore inventory and container pairing
+
+The read-only Python package inspector now validates the fixed 144-byte header of each discovered .utoc and reports its basic metadata and validation problems. It also lists same-stem .ucas candidates, including partition-style suffixes, without reading payloads. Two regression tests cover valid headers/pairing and truncated headers. Commits: ebde7093d8dd8a8e03e83b5eaa66f5235eedc688 and 4d28edfc4e1a04da8c9e6ad70ba784cd3e4a04ca; work-log commit 6a43c52f88f88c31a7af65b47e019826d68a9deb. CI run 1518 is queued; this is not yet verified. No new real-game inventory has been performed, so IoStore presence remains unknown.
