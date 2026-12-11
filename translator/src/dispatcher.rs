@@ -4,6 +4,7 @@
 //! execute cached ARM64 bytes, resolve Windows imports, or start Unreal.
 
 use crate::guest_memory::{GuestMemory, GuestMemoryError};
+use crate::guest_pe_loader::GuestLoadedPeImage;
 use crate::guest_heap::GuestHeapManager;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::GuestVirtualMemory;
@@ -35,6 +36,27 @@ pub enum ProgramError {
     DuplicateRegion,
     OverlappingRegions,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProgramBuildError {
+    GuestMemory(GuestMemoryError),
+    InvalidImageRange,
+    WritableExecutableRegion,
+    MissingExecutableEntryPoint(u64),
+    ExecutableByteBudgetExceeded,
+    Program(ProgramError),
+}
+
+impl From<GuestMemoryError> for ProgramBuildError {
+    fn from(value: GuestMemoryError) -> Self { Self::GuestMemory(value) }
+}
+impl From<ProgramError> for ProgramBuildError {
+    fn from(value: ProgramError) -> Self { Self::Program(value) }
+}
+
+/// Upper bound for copied interpreter code in one process image. Data and
+/// non-executable mappings are never copied into the dispatcher.
+pub const MAX_GUEST_EXECUTABLE_BYTES: usize = 128 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchStop {
@@ -82,6 +104,54 @@ impl GuestProgram {
 
     pub fn is_empty(&self) -> bool {
         self.regions.is_empty()
+    }
+
+    /// Build an interpreter code map from already validated PE mappings.
+    /// Only read+execute, non-writable regions are copied. Every mapping is
+    /// checked against its owning image range; nonzero entry points must land
+    /// inside an executable region. This does not execute startup code.
+    pub fn from_loaded_images(
+        memory: &GuestMemory,
+        images: &[GuestLoadedPeImage],
+    ) -> Result<Self, ProgramBuildError> {
+        let mut program = Self::new();
+        let mut total_code = 0usize;
+        for image in images {
+            let image_end = image.guest_base.checked_add(image.image_size as u64)
+                .ok_or(ProgramBuildError::InvalidImageRange)?;
+            if image.image_size == 0 || image.entry_point < image.guest_base || image.entry_point >= image_end {
+                return Err(ProgramBuildError::InvalidImageRange);
+            }
+            let mut entry_is_executable = false;
+            for &base in &image.mapped_regions {
+                let size = memory.region_size(base)?;
+                let end = base.checked_add(size as u64).ok_or(ProgramBuildError::InvalidImageRange)?;
+                if size == 0 || base < image.guest_base || end > image_end {
+                    return Err(ProgramBuildError::InvalidImageRange);
+                }
+                let access = memory.access(base)?;
+                if access.execute && access.write {
+                    return Err(ProgramBuildError::WritableExecutableRegion);
+                }
+                if !access.execute { continue; }
+                if !access.read { return Err(ProgramBuildError::GuestMemory(GuestMemoryError::AccessDenied)); }
+                total_code = total_code.checked_add(size)
+                    .filter(|value| *value <= MAX_GUEST_EXECUTABLE_BYTES)
+                    .ok_or(ProgramBuildError::ExecutableByteBudgetExceeded)?;
+                let bytes = memory.read(base, size)?;
+                if image.entry_point >= base && image.entry_point < end {
+                    entry_is_executable = true;
+                }
+                program.add_region(base, bytes)?;
+            }
+            if image.entry_point != 0 && !entry_is_executable {
+                return Err(ProgramBuildError::MissingExecutableEntryPoint(image.entry_point));
+            }
+        }
+        if program.is_empty() {
+            return Err(ProgramBuildError::MissingExecutableEntryPoint(0));
+        }
+        Ok(program)
     }
 
     pub fn add_region(&mut self, start: u64, bytes: Vec<u8>) -> Result<(), ProgramError> {
@@ -463,6 +533,69 @@ mod tests {
         let mut memory = GuestMemory::new();
         memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
         memory
+    }
+
+    #[test]
+    fn builds_code_map_only_from_read_execute_image_regions() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x1400_0000, 0x1000, GuestMemoryAccess::READ_ONLY, &[0x4D; 0x1000]).unwrap();
+        memory.map(0x1400_1000, 0x1000, GuestMemoryAccess::READ_EXECUTE, &[0x90, 0xC3]).unwrap();
+        memory.map(0x1400_2000, 0x1000, GuestMemoryAccess::READ_WRITE, &[0x44; 0x1000]).unwrap();
+        let image = GuestLoadedPeImage {
+            guest_base: 0x1400_0000,
+            image_size: 0x3000,
+            entry_point: 0x1400_1000,
+            imports_bound: true,
+            normal_import_count: 0,
+            delay_import_count: 0,
+            mapped_regions: vec![0x1400_0000, 0x1400_1000, 0x1400_2000],
+        };
+        let program = GuestProgram::from_loaded_images(&memory, &[image]).unwrap();
+        assert_eq!(program.len(), 1);
+        assert!(program.region_for(0x1400_1000).is_some());
+        assert!(program.region_for(0x1400_0000).is_none());
+        assert!(program.region_for(0x1400_2000).is_none());
+    }
+
+    #[test]
+    fn code_map_rejects_entry_points_outside_executable_regions() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x1500_0000, 0x1000, GuestMemoryAccess::READ_ONLY, &[0; 0x1000]).unwrap();
+        memory.map(0x1500_1000, 0x1000, GuestMemoryAccess::READ_EXECUTE, &[0x90; 0x1000]).unwrap();
+        let image = GuestLoadedPeImage {
+            guest_base: 0x1500_0000,
+            image_size: 0x2000,
+            entry_point: 0x1500_0008,
+            imports_bound: true,
+            normal_import_count: 0,
+            delay_import_count: 0,
+            mapped_regions: vec![0x1500_0000, 0x1500_1000],
+        };
+        assert_eq!(
+            GuestProgram::from_loaded_images(&memory, &[image]),
+            Err(ProgramBuildError::MissingExecutableEntryPoint(0x1500_0008)),
+        );
+    }
+
+    #[test]
+    fn code_map_rejects_image_range_escape_and_executable_budget_overrun() {
+        let mut memory = GuestMemory::new();
+        memory.map(0x1600_0000, 0x1000, GuestMemoryAccess::READ_EXECUTE, &[0x90; 0x1000]).unwrap();
+        let escaped = GuestLoadedPeImage {
+            guest_base: 0x1600_1000, image_size: 0x1000, entry_point: 0x1600_1000,
+            imports_bound: true, normal_import_count: 0, delay_import_count: 0,
+            mapped_regions: vec![0x1600_0000],
+        };
+        assert!(matches!(GuestProgram::from_loaded_images(&memory, &[escaped]), Err(ProgramBuildError::InvalidImageRange)));
+
+        let mut huge = GuestMemory::new();
+        huge.map(0x1700_0000, MAX_GUEST_EXECUTABLE_BYTES + 1, GuestMemoryAccess::READ_EXECUTE, &[]).unwrap();
+        let oversized = GuestLoadedPeImage {
+            guest_base: 0x1700_0000, image_size: (MAX_GUEST_EXECUTABLE_BYTES + 1) as u64,
+            entry_point: 0x1700_0000, imports_bound: true, normal_import_count: 0,
+            delay_import_count: 0, mapped_regions: vec![0x1700_0000],
+        };
+        assert_eq!(GuestProgram::from_loaded_images(&huge, &[oversized]), Err(ProgramBuildError::ExecutableByteBudgetExceeded));
     }
 
     #[test]
