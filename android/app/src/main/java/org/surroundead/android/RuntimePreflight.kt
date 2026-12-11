@@ -18,7 +18,8 @@ object RuntimePreflight {
     private const val MAX_IMPORTS = 8192
     private const val MAX_DESCRIPTORS = 4096
     private const val MAX_STRING = 512
-    private const val MAX_THUNK_COUNT = 65536
+    private const val MAX_THUNK_COUNT = 16384
+    private const val MAX_TOTAL_SYMBOLS_PER_MODULE = 65536
     private const val MAX_READ = 1024 * 1024
 
     data class Import(val name: String, val symbols: List<String>, val ordinals: List<Int>)
@@ -197,6 +198,7 @@ object RuntimePreflight {
                 val descriptorBytes = if (delay) 32L else 20L
                 val countLimit = minOf(tableSize / descriptorBytes, MAX_DESCRIPTORS.toLong()).toInt()
                 val result = ArrayList<Import>()
+                var totalSymbols = 0
                 var terminated = false
                 for (index in 0 until countLimit) {
                     val d = rvaOffset(tableRva + index * descriptorBytes)
@@ -226,6 +228,8 @@ object RuntimePreflight {
                         thunkIndex++
                     }
                     require(thunkIndex < MAX_THUNK_COUNT) { "Tabla thunk no terminada o demasiado grande." }
+                    totalSymbols = Math.addExact(totalSymbols, thunkIndex)
+                    require(totalSymbols <= MAX_TOTAL_SYMBOLS_PER_MODULE) { "Demasiados símbolos importados en un módulo." }
                     result += Import(dllName, symbolNames, ordinalValues)
                     require(result.size <= MAX_IMPORTS) { "Demasiadas DLL importadas." }
                 }
@@ -251,16 +255,17 @@ object RuntimePreflight {
         }
         appendLine()
         appendLine("CIERRE DE DEPENDENCIAS ALCANZABLE")
-        result.modules.forEach { module ->
+        result.modules.take(128).forEach { module ->
             appendLine("${module.path}: imports=${module.imports.size}, delay=${module.delayImports.size}")
-            (module.imports + module.delayImports).forEach { dependency ->
+            (module.imports + module.delayImports).take(64).forEach { dependency ->
                 appendLine("  ${dependency.name}: ${dependency.symbols.size} names, ${dependency.ordinals.size} ordinals")
-                dependency.symbols.take(80).forEach { appendLine("    $it") }
-                if (dependency.symbols.size > 80) appendLine("    ... nombres truncados")
-                dependency.ordinals.take(40).forEach { appendLine("    ordinal #$it") }
-                if (dependency.ordinals.size > 40) appendLine("    ... ordinales truncados")
+                dependency.symbols.take(20).forEach { appendLine("    $it") }
+                if (dependency.symbols.size > 20) appendLine("    ... nombres truncados")
+                dependency.ordinals.take(10).forEach { appendLine("    ordinal #$it") }
+                if (dependency.ordinals.size > 10) appendLine("    ... ordinales truncados")
             }
         }
+        if (result.modules.size > 128) appendLine("... módulos omitidos por límite de informe")
         appendLine()
         appendLine("DLL NO ENCONTRADAS EN LA CARPETA (${result.unresolved.size})")
         result.unresolved.take(300).forEach { (from, dependency) -> appendLine("$from -> $dependency") }
