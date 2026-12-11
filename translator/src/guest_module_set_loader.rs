@@ -168,7 +168,7 @@ mod tests {
         let graph = GuestDependencyGraph::new();
         let mut memory = GuestMemory::new();
         let result = load_dependency_closure(&graph, &["game.exe"], &[], &mut memory, 1000);
-        assert_eq!(result, Err(GuestModuleSetLoadError::MissingRoot("game.exe".into())));
+        assert!(matches!(result, Err(GuestModuleSetLoadError::MissingRoot(name)) if name == "game.exe"));
         assert_eq!(memory.region_count(), 0);
     }
 
@@ -179,7 +179,7 @@ mod tests {
         graph.insert("engine.dll", std::iter::empty::<&str>()).unwrap();
         let mut memory = GuestMemory::new();
         let result = load_dependency_closure(&graph, &["game.exe"], &[], &mut memory, 1000);
-        assert_eq!(result, Err(GuestModuleSetLoadError::MissingImage("engine.dll".into())));
+        assert!(matches!(result, Err(GuestModuleSetLoadError::MissingImage(name)) if name == "engine.dll"));
         assert_eq!(memory.region_count(), 0);
     }
 
@@ -194,7 +194,7 @@ mod tests {
         ];
         let mut memory = GuestMemory::new();
         let result = load_dependency_closure(&graph, &["game.exe"], &files, &mut memory, 1000);
-        assert_eq!(result, Err(GuestModuleSetLoadError::DuplicateImage("game.exe".into())));
+        assert!(matches!(result, Err(GuestModuleSetLoadError::DuplicateImage(name)) if name == "game.exe"));
         assert_eq!(memory.region_count(), 0);
     }
 
@@ -210,7 +210,7 @@ mod tests {
         ];
         let mut memory = GuestMemory::new();
         let result = load_dependency_closure(&graph, &["game.exe"], &files, &mut memory, 1000);
-        assert_eq!(result, Err(GuestModuleSetLoadError::DuplicateBase(0x1_4000_0000)));
+        assert!(matches!(result, Err(GuestModuleSetLoadError::DuplicateBase(base)) if base == 0x1_4000_0000));
         assert_eq!(memory.region_count(), 0);
     }
 }
