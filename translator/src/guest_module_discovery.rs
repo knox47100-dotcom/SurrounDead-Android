@@ -185,7 +185,14 @@ mod tests {
     }
 
     fn minimal_pe() -> Vec<u8> {
-        let mut b = vec![0u8; 0x400];
+        minimal_pe_at(0x1_4000_0000, None)
+    }
+
+    /// Synthetic PE with an optional import descriptor containing an empty
+    /// thunk table. This exercises recursive DLL discovery without depending
+    /// on export fixtures or pretending to resolve any Windows API.
+    fn minimal_pe_at(image_base: u64, dependency: Option<&str>) -> Vec<u8> {
+        let mut b = vec![0u8; if dependency.is_some() { 0x600 } else { 0x400 }];
         b[0..2].copy_from_slice(b"MZ");
         b[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
         b[0x80..0x84].copy_from_slice(b"PE\0\0");
@@ -195,7 +202,7 @@ mod tests {
         let o = 0x98;
         b[o..o+2].copy_from_slice(&0x20bu16.to_le_bytes());
         b[o+16..o+20].copy_from_slice(&0x1000u32.to_le_bytes());
-        b[o+24..o+32].copy_from_slice(&0x1_4000_0000u64.to_le_bytes());
+        b[o+24..o+32].copy_from_slice(&image_base.to_le_bytes());
         b[o+32..o+36].copy_from_slice(&0x1000u32.to_le_bytes());
         b[o+36..o+40].copy_from_slice(&0x200u32.to_le_bytes());
         b[o+56..o+60].copy_from_slice(&0x2000u32.to_le_bytes());
@@ -205,10 +212,23 @@ mod tests {
         b[sec..sec+5].copy_from_slice(b".text");
         b[sec+8..sec+12].copy_from_slice(&0x1000u32.to_le_bytes());
         b[sec+12..sec+16].copy_from_slice(&0x1000u32.to_le_bytes());
-        b[sec+16..sec+20].copy_from_slice(&0x200u32.to_le_bytes());
+        b[sec+16..sec+20].copy_from_slice(&(if dependency.is_some() { 0x400u32 } else { 0x200u32 }).to_le_bytes());
         b[sec+20..sec+24].copy_from_slice(&0x200u32.to_le_bytes());
         b[sec+36..sec+40].copy_from_slice(&0x6000_0020u32.to_le_bytes());
         b[0x200..0x202].copy_from_slice(&[0x90,0xC3]);
+        if let Some(dll) = dependency {
+            // IMAGE_DIRECTORY_ENTRY_IMPORT -> RVA 0x1100, 40-byte table.
+            b[o+112+8..o+112+12].copy_from_slice(&0x1100u32.to_le_bytes());
+            b[o+112+12..o+112+16].copy_from_slice(&40u32.to_le_bytes());
+            // One descriptor; the following zero descriptor terminates it.
+            b[0x300..0x304].copy_from_slice(&0x1180u32.to_le_bytes());
+            b[0x30c..0x310].copy_from_slice(&0x1140u32.to_le_bytes());
+            b[0x310..0x314].copy_from_slice(&0x11a0u32.to_le_bytes());
+            let name = dll.as_bytes();
+            b[0x340..0x340+name.len()].copy_from_slice(name);
+            b[0x340+name.len()] = 0;
+            // Empty lookup/IAT tables are valid terminated tables.
+        }
         b
     }
 
@@ -225,6 +245,29 @@ mod tests {
         assert!(result.unresolved_external_modules.is_empty());
         assert_eq!(result.total_file_bytes, 0x400);
         assert!(!result.addresses.is_empty());
+    }
+
+    #[test]
+    fn recursively_discovers_and_maps_a_two_level_dll_closure() {
+        let mut provider = FixtureProvider {
+            files: BTreeMap::from([
+                ("game.exe".to_owned(), minimal_pe_at(0x1_4000_0000, Some("first.dll"))),
+                ("first.dll".to_owned(), minimal_pe_at(0x1_5000_0000, Some("second.dll"))),
+                ("second.dll".to_owned(), minimal_pe_at(0x1_6000_0000, None)),
+            ]),
+            requests: BTreeMap::new(),
+        };
+        let mut memory = GuestMemory::new();
+        let result = discover_and_load_guest_modules(
+            &mut provider, "game.exe", &mut memory, 64, DEFAULT_GUEST_MODULE_BASE,
+        ).unwrap();
+
+        assert_eq!(result.loaded.load_order, vec!["second.dll", "first.dll", "game.exe"]);
+        assert!(result.unresolved_external_modules.is_empty());
+        assert_eq!(result.addresses.len(), 3);
+        assert_eq!(result.loaded.modules.len(), 3);
+        assert_eq!(provider.requests.get("first.dll"), Some(&1));
+        assert_eq!(provider.requests.get("second.dll"), Some(&1));
     }
 
     #[test]
