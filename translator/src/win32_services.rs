@@ -9,6 +9,7 @@ use crate::guest_stack::GuestStackError;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
 use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
+use crate::guest_unwind::GuestUnwindRegistry;
 use std::collections::BTreeMap;
 
 pub const MAX_MEMORY_SERVICE_BYTES: usize = 16 * 1024 * 1024;
@@ -148,6 +149,8 @@ pub enum Win32MemoryService {
     GetModuleHandleA,
     GetModuleHandleW,
     GetProcAddress,
+    /// ntdll!RtlLookupFunctionEntry using the process registered guest .pdata tables.
+    RtlLookupFunctionEntry,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -167,6 +170,7 @@ pub enum ServiceError {
     GuestHeap(GuestHeapError),
     HeapManagerRequired,
     DllRegistryRequired,
+    UnwindRegistryRequired,
 }
 
 impl From<GuestMemoryError> for ServiceError {
@@ -239,7 +243,7 @@ impl Win32MemoryServices {
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, None, None, None)
+        self.dispatch_call_inner(bridge_address, thread, memory, None, None, None, None)
     }
 
     pub fn dispatch_call_with_virtual_memory(
@@ -249,7 +253,7 @@ impl Win32MemoryServices {
         memory: &mut GuestMemory,
         virtual_memory: &mut GuestVirtualMemory,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), None, None)
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), None, None, None)
     }
 
     pub fn dispatch_call_with_runtime(
@@ -260,15 +264,27 @@ impl Win32MemoryServices {
         virtual_memory: &mut GuestVirtualMemory,
         heaps: &mut GuestHeapManager,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps), None)
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps), None, None)
     }
 
     pub fn dispatch_call_with_dll_registry(&self, bridge_address: u64, thread: &mut GuestThreadContext, memory: &mut GuestMemory, registry: &GuestDllRegistry) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, None, None, Some(registry))
+        self.dispatch_call_inner(bridge_address, thread, memory, None, None, Some(registry), None)
     }
 
     pub fn dispatch_call_with_runtime_and_dll_registry(&self, bridge_address: u64, thread: &mut GuestThreadContext, memory: &mut GuestMemory, virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager, registry: &GuestDllRegistry) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps), Some(registry))
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps), Some(registry), None)
+    }
+
+    /// Dispatch ntdll!RtlLookupFunctionEntry against the same unwind registry
+    /// populated transactionally by the PE module-set loader.
+    pub fn dispatch_call_with_unwind_registry(
+        &self,
+        bridge_address: u64,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        unwind: &GuestUnwindRegistry,
+    ) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, None, None, None, Some(unwind))
     }
 
     fn dispatch_call_inner(
@@ -279,6 +295,7 @@ impl Win32MemoryServices {
         mut virtual_memory: Option<&mut GuestVirtualMemory>,
         mut heaps: Option<&mut GuestHeapManager>,
         dll_registry: Option<&GuestDllRegistry>,
+        unwind_registry: Option<&GuestUnwindRegistry>,
     ) -> Result<(), ServiceError> {
         let service = *self
             .bridges
@@ -296,7 +313,21 @@ impl Win32MemoryServices {
         let destination = thread.gpr[1]; // RCX
         let second = thread.gpr[2]; // RDX
         let third = thread.gpr[8]; // R8
+        let mut output_rdx = None;
         let return_value = match service {
+            Win32MemoryService::RtlLookupFunctionEntry => {
+                let registry = unwind_registry.ok_or(ServiceError::UnwindRegistryRequired)?;
+                match registry.rtl_lookup_function_entry_address(destination) {
+                    Some((function_entry, image_base)) => {
+                        if second != 0 {
+                            memory.write_u64(second, image_base)?;
+                        }
+                        output_rdx = Some(image_base);
+                        Some(function_entry)
+                    }
+                    None => Some(0),
+                }
+            }
             Win32MemoryService::Memset => {
                 let length = checked_length(third)?;
                 if length != 0 {
@@ -1048,6 +1079,7 @@ impl Win32MemoryServices {
 
         thread.stack = next_stack;
         thread.gpr[4] = next_stack.rsp;
+        if let Some(value) = output_rdx { thread.gpr[2] = value; }
         thread.rip = return_address;
         if let Some(value) = return_value {
             thread.gpr[0] = value;
