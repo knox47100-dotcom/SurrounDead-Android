@@ -89,4 +89,33 @@ class PakDirectoryIndexProbeTest {
         val extra = bytes + byteArrayOf(0)
         assertNull(PakDirectoryIndexProbe.parse(extra, sha(extra)))
     }
+
+    private fun encodedUncompressedEntry(offset: Long, size: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        int32(out, (1 shl 31) or (1 shl 30))
+        out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(offset.toInt()).array())
+        out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(size.toInt()).array())
+        return out.toByteArray()
+    }
+
+    @Test
+    fun auditsDirectoryOffsetsAgainstEncodedEntryRecords() {
+        val bytes = fixture(secondOffset = 12)
+        val encoded = encodedUncompressedEntry(100, 32) + encodedUncompressedEntry(200, 64)
+        val parsed = PakDirectoryIndexProbe.parse(bytes, sha(bytes),
+            expectedEncodedEntriesSize = encoded.size, expectedEntryCount = 2,
+            encodedEntries = encoded, compressionMethodCount = 0, expectedArchiveSize = 10_000)
+        assertNotNull(parsed)
+        assertEquals(listOf(0, 12), parsed!!.sampleEntryRefs.map { it.encodedOffset })
+        assertEquals(listOf("Content/a.uasset", "Content/b.uexp"), parsed.sampleEntryRefs.map { it.path })
+    }
+
+    @Test
+    fun rejectsDirectoryEntryWhoseEncodedRecordIsMalformed() {
+        val bytes = fixture(secondOffset = 12)
+        val encoded = encodedUncompressedEntry(100, 32) + byteArrayOf(1, 2, 3, 4)
+        assertNull(PakDirectoryIndexProbe.parse(bytes, sha(bytes),
+            expectedEncodedEntriesSize = encoded.size, expectedEntryCount = 2,
+            encodedEntries = encoded, compressionMethodCount = 0, expectedArchiveSize = 10_000))
+    }
 }
