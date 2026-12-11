@@ -786,6 +786,11 @@ mod tests {
         assert_ne!(pointer, 0);
         assert_eq!(memory.read(pointer, 32), Ok(vec![0; 32]));
 
+        // Each intercepted call gets a fresh return slot on the guest stack.
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
+
         // realloc(pointer, 64) preserves the original block contents.
         memory.write(pointer, &[0x5a; 8]).unwrap();
         cpu.gpr[1] = pointer;
@@ -797,10 +802,16 @@ mod tests {
         assert_eq!(memory.read(grown, 8), Ok(vec![0x5a; 8]));
 
         // free(pointer) is void and accepts NULL.
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x3456).unwrap();
         cpu.gpr[1] = grown;
         cpu.rip = BRIDGE + 32;
         services.dispatch_call_with_runtime(BRIDGE + 32, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
         assert_eq!(heaps.heap_count(), 1);
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x4567).unwrap();
         cpu.gpr[1] = 0;
         cpu.rip = BRIDGE + 32;
         services.dispatch_call_with_runtime(BRIDGE + 32, &mut cpu, &mut memory, &mut vm, &mut heaps).unwrap();
@@ -826,6 +837,9 @@ mod tests {
         assert_eq!(memory.read(0x9000, 9), Ok(b"Hi there\0".to_vec()));
 
         // Insufficient capacity returns ERANGE and clears the destination.
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x2345).unwrap();
         cpu.gpr[1] = 0x9000;
         cpu.gpr[2] = 4;
         cpu.gpr[8] = 0x9100;
@@ -834,6 +848,9 @@ mod tests {
         assert_eq!(cpu.gpr[0], 34);
         assert_eq!(memory.read(0x9000, 1), Ok(vec![0]));
 
+        cpu.stack.set_rsp(0x7ff8).unwrap();
+        cpu.gpr[4] = 0x7ff8;
+        memory.write_u64(0x7ff8, 0x3456).unwrap();
         memory.write(0x9000, b"AbC\0").unwrap();
         memory.write(0x9100, b"aBc\0").unwrap();
         cpu.gpr[1] = 0x9000;
