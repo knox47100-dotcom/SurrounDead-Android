@@ -124,6 +124,9 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "HeapFree" => Win32MemoryService::HeapFree,
             "HeapReAlloc" => Win32MemoryService::HeapReAlloc,
             "HeapSize" => Win32MemoryService::HeapSize,
+            "GetModuleHandleA" => Win32MemoryService::GetModuleHandleA,
+            "GetModuleHandleW" => Win32MemoryService::GetModuleHandleW,
+            "GetProcAddress" => Win32MemoryService::GetProcAddress,
             _ => return None,
         });
     }
