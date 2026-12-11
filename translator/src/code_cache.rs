@@ -383,4 +383,37 @@ mod tests {
         let mut cache = CodeCache::default();
         assert_eq!(cache.insert(block(0x2000, &[1], &[4])), Ok(1));
     }
+    fn translated(code: &[u8], instruction_count: usize) -> crate::arm64::Translation {
+        crate::arm64::Translation { code: code.to_vec(), instruction_count }
+    }
+
+    #[test]
+    fn translated_function_cache_requires_exact_source_and_replaces_stale_code() {
+        let mut cache = TranslatedFunctionCache::new();
+        let source = [0xB8, 0x2A, 0, 0, 0, 0xC3];
+        assert!(cache.insert(0x4000, &source, translated(&[1, 2, 3, 4], 2)));
+        assert_eq!(cache.len(), 1);
+        assert_eq!(cache.total_code_bytes(), 4);
+        assert_eq!(cache.get(0x4000, &source).unwrap().instruction_count, 2);
+
+        let changed = [0xB8, 0x2B, 0, 0, 0, 0xC3];
+        assert!(cache.get(0x4000, &changed).is_none());
+        assert!(cache.insert(0x4000, &changed, translated(&[5, 6, 7, 8, 9, 10, 11, 12], 2)));
+        assert_eq!(cache.total_code_bytes(), 8);
+        assert_eq!(cache.get(0x4000, &changed).unwrap().code, [5, 6, 7, 8, 9, 10, 11, 12]);
+    }
+
+    #[test]
+    fn translated_function_cache_is_bounded_and_invalidates_intersections() {
+        let mut cache = TranslatedFunctionCache::new();
+        cache.max_entries = 2;
+        assert!(cache.insert(0x1000, &[0x90, 0xC3], translated(&[0, 0, 0, 0], 2)));
+        assert!(cache.insert(0x2000, &[0x90, 0xC3], translated(&[1, 0, 0, 0], 2)));
+        assert!(cache.insert(0x3000, &[0x90, 0xC3], translated(&[2, 0, 0, 0], 2)));
+        assert!(cache.get(0x1000, &[0x90, 0xC3]).is_none());
+        assert!(cache.get(0x2000, &[0x90, 0xC3]).is_some());
+        assert_eq!(cache.invalidate_range(0x2FFF, 0x3001), Ok(1));
+        assert!(cache.get(0x3000, &[0x90, 0xC3]).is_none());
+    }
+
 }
