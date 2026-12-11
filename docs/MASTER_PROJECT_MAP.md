@@ -1122,3 +1122,8 @@ The bounded interpreter now includes SHL, SHR and SAR for 8/16/32/64-bit GPR and
 The interpreter now supports XCHG and CMPXCHG on the implemented register/memory widths, and a restricted LOCK prefix on supported memory RMW instructions (ADD/SUB/AND/OR/XOR/XCHG/CMPXCHG). Register state is staged before commit; memory writes are checked before flags/RIP/register state is committed. Commit pair: `b4f3719804d47ebeeb9b490877bd7ea157431a47`, `7c15cab94d0c0c5e4be5d0f12d43e0f12725a601`.
 
 The current interpreter is single-threaded. Its mutable-memory access gives serialized behavior in this path only; a parallel guest scheduler requires a proper shared atomic backend. CI for the first atomic commit is pending. Step 1 remains open: SIMD state/instructions and architectural exception delivery/SEH are absent, along with broader ISA coverage.
+
+
+### CPU backend feasibility gate — Step 1
+
+A research checkpoint identified Unicorn Engine as a potential complete x86-64 CPU core for an ARM64 Android host: upstream advertises x86-64 guest support, Android platform support, and NDK builds including `arm64-v8a`. Its upstream license is GPLv2, while this repository currently uses MIT. Unicorn is only a CPU emulator; Windows userland APIs, DLL lifecycle, process services and game integration would still remain outside the CPU core. Do not integrate it or change project licensing without explicit owner approval. Upstream references are recorded in WORK_LOG.md. Step 1 remains open; the custom interpreter is still a limited subset.
