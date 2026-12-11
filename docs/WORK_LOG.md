@@ -1135,3 +1135,18 @@ Do not claim that an isolated instruction increment proves whole-program executi
 The current hand-written interpreter cannot honestly be declared a complete x86-64 CPU: it implements a bounded subset and rejects unsupported opcodes. Research found Unicorn Engine as a possible CPU-core replacement/integration candidate: its upstream project lists x86-64 among supported guest architectures, confirms Android as a supported platform, and documents Android NDK cross-builds for arm64-v8a. Upstream also states Unicorn is GPLv2. Its FAQ describes it as a CPU emulator, not a Windows userland/runtime; syscalls still need an OS/service layer. Sources: upstream README https://github.com/unicorn-engine/unicorn, Android build instructions https://github.com/unicorn-engine/unicorn/blob/master/docs/COMPILE.md, FAQ https://github.com/unicorn-engine/unicorn/blob/master/docs/FAQ.md.
 
 This creates a material licensing choice because this repository currently uses MIT licensing. Do not vendor/link Unicorn or change the app's licensing without explicit project-owner approval. A permissively licensed complete x86-64 backend has not yet been established. The current implementation continues as a custom bounded interpreter while this choice is unresolved. Step 1 is not complete.
+
+
+
+### Step 1 architecture decision — isolated Unicorn backend scaffold (2026-12-11)
+
+The user approved the recommended architecture: use Unicorn as the x86-64 CPU core while keeping the project's Windows/PE/Unreal compatibility runtime as a separate layer. The first implementation slice is committed on the research branch:
+
+- `7bd54945f099be3e0d3fe853727b2453d419af64`: added `cpu/unicorn-backend/Cargo.toml`, a separate GPL-2.0-only crate pinned to `unicorn-engine = 2.1.5` with only the x86 architecture feature.
+- `f6c20cba282a757bf9761bd41cb4f388aad58ab8`: added a bounded x86-64 CPU adapter exposing explicit guest memory mappings, register access, and instruction-count-limited execution. The adapter rejects writable+executable mappings and unbounded execution requests. Synthetic tests cover MOV/ADD execution, GPR result/RIP, W^X rejection and zero-instruction rejection.
+- `94dadb429b154d7eec4f3e0a18de97a641f03b94`: added component-boundary and license notes.
+- `a4103ac19c434e1e2eae1a850794a51b88e29b38`: added a dedicated host CI workflow for the isolated backend.
+
+**Important:** this is a separate CPU-backend experiment, not yet connected to the Android app or the MIT translator/runtime. The repository's main MIT license has not been changed. The Unicorn component is marked GPL-2.0-only; any future combined binary/APK or shared-library distribution must undergo a proper license/packaging review. Do not assume that placing code in a separate crate alone resolves combined-distribution obligations.
+
+The host CI workflow must pass before this scaffold is treated as validated. Android ARM64 cross-compilation, integration with `GuestMemory`/`GuestThreadContext`, Windows exception and syscall/service bridges, and a real SurrounDead executable test are still open. Unicorn does not implement Windows APIs or Unreal Engine services. Step 1 remains OPEN.
