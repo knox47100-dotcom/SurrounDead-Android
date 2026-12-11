@@ -392,6 +392,66 @@ mod tests {
         bytes
     }
 
+    fn fixture_pe_with_tls(preferred_base: u64) -> Vec<u8> {
+        let mut bytes = fixture_pe(preferred_base);
+        let optional = 0x98;
+        // IMAGE_DIRECTORY_ENTRY_TLS (index 9), RVA 0x1100, size 40.
+        let tls_directory = optional + 112 + 9 * 8;
+        bytes[tls_directory..tls_directory + 4].copy_from_slice(&0x1100u32.to_le_bytes());
+        bytes[tls_directory + 4..tls_directory + 8].copy_from_slice(&40u32.to_le_bytes());
+        // IMAGE_TLS_DIRECTORY64 in the mapped image at RVA 0x1100.
+        let directory = 0x300;
+        bytes[directory..directory + 8].copy_from_slice(&(preferred_base + 0x1180).to_le_bytes());
+        bytes[directory + 8..directory + 16].copy_from_slice(&(preferred_base + 0x1184).to_le_bytes());
+        bytes[directory + 16..directory + 24].copy_from_slice(&(preferred_base + 0x1190).to_le_bytes());
+        bytes[directory + 24..directory + 32].copy_from_slice(&0u64.to_le_bytes());
+        bytes[directory + 32..directory + 36].copy_from_slice(&4u32.to_le_bytes());
+        bytes[0x380..0x384].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
+        bytes
+    }
+
+    #[test]
+    fn module_set_retains_relocated_static_tls_template_and_stable_identity() {
+        let mut graph = GuestDependencyGraph::new();
+        graph.insert("game.exe", std::iter::empty::<&str>()).unwrap();
+        let image = fixture_pe_with_tls(0x1_4000_0000);
+        let files = [GuestModuleFile {
+            name: "game.exe", bytes: &image, guest_base: 0x1_4000_0000,
+        }];
+        let mut memory = GuestMemory::new();
+        let loaded = load_dependency_closure(
+            &graph, &["game.exe"], &files, &mut memory, 1024,
+        ).unwrap();
+        let module = &loaded.modules[0];
+        assert_eq!(module.module_id, 1);
+        let template = module.tls_template.as_ref().unwrap();
+        assert_eq!(template.tls_index, 1);
+        assert_eq!(template.index_slot_rva, Some(0x1190));
+        assert_eq!(template.initial_data, [0x11, 0x22, 0x33, 0x44, 0, 0, 0, 0]);
+        assert!(template.callback_addresses.is_empty());
+        unload_dependency_closure(loaded, &mut memory).unwrap();
+        assert_eq!(memory.region_count(), 0);
+    }
+
+    #[test]
+    fn malformed_tls_metadata_is_rejected_before_any_module_mapping() {
+        let mut graph = GuestDependencyGraph::new();
+        graph.insert("game.exe", std::iter::empty::<&str>()).unwrap();
+        let mut image = fixture_pe(0x1_4000_0000);
+        let tls_directory = 0x98 + 112 + 9 * 8;
+        image[tls_directory..tls_directory + 4].copy_from_slice(&0x1100u32.to_le_bytes());
+        image[tls_directory + 4..tls_directory + 8].copy_from_slice(&8u32.to_le_bytes());
+        let files = [GuestModuleFile {
+            name: "game.exe", bytes: &image, guest_base: 0x1_4000_0000,
+        }];
+        let mut memory = GuestMemory::new();
+        let result = load_dependency_closure(
+            &graph, &["game.exe"], &files, &mut memory, 1024,
+        );
+        assert!(matches!(result, Err(GuestModuleSetLoadError::Tls(_))));
+        assert_eq!(memory.region_count(), 0);
+    }
+
     #[test]
     fn rejects_unknown_root_before_touching_guest_memory() {
         let graph = GuestDependencyGraph::new();
