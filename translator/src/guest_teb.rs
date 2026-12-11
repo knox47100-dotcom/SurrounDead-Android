@@ -312,7 +312,7 @@ mod tests {
         let mut manager = GuestTebManager::new(0x7150_0000, 4);
         manager.create_thread(6, 2, 0x9000, 0x8000, &mut memory).unwrap();
         let mut thread = GuestThreadContext {
-            gpr: [0; 16], rip: 0x1000, rflags: 2, last_error: 123,
+            gpr: [0; 16], rip: 0x1000, rflags: 2, ymm: [[0; 32]; 16], mxcsr: 0x1F80, fs_base: 0, gs_base: 0, last_error: 123,
             process_id: 2, thread_id: 6,
             stack: GuestStack::new(0x8000, 0x1000, 0x9000).unwrap(),
             state: ThreadState::Running, exit_code: None,
