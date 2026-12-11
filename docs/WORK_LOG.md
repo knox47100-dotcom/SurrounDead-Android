@@ -1575,3 +1575,13 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Run 48824825508: la misma suite detuvo el flujo Android antes de Gradle/JNI por ese mismo test fallido; por tanto no hubo build JNI ni pruebas Android en ese run.
 - Los siete tests IoStore, incluidos los dos fixtures corregidos, aparecen PASS en ambos jobs.
 - El defecto de ntdll fue corregido después en cbf75ec4fe67b6853da1c383069285eb3af2834b. Esa revisión aún no tiene CI asociado visible; no se declara validada la corrección ni el build JNI.
+
+
+## 2026-12-11 — guest RtlVirtualUnwind ABI connection
+
+- Added the ntdll!RtlVirtualUnwind import mapping and a Win32 service path using the process GuestUnwindRegistry.
+- The bridge reads the x64 stack arguments (fifth argument CONTEXT*, sixth argument EstablisherFrame*), serializes the Windows SDK x64 CONTEXT layout explicitly, applies the currently supported guest unwind operations, writes the recovered integer/XMM state back to guest memory, and returns the guest language-handler address only for the requested handler type.
+- The x64 CONTEXT offsets are based on the Microsoft CONTEXT (x86 64-bit) definition, not the host Rust struct layout. The service verifies that the supplied ImageBase and RUNTIME_FUNCTION guest pointer match the registered guest .pdata record.
+- Added a focused regression test for the x64 CONTEXT register offsets, stack arguments, caller RIP/RSP restoration, and establisher-frame output; added import-resolver coverage.
+- Commit series: 1fa2bfd, f7c9ae8, 1365240, 2c32ffe, 333241f, 8de936c, edf154d.
+- Important limits remain: epilogue/prologue-specific Windows unwinder behavior and ContextPointers are not implemented; the supplied HistoryTable is not consumed; this does not dispatch SEH or MSVC C++ handlers. Existing unwind op coverage is partial. CI for this exact change must pass before the ABI bridge is considered validated, and Block 4 remains open.
