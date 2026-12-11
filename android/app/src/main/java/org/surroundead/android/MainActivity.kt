@@ -195,7 +195,7 @@ class MainActivity : Activity() {
         val status = panel()
         status.addView(label("ESTADO DEL PROYECTO", 11f, ACCENT, true))
         status.addView(label("La aplicación de investigación está funcionando", 17f, TEXT, true), spaced(8, 4))
-        status.addView(label("Esta versión prepara el inventario de módulos y dependencias del juego. Todavía no ejecuta código Windows ni inicia una partida.", 13f, MUTED, false), spaced(4, 0))
+        status.addView(label("Esta versión prepara módulos PE y permite un intento experimental y limitado del entry point x64. Todavía no ofrece compatibilidad completa con Windows ni inicia una partida jugable.", 13f, MUTED, false), spaced(4, 0))
         status.addView(pill("Archivos originales: acceso de solo lectura", ACCENT), spaced(14, 0))
         pageHost.addView(status, spaced(0, 14))
 
