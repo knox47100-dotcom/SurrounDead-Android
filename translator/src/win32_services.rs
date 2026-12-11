@@ -222,10 +222,16 @@ impl Win32MemoryServices {
             Win32MemoryService::Memchr => {
                 let length = checked_length(third)?;
                 let needle = second as u8;
-                let bytes = memory.read(destination, length)?;
-                Some(bytes.iter().position(|byte| *byte == needle)
-                    .map(|offset| destination.saturating_add(offset as u64))
-                    .unwrap_or(0))
+                let mut found = 0;
+                for offset in 0..length {
+                    let address = destination.checked_add(offset as u64)
+                        .ok_or(ServiceError::LengthLimitExceeded)?;
+                    if memory.read(address, 1)?[0] == needle {
+                        found = address;
+                        break;
+                    }
+                }
+                Some(found)
             }
             Win32MemoryService::Memcmp => {
                 let length = checked_length(third)?;
@@ -649,12 +655,12 @@ mod tests {
         services.register(BRIDGE + 40, Win32MemoryService::Memchr).unwrap();
         services.register(BRIDGE + 41, Win32MemoryService::Strnlen).unwrap();
         let mut memory = stack_memory();
-        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, b"abc\0xyzz").unwrap();
+        memory.map(0x9000, 3, GuestMemoryAccess::READ_WRITE, b"abc").unwrap();
         let mut cpu = thread();
 
         cpu.gpr[1] = 0x9000;
         cpu.gpr[2] = b'c' as u64;
-        cpu.gpr[8] = 3;
+        cpu.gpr[8] = 8; // Match occurs before the unmapped tail.
         services.dispatch_call(BRIDGE + 40, &mut cpu, &mut memory).unwrap();
         assert_eq!(cpu.gpr[0], 0x9002);
 
