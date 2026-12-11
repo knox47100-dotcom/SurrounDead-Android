@@ -12,12 +12,18 @@ use crate::guest_memory::GuestMemory;
 use crate::guest_teb::{GuestTebError, GuestTebManager};
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::GuestVirtualMemory;
+use crate::guest_unwind::{GuestUnwindError, GuestUnwindRegistry, GuestVirtualUnwindResult};
 use crate::win32_services::Win32MemoryServices;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GuestExecutionError {
     Teb(GuestTebError),
     Dispatch(DispatchError),
+    Unwind(GuestUnwindError),
+}
+
+impl From<GuestUnwindError> for GuestExecutionError {
+    fn from(value: GuestUnwindError) -> Self { Self::Unwind(value) }
 }
 
 impl From<GuestTebError> for GuestExecutionError {
@@ -28,6 +34,16 @@ impl From<GuestTebError> for GuestExecutionError {
 /// TEB. LastErrorValue is synchronized even when dispatch returns an error,
 /// because a bridged service may have updated it before a later instruction
 /// faults.
+/// Perform one supervisor-managed Windows x64 virtual unwind for the active
+/// guest thread using the registry retained by LoadedGuestModuleSet.
+pub fn unwind_guest_thread_with_registry(
+    thread: &mut GuestThreadContext,
+    memory: &GuestMemory,
+    unwind: &GuestUnwindRegistry,
+) -> Result<GuestVirtualUnwindResult, GuestExecutionError> {
+    Ok(unwind.rtl_virtual_unwind(thread, memory)?)
+}
+
 pub fn run_guest_thread(
     program: &GuestProgram,
     thread: &mut GuestThreadContext,
@@ -98,6 +114,31 @@ mod tests {
             stack: GuestStack::new(0x8000, 0x1000, 0x8ff8).unwrap(),
             state: ThreadState::Running, exit_code: None,
         }
+    }
+
+    #[test]
+    fn execution_layer_consumes_loaded_unwind_registry() {
+        use crate::guest_memory::GuestMemoryAccess;
+        use crate::guest_unwind::GuestUnwindRegistry;
+        let mut image = vec![0u8; 0x200];
+        image[0x80..0x84].copy_from_slice(&[1, 0, 0, 0]);
+        let mut pdata = vec![0u8; 12];
+        pdata[0..4].copy_from_slice(&0x20u32.to_le_bytes());
+        pdata[4..8].copy_from_slice(&0x60u32.to_le_bytes());
+        pdata[8..12].copy_from_slice(&0x80u32.to_le_bytes());
+        let mut unwind = GuestUnwindRegistry::new();
+        unwind.register_module(77, 0x1400_0000, &image, &pdata, 8, 16).unwrap();
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x1000, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x8000, 0x1500_0000).unwrap();
+        let mut cpu = thread(77);
+        cpu.rip = 0x1400_0030;
+        cpu.gpr[4] = 0x8000;
+        cpu.stack.set_rsp(0x8000).unwrap();
+        let result = unwind_guest_thread_with_registry(&mut cpu, &memory, &unwind).unwrap();
+        assert_eq!(result.return_address, 0x1500_0000);
+        assert_eq!(cpu.rip, 0x1500_0000);
+        assert_eq!(cpu.gpr[4], 0x8008);
     }
 
     #[test]
