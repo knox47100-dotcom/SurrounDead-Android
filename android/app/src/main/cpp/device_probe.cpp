@@ -698,10 +698,10 @@ Java_org_surroundead_android_probe_MainActivity_nativeResumeProcess(
         return env->NewStringUTF(error.str().c_str());
     }
     std::ostringstream out;
-    out << "REANUDACIÓN DEL HILO INVITADO\\n"
-        << "Instrucciones ejecutadas: " << summary.steps << "\\n"
-        << "RIP: 0x" << std::hex << summary.guest_rip << "\\n"
-        << "RSP: 0x" << summary.guest_rsp << "\\n";
+    out << "REANUDACIÓN DEL HILO INVITADO\n"
+        << "Instrucciones ejecutadas: " << summary.steps << "\n"
+        << "RIP: 0x" << std::hex << summary.guest_rip << "\n"
+        << "RSP: 0x" << summary.guest_rsp << "\n";
     switch (summary.stop_kind) {
         case 2: out << "Detenido en una llamada externa no implementada. El juego NO ha arrancado."; break;
         case 3: out << "El código terminó sin volver al marcador. El juego NO ha arrancado."; break;
