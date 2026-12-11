@@ -754,3 +754,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Failed attach attempts release the current module's TLS allocation; previously committed modules are rolled back in reverse order on a best-effort basis. Lifecycle state is only removed when rollback succeeds.
 - Explicit limitations: caller must supply the dependency order and an already-created guest TEB/thread; this is not a complete Windows loader lock, does not implement re-entrancy or concurrent loader serialization, and rollback errors are not yet accumulated separately. Dynamic LoadLibrary still needs to connect to this coordinator and the mapping loader.
 - Source commits: `9f7edd8bfbfbf582e5cae87a77e16271586da6f6`, `d325aeaa73edcdb8553096d730dda6d3f5b86ba6`, and rollback follow-up pending CI. Stage 1 remains OPEN.
+
+
+## 108. Lifecycle coordinator tests and rollback hardening (2026-12-10)
+
+- Added synthetic tests for dependency-order process attach/reverse detach state and thread attach/detach state, including rejection of thread attach before process attach.
+- Hardened process/thread attach failure handling: previously committed modules are now unwound in reverse order on a later attach failure; successful rollback removes the matching lifecycle state.
+- These tests exercise coordinator bookkeeping with modules that have no TLS template or DllMain entrypoint. They do not yet prove callback execution order against real PE DLLs, loader-lock behavior, re-entrancy, or dynamic LoadLibrary integration.
+- Source commits: `3797693a5e265073b0d9bc4b3c32d065ee6841cc`, `3f6fb8300bc78c440c503b644dc3c4c09fda5778`, `39092ae11d6a641180f3eb19a90dbd43fe858eda`, and `b51747a55914c5c2f07fcbe7af3b8558bd08cf13`. CI pending. Stage 1 remains OPEN.
