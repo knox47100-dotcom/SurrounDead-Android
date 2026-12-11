@@ -1219,3 +1219,13 @@ Validation on current branch HEAD `a6f3df2326d2e3a3a24e692257a0b551b94ecf07`:
 This completes the integration block for *loading and retaining the discovered PE/DLL module set*; it does **not** complete Windows process startup or prove the real game's dependency closure. No original SurrounDead executable was present for an end-to-end test. No game code was executed and no playable APK was produced.
 
 Anti-duplication: do not recreate the SAF scanner, descriptor bridge, JNI module-set call, Rust dependency graph, automatic address planner, transactional module-set loader, or persistent handle as separate tasks. Next block is process startup + ordered DLL/TLS attach + bounded initial-thread dispatch, using existing components.
+
+### Guest process bootstrap and Android API-set bridge — verified checkpoint (2026-12-11)
+
+A re-audit confirms this block is already implemented and must not be rebuilt:
+- Rust C ABI validates and consumes a caller-supplied API-set v6 namespace, creates the guest PEB, initial TEB, TLS vector, stack and thread context, registers retained static-TLS templates, and attaches their initial-thread blocks.
+- Android JNI validates the namespace before consuming the one-shot bootstrap, then calls the Rust bootstrap. Kotlin reads the selected document through a bounded stream (16 bytes–16 MiB) and exposes the picker.
+- The bootstrap is structural only: it does not invoke TLS callbacks, DLL_PROCESS_ATTACH/DllMain, or the EXE entry point. No real Windows API-set dump or SurrounDead startup has been validated.
+- CI for branch HEAD `008082213718bd25f96fdbc7b94f0e095c9f8f7d`: Android JNI build and translator tests, run `48792185422`, PASS.
+
+Next implementation block: integrate the retained module set with ordered DLL process attach (TLS callbacks then DllMain), then bounded initial-thread entry-point dispatch. Fail closed on unsupported instructions/imports; synthetic end-to-end tests are required before calling startup functional. No playable APK is produced by this checkpoint.
