@@ -1004,3 +1004,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - The first executable-map CI run for `114d1ce` found a test-only Rust type mismatch: `GuestLoadedPeImage.image_size` is `usize`, but one oversized-budget fixture supplied `u64`. Production code compiled for Android ARM64; host tests stopped at this fixture compile error.
 - Corrected the fixture in commit `2fd8d2cf744e830650ad6148166be720e2c25940`. Fresh push CI is running for the corrected revision; do not count this block as validated until host tests, ARM64 compile and Android JNI tests complete successfully.
+
+
+### 2026-12-11 — coordinated guest process and initial-thread bootstrap
+
+- Commits `846b3058cb525c5e8ea574295da3529c4103f09e`, `cb2877a1607cd7ad69074d50b5f26a7d8f246f69`, and `cfad58ec545ab807217ec9dbbafcd8cb3a7c41fa`: added and exported `guest_process.rs`, a process-level coordinator over the existing PEB, TEB, TLS, guest stack and `GuestThreadContext` modules.
+- The coordinator validates/maps an API-set-backed PEB, maps an explicit bounded guest stack, creates the TEB and TLS vector, publishes the process PEB pointer into the TEB, and creates the architectural thread context. Failed TEB/PEB attachment rolls back the stack/TEB mappings. Thread teardown releases TLS attachments, TEB/vector and stack; process teardown is rejected while its threads remain.
+- Added four focused tests: complete PEB/TEB/stack/thread composition and API-set readback; rollback when TEB allocation collides; process teardown gating plus complete cleanup; and invalid stack rejection without partial mapping.
+- The module is data/bootstrap orchestration only. It does not schedule host threads, invoke TLS callbacks or DllMain, call the EXE entry point, or imply a functioning Windows process. It is not yet connected to the persistent C ABI runtime handle or Android JNI path.
+- CI for the new module has not yet completed. The prior commit `450d70862cbc72a7747c6ee22671f97f0b3c81ce` has Android/translator run `48706718270`: ARM64 research tests passed; Android SDK installation was still in progress at last inspection. A fresh CI run is required for the process-bootstrap commits.
+- Next block: connect the module-set's validated PE TLS metadata and per-module identities into this coordinator without re-parsing or guessing file bytes; preserve rollback across module registration and thread attachment. Do not enable guest startup callbacks yet.
