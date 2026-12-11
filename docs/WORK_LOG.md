@@ -1128,3 +1128,10 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Step 1 remains OPEN: no XMM/YMM architectural state or SIMD execution, no complete atomic instruction family, and no architectural exception dispatch/SEH integration.
 
 - CI finding and correction: the first atomic test run showed the implementation and new XCHG/CMPXCHG tests passed, but two older/new LOCK assertions still expected all LOCK forms to be rejected. The invalid register-destination LOCK encoding is rejected by iced-x86 as `InvalidInstruction`; the valid memory LOCK ADD now expects successful serialized RMW. Commit `633d98e9722595f71137dc285db067640f64f517` updates those expectations. Fresh CI is required.
+
+
+### Step 1 architecture decision research — full CPU core feasibility (2026-12-11)
+
+The current hand-written interpreter cannot honestly be declared a complete x86-64 CPU: it implements a bounded subset and rejects unsupported opcodes. Research found Unicorn Engine as a possible CPU-core replacement/integration candidate: its upstream project lists x86-64 among supported guest architectures, confirms Android as a supported platform, and documents Android NDK cross-builds for arm64-v8a. Upstream also states Unicorn is GPLv2. Its FAQ describes it as a CPU emulator, not a Windows userland/runtime; syscalls still need an OS/service layer. Sources: upstream README https://github.com/unicorn-engine/unicorn, Android build instructions https://github.com/unicorn-engine/unicorn/blob/master/docs/COMPILE.md, FAQ https://github.com/unicorn-engine/unicorn/blob/master/docs/FAQ.md.
+
+This creates a material licensing choice because this repository currently uses MIT licensing. Do not vendor/link Unicorn or change the app's licensing without explicit project-owner approval. A permissively licensed complete x86-64 backend has not yet been established. The current implementation continues as a custom bounded interpreter while this choice is unresolved. Step 1 is not complete.
