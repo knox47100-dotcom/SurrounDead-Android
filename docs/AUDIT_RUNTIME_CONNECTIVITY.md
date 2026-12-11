@@ -60,3 +60,25 @@ La allowlist CRT puede ocultar el problema para los nombres concretos que interc
 
 ### Estado
 Hallazgo estático confirmado por el camino de llamadas. No se modificó código del bloque 4/5. Requiere integración por el propietario del cargador y pruebas Rust/CI.
+
+
+## Tercer hallazgo: GetModuleHandle(NULL) no devuelve el ejecutable principal
+
+Archivos auditados:
+- `translator/src/guest_dll_registry.rs`: `get_module_handle_a_from_guest` y `get_module_handle_w_from_guest` leen la cadena antes de consultar el registro; los lectores `read_guest_ansi_z` y `read_guest_utf16_z` rechazan explícitamente el puntero cero.
+- `translator/src/win32_services.rs`: el dispatch de `GetModuleHandleA/W` pasa el primer argumento directamente a esos métodos y convierte `InvalidGuestModuleString` en retorno cero con `last_error = 87`.
+
+### Comportamiento esperado
+En Windows, un argumento `lpModuleName == NULL` en `GetModuleHandleA` o `GetModuleHandleW` solicita el módulo usado para crear el proceso; en este runtime debe ser la base invitada del EXE principal.
+
+### Comportamiento actual
+El puntero nulo se trata como una cadena inválida. El servicio devuelve cero y establece error 87, por lo que el programa invitado no puede obtener el HMODULE del ejecutable mediante el uso estándar de la API.
+
+### Corrección propuesta para el propietario del bloque 4
+1. Hacer que la capa de servicio distinga el argumento nulo del puntero a una cadena vacía.
+2. Proporcionar al servicio la identidad/base del módulo EXE principal del proceso; no inferirla del primer módulo del registro, porque el orden de carga es dependency-first.
+3. Para `NULL`, devolver esa base invitada; para nombres no nulos, conservar la búsqueda existente.
+4. Añadir pruebas A y W para puntero nulo, nombre válido, nombre inexistente y cadena vacía no nula.
+
+### Estado
+Hallazgo estático confirmado siguiendo el dispatch completo. No se modificaron `guest_dll_registry.rs` ni `win32_services.rs` para respetar el trabajo del bloque 4. No se ejecutaron pruebas ni CI para este hallazgo.
