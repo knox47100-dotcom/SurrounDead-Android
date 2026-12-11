@@ -1656,3 +1656,13 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - CI for the commits below must pass before this task is marked validated.
 - Commits: `8cd95439bc53eb48791bf4fdac675eac023cd16b` (parser), `9b408f911a68b11e2ab22d58960da340609c6017` (tests).
 - Next: inspect and implement a bounded FPakEntry metadata decoder only against verified version-11 serialization rules; do not infer record layout from offsets alone.
+
+
+### 2026-12-11 — complete import-closure preflight before guest mapping
+
+- Commit `ae34d800eb20bd3c9d79fb3f4bfda2e84a5f7583` introduced preflight resolution for every module's normal and delay-load imports after all supplied DLL export tables are registered, but before the first guest image is mapped.
+- Commit `af0a57f4d9b9076604bc9b2c8f1bd459ba999061` extracted the per-module check and added tests for a supported Win32 service, an unresolved MSVC C++ exception import, and a symbol supplied by a registered guest DLL.
+- Commit `d4c8605fbb018392257f5f1ffc2219b01e6fe62b` corrected the test export-table value types and removed a duplicate import declaration.
+- The preflight follows the loader's existing resolution precedence: checked Win32 bridge first, then exports from the supplied guest DLL closure. It does not create stubs, resolve API-set contracts that are not already represented by the current loader, implement missing MSVC runtime exports, or prove that the original game dependency set is complete.
+- Push CI for `d4c8605f`: Android JNI/translator tests, native ARM64 research checks, and x64 inspector checks were all **queued** at the time of this entry. No tests are claimed passed.
+- This is an earlier-failure/transaction-safety improvement, not proof of game startup. Next: obtain completed CI evidence, then extend the exception runtime beyond metadata parsing into a real bounded dispatch contract without faking guest handler execution.
