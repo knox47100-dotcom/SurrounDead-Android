@@ -1729,3 +1729,6 @@ This closes an API wiring gap only. The dispatcher still executes its bounded in
 - Regression tests cover negative imm8 (-1) and positive imm32 (0x12345678), including exact emitted instruction words.
 - This extends the previously implemented register PUSH/POP and LEAVE/RET forms. It does not yet implement memory PUSH/POP, a full x64 ABI, or execution of generated ARM64 code.
 - Validation: source changes and tests are committed; CI status must be checked independently. No test pass is claimed here.
+
+
+- Follow-up commit `67b2b66b7a18ff3fb247cfac58cc1d6ebab4183c` removes an unnecessary limitation in `RET imm16`: the full x86 16-bit cleanup range is now represented by up to two AArch64 ADD-immediate instructions (high shifted part and low part). A regression test covers the maximum immediate, including the additional 8-byte return-address pop. This is still bounded instruction lowering, not full guest execution.
