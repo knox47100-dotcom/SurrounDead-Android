@@ -216,6 +216,55 @@ impl GuestProgram {
         self.run_internal(thread, memory, instruction_budget, Some(services), None, None, None)
     }
 
+    /// Begin the PE executable's process entry point using the Windows x64 call frame.
+    ///
+    /// Unlike DllMain, the EXE entry point receives no DLL notification arguments.
+    /// The guest context is intentionally retained at the first unresolved external
+    /// target or at the instruction-budget boundary so a later service/CPU backend can
+    /// resume it. An actual return is identified only by the private return sentinel.
+    /// This is a bounded interpreter path, not proof that a full Windows process can start.
+    pub fn run_executable_entry_point(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        entry_point: u64,
+        instruction_budget: u64,
+        gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
+        let original = thread.clone();
+        if instruction_budget == 0 || original.gpr[4] & 0xF != 0 {
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        // Windows x64 function entry: 32-byte shadow space and RSP == 8 mod 16.
+        let entry_rsp = original.gpr[4].checked_sub(0x28)
+            .ok_or(DispatchError::InvalidCallbackStack)?;
+        let stack_end = original.stack.end()
+            .map_err(|_| DispatchError::InvalidCallbackStack)?;
+        if entry_rsp < original.stack.base || entry_rsp.checked_add(0x28)
+            .filter(|end| *end <= stack_end).is_none() {
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        memory.write_u64(entry_rsp, RETURN_SENTINEL)?;
+        if thread.write_gpr_value(4, entry_rsp, 64).is_err() {
+            *thread = original;
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        // PE EXE startup is not DllMain: do not pass hModule/reason/reserved.
+        thread.gpr[1] = 0;
+        thread.gpr[2] = 0;
+        thread.gpr[8] = 0;
+        thread.gpr[9] = 0;
+        thread.rip = entry_point;
+        match self.run_internal(thread, memory, instruction_budget, None, None, None, Some(gs_base)) {
+            Ok(stop) => Ok(stop),
+            Err(error) => {
+                *thread = original;
+                Err(error)
+            }
+        }
+    }
+
     /// Invoke a guest TLS callback with the Windows x64 callback ABI.
     /// RCX=module base, RDX=reason, R8=reserved; a guest sentinel detects RET.
     /// Invoke a TLS callback without a GS base (legacy bounded entry point).
@@ -704,6 +753,36 @@ mod tests {
         memory.write_u64(cpu.gpr[0], 0x1122_3344_5566_7788).unwrap();
         assert_eq!(memory.read_u64(cpu.gpr[0]), Ok(0x1122_3344_5566_7788));
     }
+    #[test]
+    fn starts_executable_entry_with_windows_x64_frame_and_detects_return() {
+        let mut program = GuestProgram::new();
+        program.add_region(0x6800, vec![0xB8, 0x2A, 0, 0, 0, 0xC3]).unwrap(); // mov eax,42; ret
+        let mut cpu = thread(0x2000);
+        let mut memory = stack_memory();
+        let stop = program.run_executable_entry_point(&mut cpu, &mut memory, 0x6800, 8, 0x9000).unwrap();
+        assert_eq!(stop, DispatchStop::ExternalTarget { target: 0xFFFF_FFFF_FFFF_FFF0, steps: 2 });
+        assert_eq!(cpu.rip, 0xFFFF_FFFF_FFFF_FFF0);
+        assert_eq!(cpu.gpr[4], 0x7FD8);
+        assert_eq!(cpu.gpr[0], 42);
+        assert_eq!(cpu.gpr[1], 0);
+        assert_eq!(memory.read_u64(0x7FD8), Ok(0xFFFF_FFFF_FFFF_FFF0));
+    }
+
+    #[test]
+    fn executable_entry_yields_at_unresolved_import_without_faking_success() {
+        let mut program = GuestProgram::new();
+        // call qword ptr [rip+0x0]; ret. The IAT target is deliberately external.
+        program.add_region(0x6900, vec![0xFF, 0x15, 0, 0, 0, 0, 0xC3]).unwrap();
+        let mut memory = stack_memory();
+        const IMPORT: u64 = 0xFFFF_0000_0000_0100;
+        memory.map(0x6906, 8, GuestMemoryAccess::READ_ONLY, &IMPORT.to_le_bytes()).unwrap();
+        let mut cpu = thread(0x2000);
+        let stop = program.run_executable_entry_point(&mut cpu, &mut memory, 0x6900, 8, 0x9000).unwrap();
+        assert_eq!(stop, DispatchStop::ExternalTarget { target: IMPORT, steps: 1 });
+        assert_eq!(cpu.rip, IMPORT);
+        assert_eq!(cpu.gpr[4], 0x7FD0);
+    }
+
     #[test]
     fn reports_external_targets_without_calling_them() {
         let mut program = GuestProgram::new();
