@@ -1277,8 +1277,8 @@ mod android_ffi_tests {
         }, 2);
         let runtime = unsafe { &*(handle as *mut RuntimePeHandle) };
         assert!(runtime.process_runtime.is_none());
-        assert_eq!(runtime.memory.region_size(0x3000_0000), None);
-        assert_eq!(runtime.memory.region_size(0x3200_0000), None);
+        assert_eq!(runtime.memory.region_size(0x3000_0000), Err(guest_memory::GuestMemoryError::UnmappedAddress));
+        assert_eq!(runtime.memory.region_size(0x3200_0000), Err(guest_memory::GuestMemoryError::UnmappedAddress));
         unsafe { surroundead_runtime_destroy(handle); }
     }
 
