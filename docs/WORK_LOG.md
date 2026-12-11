@@ -926,3 +926,14 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added regression cases for zero, one, signed minimum, 32-bit truncation, 64-bit wraparound, invalid widths, and preservation of IF/DF.
 - This is a semantic helper for the interpreter/runtime; it is not yet wired into the x64 interpreter or translator. No CI run was returned for this commit at the time of this log entry, so treat it as unverified until tests/formatting and Android ARM64 compile complete.
 - Next single task: integrate NEG into the bounded interpreter's arithmetic execution path using this tested flag helper, or reject it explicitly if its operand forms exceed the interpreter's checked memory/register model.
+
+
+### 2026-12-11 — integrate x64 NEG into checked interpreter
+
+- Commit: 8e87e57e685cd1bddc3b975b5edc9d9191c6a7a4.
+- Added register and memory forms of x64 NEG to the single-step guest interpreter, using the existing width-aware x64 NEG flag helper.
+- Register writes follow x86 width rules (including 32-bit zero-extension and preservation of upper bits for 8-bit writes). Memory forms use checked GuestMemory reads/writes; flags and RIP are committed only after a successful memory write.
+- Added regression tests for RAX, R9D signed-minimum overflow, AL upper-bit preservation/zero result, writable memory, and read-only write-fault rollback.
+- Workflow lookup immediately after commit returned no run yet. Treat as **not CI-validated** until host tests, ARM64 compilation, and Android tests complete.
+- This is a stronger integration milestone than the standalone flag helper, but still a small interpreter subset. It does not enable arbitrary game code, SIMD, atomics, exceptions, full Windows APIs, Unreal, Pak/VFS, rendering/audio/input, or game startup. Stage 1 remains OPEN.
+- Next task: use the interpreter/dispatcher boundary to define a coherent executable module entry path with bounded code-region mapping and import-call handoff; do not claim game launch until the real EXE/DLLs are available and the path is tested against them.
