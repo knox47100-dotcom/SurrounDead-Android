@@ -195,6 +195,63 @@ impl GuestTlsManager {
         Ok(true)
     }
 
+    /// Register a complete module-set TLS batch atomically.
+    ///
+    /// Every module ID, template size and image index slot is validated before
+    /// the first guest-memory write. Previous index values are retained so an
+    /// unexpected write failure can restore the already touched slots.
+    pub fn register_modules_batch(
+        &mut self,
+        modules: &[(u64, u64, TlsThreadTemplate)],
+        memory: &mut GuestMemory,
+    ) -> Result<(), GuestTlsError> {
+        if self.modules.len().saturating_add(modules.len()) > self.max_modules {
+            return Err(GuestTlsError::BlockTooLarge);
+        }
+        let mut ids = std::collections::BTreeSet::new();
+        let mut slots = Vec::with_capacity(modules.len());
+        for (module_id, image_base, template) in modules {
+            if self.modules.contains_key(module_id) || !ids.insert(*module_id) {
+                return Err(GuestTlsError::DuplicateModule(*module_id));
+            }
+            if template.initial_data.len() > MAX_GUEST_TLS_BLOCK_BYTES {
+                return Err(GuestTlsError::BlockTooLarge);
+            }
+            if let Some(slot_rva) = template.index_slot_rva {
+                let slot = image_base.checked_add(u64::from(slot_rva))
+                    .ok_or(GuestTlsError::AddressOverflow)?;
+                memory.check_read(slot, 4)?;
+                memory.check_write(slot, 4)?;
+                slots.push(Some((slot, memory.read_u32(slot)?)));
+            } else {
+                slots.push(None);
+            }
+        }
+
+        let mut written = 0usize;
+        for ((_, _, template), slot) in modules.iter().zip(slots.iter()) {
+            if let Some((address, _)) = slot {
+                if let Err(error) = memory.write_u32(*address, template.tls_index) {
+                    for prior in (0..written).rev() {
+                        if let Some((restore_address, old_value)) = slots[prior] {
+                            let _ = memory.write_u32(restore_address, old_value);
+                        }
+                    }
+                    return Err(GuestTlsError::Memory(error));
+                }
+            }
+            written += 1;
+        }
+
+        for (module_id, image_base, template) in modules {
+            self.modules.insert(*module_id, GuestTlsModule {
+                image_base: *image_base,
+                template: template.clone(),
+            });
+        }
+        Ok(())
+    }
+
     /// Register a parsed TLS template and commit its module index to the loaded
     /// image. The image slot must already be mapped writable in GuestMemory.
     pub fn register_module(
@@ -380,6 +437,45 @@ mod tests {
         assert_eq!(tls.register_module(1, image_base, template(9, &[1], &[]), &mut memory),
             Err(GuestTlsError::Memory(GuestMemoryError::AccessDenied)));
         assert_eq!(tls.module_count(), 0);
+    }
+
+    #[test]
+    fn batch_registration_validates_all_slots_before_mutating_any_module() {
+        let mut memory = GuestMemory::new();
+        let first = 0x1400_0000;
+        let second = 0x1500_0000;
+        mapped_image(&mut memory, first);
+        memory.map(second, 0x1000, GuestMemoryAccess::READ_ONLY, &[]).unwrap();
+        let mut tls = GuestTlsManager::default();
+        let batch = vec![
+            (1, first, template(4, &[1], &[])),
+            (2, second, template(5, &[2], &[])),
+        ];
+        assert_eq!(
+            tls.register_modules_batch(&batch, &mut memory),
+            Err(GuestTlsError::Memory(GuestMemoryError::AccessDenied))
+        );
+        assert_eq!(tls.module_count(), 0);
+        assert_eq!(memory.read_u32(first + 0x20), Ok(0));
+        assert_eq!(memory.read_u32(second + 0x20), Ok(0));
+    }
+
+    #[test]
+    fn batch_registration_commits_all_modules_and_index_slots() {
+        let mut memory = GuestMemory::new();
+        let first = 0x1400_0000;
+        let second = 0x1500_0000;
+        mapped_image(&mut memory, first);
+        mapped_image(&mut memory, second);
+        let mut tls = GuestTlsManager::default();
+        let batch = vec![
+            (1, first, template(4, &[1], &[])),
+            (2, second, template(5, &[2], &[])),
+        ];
+        tls.register_modules_batch(&batch, &mut memory).unwrap();
+        assert_eq!(tls.module_count(), 2);
+        assert_eq!(memory.read_u32(first + 0x20), Ok(4));
+        assert_eq!(memory.read_u32(second + 0x20), Ok(5));
     }
 
     #[test]
