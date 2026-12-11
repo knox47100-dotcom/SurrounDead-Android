@@ -1065,3 +1065,6 @@ Commits: `5807553` (mapped region size API), `6379851` (validated executable-onl
 Added `translator/src/guest_process.rs` and exported it from the crate. It composes the existing PEB/API-set mapping, TEB/TLS-vector creation, explicit guest stack mapping and x64 thread context into a single fail-closed bootstrap API. It also coordinates thread teardown and prevents destroying a process PEB while guest threads remain. Four tests cover composition, rollback, teardown ordering and invalid stack input.
 
 This is not a Windows process scheduler or executable startup: it is not yet owned by the persistent C ABI/JNI runtime, does not register TLS metadata from the loaded module set, and does not invoke TLS callbacks, DllMain or the EXE entry point. CI for this increment is pending. Next: bridge validated TLS metadata and module identities from the transactional PE loader into the process coordinator, preserving rollback.
+
+
+The coordinator now also accepts an already validated `TlsThreadTemplate` for a mapped PE image and attaches its initialized block to a selected thread's TEB TLS vector. A synthetic integration test checks the image TLS-index slot, vector pointer, initialized bytes and full thread cleanup. Automatic extraction/registration from the module-set loader is still not wired, and callbacks remain disabled.
