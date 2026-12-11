@@ -774,7 +774,7 @@ mod tests {
     fn get_module_handle_a_resolves_only_registered_guest_module() {
         use crate::pe_exports::PeExportTable;
         let mut memory = stack_memory();
-        memory.map(0x9000, 10, GuestMemoryAccess::READ_WRITE, b"engine.dll\\0").unwrap();
+        memory.map(0x9000, 11, GuestMemoryAccess::READ_WRITE, b"engine.dll\0").unwrap();
         let mut registry = GuestDllRegistry::new(8);
         registry.register_module("engine.dll", 0x1_4000_0000, 0x2000, PeExportTable {
             ordinal_base: 1,
@@ -794,7 +794,7 @@ mod tests {
     fn get_proc_address_missing_export_returns_null_and_sets_last_error() {
         use crate::pe_exports::PeExportTable;
         let mut memory = stack_memory();
-        memory.map(0x9000, 12, GuestMemoryAccess::READ_WRITE, b"NotThere\\0").unwrap();
+        memory.map(0x9000, 12, GuestMemoryAccess::READ_WRITE, b"NotThere\0").unwrap();
         let mut registry = GuestDllRegistry::new(8);
         registry.register_module("engine.dll", 0x1_4000_0000, 0x2000, PeExportTable {
             ordinal_base: 1,
