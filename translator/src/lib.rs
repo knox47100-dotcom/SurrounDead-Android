@@ -941,6 +941,27 @@ pub fn execute_translated_x64_function_arm64(
     max_guest_instructions: usize,
     timeout_micros: u64,
 ) -> Result<TranslatedArm64Execution, &'static str> {
+    if state.rip == 0 || x64_code.is_empty() || x64_code.len() > 1024 * 1024 {
+        return Err("invalid translated ARM64 execution limits or state");
+    }
+    let translated = arm64::translate_x64_function_subset(x64_code, state.rip)
+        .map_err(|_| "x64 function is outside the verified ARM64 translation subset")?;
+    execute_translated_x64_function_arm64_with_translation(
+        memory, state, x64_code, &translated, max_guest_instructions, timeout_micros,
+    )
+}
+
+/// Execute previously translated bytes. The caller must ensure that the
+/// translation was produced from the exact source bytes and guest entry address.
+#[cfg(feature = "unicorn-backend")]
+pub(crate) fn execute_translated_x64_function_arm64_with_translation(
+    memory: &mut guest_memory::GuestMemory,
+    state: &mut guest_thread::GuestCpuState,
+    x64_code: &[u8],
+    translated: &arm64::Translation,
+    max_guest_instructions: usize,
+    timeout_micros: u64,
+) -> Result<TranslatedArm64Execution, &'static str> {
     const CODE_BASE: u64 = 0x0000_7000_0000_0000;
     const MAX_CODE_BYTES: usize = 1024 * 1024;
     const PAGE: usize = 4096;
@@ -988,8 +1009,6 @@ pub fn execute_translated_x64_function_arm64(
         return Err("translated function must terminate with RET or an internal direct JMP");
     }
 
-    let translated = arm64::translate_x64_function_subset(x64_code, state.rip)
-        .map_err(|_| "x64 function is outside the verified ARM64 translation subset")?;
     if translated.code.is_empty() || translated.code.len() % 4 != 0 {
         return Err("translator produced an invalid AArch64 code buffer");
     }
