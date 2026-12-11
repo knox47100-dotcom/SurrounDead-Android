@@ -549,7 +549,7 @@ impl Win32MemoryServices {
                             Ok(value) if value.len() < capacity => value,
                             _ => {
                                 memory.write(destination, &[0])?;
-                                return Err(ServiceError::LengthLimitExceeded);
+                                return Ok(());
                             }
                         }
                     } else { Vec::new() };
@@ -569,6 +569,9 @@ impl Win32MemoryServices {
             }
             Win32MemoryService::CrtWcscpyS => {
                 let capacity = checked_length(second)?;
+                if capacity > MAX_MEMORY_SERVICE_BYTES / 2 {
+                    return Err(ServiceError::LengthLimitExceeded);
+                }
                 let source = read_guest_wide_string(memory, third)?;
                 if destination == 0 || capacity == 0 {
                     Some(22)
