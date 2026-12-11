@@ -144,9 +144,14 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "strcmp" => Win32MemoryService::Strcmp,
             "strncmp" => Win32MemoryService::Strncmp,
             "wcslen" => Win32MemoryService::Wcslen,
+            "wcsnlen" => Win32MemoryService::Wcsnlen,
             "wcscmp" => Win32MemoryService::Wcscmp,
+            "wcsncmp" => Win32MemoryService::Wcsncmp,
             _ => return None,
         });
+    }
+    if dll == "ntdll.dll" && name == "RtlCompareMemory" {
+        return Some(Win32MemoryService::RtlCompareMemory);
     }
     None
 }
