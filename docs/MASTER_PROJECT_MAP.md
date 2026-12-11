@@ -1215,3 +1215,10 @@ Se corrigió una ruta de fallo en `load_dependency_closure`: si la fusión de la
 El inventario completo del EXE principal está ahora disponible en `surroundead_imports_completos.txt`. Se ampliaron los servicios CRT acotados con `wcscat_s`, `strncpy`, `wcsncpy` y `strncpy_s`, incluyendo bindings explícitos y prueba sintética de dispatch para las operaciones de copia/append. Commits: `f22d4f4`, `2fe4850`, `9a7a32a`, `832bfb7`, `f832f84`.
 
 La CI del commit `f832f84` (Android/JNI `48814223875`, x64 inspector `48814223799`, native research `48814223746`) aún debe concluir. Esta ampliación cubre cuatro símbolos CRT observados; no cierra el grupo UCRT ni el Bloque 4. El inventario deja claro que siguen pendientes numerosos imports KERNEL32/USER32/MSVCP140, excepciones x64, dependencias delay-load y la ejecución integrada del EXE original.
+
+
+## Bloque 4 — servicios VCRUNTIME/CRT adicionales (2026-12-11)
+
+Se añadieron búsqueda de cadenas narrow/wide (`strstr`, `strchr`, `strrchr`, `wcsstr`, `wcschr`, `wcsrchr`) y 16 servicios CRT de clasificación de caracteres/cambio de mayúsculas, con pruebas sintéticas y allowlist explícito. Las funciones narrow son ASCII y las wide Unicode; todavía no equivalen a los locales UCRT de Windows.
+
+Cobertura estática actual: 96 de 996 imports normales enlazados por el puente, 900 fuera del allowlist; 112 imports diferidos pendientes de clasificación/resolución. CI del commit `238b56c3` pendiente (x64 `48817008642`, Android/JNI `48817008636`, ARM64/native `48817008668`). Bloque 4 continúa abierto.
