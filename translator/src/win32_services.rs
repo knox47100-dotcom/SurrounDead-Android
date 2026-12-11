@@ -8,6 +8,7 @@ use crate::guest_heap::{GuestHeapError, GuestHeapManager, HEAP_NO_SERIALIZE};
 use crate::guest_stack::GuestStackError;
 use crate::guest_thread::GuestThreadContext;
 use crate::guest_virtual_memory::{GuestVirtualMemory, GuestVirtualMemoryError};
+use crate::guest_dll_registry::{GuestDllError, GuestDllRegistry};
 use std::collections::BTreeMap;
 
 pub const MAX_MEMORY_SERVICE_BYTES: usize = 16 * 1024 * 1024;
@@ -41,6 +42,9 @@ pub enum Win32MemoryService {
     HeapFree,
     HeapReAlloc,
     HeapSize,
+    GetModuleHandleA,
+    GetModuleHandleW,
+    GetProcAddress,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +63,7 @@ pub enum ServiceError {
     UnsupportedProtection,
     GuestHeap(GuestHeapError),
     HeapManagerRequired,
+    DllRegistryRequired,
 }
 
 impl From<GuestMemoryError> for ServiceError {
@@ -120,7 +125,7 @@ impl Win32MemoryServices {
         thread: &mut GuestThreadContext,
         memory: &mut GuestMemory,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, None, None)
+        self.dispatch_call_inner(bridge_address, thread, memory, None, None, None)
     }
 
     pub fn dispatch_call_with_virtual_memory(
@@ -130,7 +135,7 @@ impl Win32MemoryServices {
         memory: &mut GuestMemory,
         virtual_memory: &mut GuestVirtualMemory,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), None)
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), None, None)
     }
 
     pub fn dispatch_call_with_runtime(
@@ -141,7 +146,15 @@ impl Win32MemoryServices {
         virtual_memory: &mut GuestVirtualMemory,
         heaps: &mut GuestHeapManager,
     ) -> Result<(), ServiceError> {
-        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps))
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps), None)
+    }
+
+    pub fn dispatch_call_with_dll_registry(&self, bridge_address: u64, thread: &mut GuestThreadContext, memory: &mut GuestMemory, registry: &GuestDllRegistry) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, None, None, Some(registry))
+    }
+
+    pub fn dispatch_call_with_runtime_and_dll_registry(&self, bridge_address: u64, thread: &mut GuestThreadContext, memory: &mut GuestMemory, virtual_memory: &mut GuestVirtualMemory, heaps: &mut GuestHeapManager, registry: &GuestDllRegistry) -> Result<(), ServiceError> {
+        self.dispatch_call_inner(bridge_address, thread, memory, Some(virtual_memory), Some(heaps), Some(registry))
     }
 
     fn dispatch_call_inner(
@@ -151,6 +164,7 @@ impl Win32MemoryServices {
         memory: &mut GuestMemory,
         mut virtual_memory: Option<&mut GuestVirtualMemory>,
         mut heaps: Option<&mut GuestHeapManager>,
+        dll_registry: Option<&GuestDllRegistry>,
     ) -> Result<(), ServiceError> {
         let service = *self
             .bridges
@@ -342,6 +356,25 @@ impl Win32MemoryServices {
                     Ok(size) => Some(size as u64),
                     Err(GuestHeapError::InvalidPointer | GuestHeapError::InvalidHeap) => Some(u64::MAX),
                     Err(error) => return Err(ServiceError::GuestHeap(error)),
+                }
+            }
+            Win32MemoryService::GetModuleHandleA | Win32MemoryService::GetModuleHandleW => {
+                let registry = dll_registry.ok_or(ServiceError::DllRegistryRequired)?;
+                let result = if service == Win32MemoryService::GetModuleHandleA { registry.get_module_handle_a_from_guest(destination, memory) } else { registry.get_module_handle_w_from_guest(destination, memory) };
+                match result {
+                    Ok(handle) => Some(handle),
+                    Err(GuestDllError::UnknownModule(_)) => { thread.last_error = 126; Some(0) }
+                    Err(GuestDllError::GuestMemory(_) | GuestDllError::InvalidGuestModuleString | GuestDllError::InvalidModuleName) => { thread.last_error = 87; Some(0) }
+                    Err(_) => { thread.last_error = 126; Some(0) }
+                }
+            }
+            Win32MemoryService::GetProcAddress => {
+                let registry = dll_registry.ok_or(ServiceError::DllRegistryRequired)?;
+                match registry.get_proc_address_from_guest(destination, second, memory) {
+                    Ok(address) => Some(address),
+                    Err(GuestDllError::MissingExport { .. }) => { thread.last_error = 127; Some(0) }
+                    Err(GuestDllError::GuestMemory(_) | GuestDllError::InvalidGuestSymbolString) => { thread.last_error = 87; Some(0) }
+                    Err(_) => { thread.last_error = 127; Some(0) }
                 }
             }
         };
