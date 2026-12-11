@@ -103,6 +103,34 @@ object PakDirectoryIndexProbe {
         }
     }
 
+    fun parseSecondary(
+        resolver: ContentResolver,
+        uri: Uri,
+        footer: PakFooterProbe.Result,
+        indexOffset: Long?,
+        indexSize: Long?,
+        indexSha1: ByteArray?
+    ): Result? {
+        if (footer.version != 11L || footer.encryptedIndex != false) return null
+        if (indexOffset == null || indexSize == null || indexSha1 == null ||
+            indexSize <= 0L || indexSize > MAX_DIRECTORY_INDEX_BYTES) return null
+        val bytes = ByteArray(indexSize.toInt())
+        try {
+            resolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                var completed = 0
+                while (completed < bytes.size) {
+                    val count = Os.pread(descriptor.fileDescriptor, bytes, completed,
+                        minOf(bytes.size - completed, 1024 * 1024), indexOffset + completed.toLong())
+                    if (count <= 0) return null
+                    completed += count
+                }
+            } ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+        return parse(bytes, indexSha1)
+    }
+
     fun inspect(
         resolver: ContentResolver,
         uri: Uri,
