@@ -817,6 +817,9 @@ impl Win32MemoryServices {
                 let count = checked_length(third)?;
                 let mut output = read_guest_c_string(memory, destination)?;
                 let source = read_guest_c_string_prefix(memory, second, count)?;
+                let required = output.len().checked_add(source.len()).and_then(|n| n.checked_add(1))
+                    .ok_or(ServiceError::LengthLimitExceeded)?;
+                if required > MAX_MEMORY_SERVICE_BYTES { return Err(ServiceError::LengthLimitExceeded); }
                 output.extend_from_slice(&source);
                 output.push(0);
                 memory.write(destination, &output)?;
