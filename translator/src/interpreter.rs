@@ -1031,7 +1031,7 @@ mod tests {
         cpu.rip = 0x36C0;
         let invalid_lock_register = [0xF0, 0x48, 0x01, 0xC8];
         let before = cpu.clone();
-        assert_eq!(step_with_memory(&mut cpu, &invalid_lock_register, 0x36C0, &mut memory), Err(InterpreterError::UnsupportedInstruction));
+        assert_eq!(step_with_memory(&mut cpu, &invalid_lock_register, 0x36C0, &mut memory), Err(InterpreterError::InvalidInstruction));
         assert_eq!(cpu, before);
     }
 
@@ -1113,17 +1113,16 @@ mod tests {
     }
 
     #[test]
-    fn locked_memory_arithmetic_is_rejected_without_state_or_memory_changes() {
+    fn locked_memory_arithmetic_executes_as_serialized_guest_memory_rmw() {
         let mut memory = GuestMemory::new();
         memory.map(0xC000, 8, crate::guest_memory::GuestMemoryAccess::READ_WRITE, &5u64.to_le_bytes()).unwrap();
         let mut cpu = thread(0xB000);
         cpu.gpr[3] = 0xC000;
         cpu.gpr[0] = 2;
-        let before = cpu.clone();
         let code = [0xF0, 0x48, 0x01, 0x03]; // lock add [rbx], rax
-        assert_eq!(step_with_memory(&mut cpu, &code, 0xB000, &mut memory), Err(InterpreterError::UnsupportedInstruction));
-        assert_eq!(cpu, before);
-        assert_eq!(memory.read_u64(0xC000), Ok(5));
+        assert_eq!(step_with_memory(&mut cpu, &code, 0xB000, &mut memory), Ok(StepOutcome::CodeRangeEnd));
+        assert_eq!(cpu.rip, 0xB004);
+        assert_eq!(memory.read_u64(0xC000), Ok(7));
     }
 
     #[test]
