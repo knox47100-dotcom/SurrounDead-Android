@@ -1568,3 +1568,10 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Unificados los servicios ntdll.dll en una única rama de resolución. Se conserva el rechazo cerrado para nombres no soportados.
 - Commit: cbf75ec4fe67b6853da1c383069285eb3af2834b.
 - La ejecución que descubrió el defecto corresponde al commit anterior; no valida esta corrección. Se requiere una nueva ejecución de Rust tests, ARM64 y JNI antes de declarar el arreglo validado.
+
+### CI evidence — fixtures IoStore corregidos y defecto ntdll localizado (2026-12-11)
+
+- Run 48824825557: el inspector Python terminó PASS; la compilación cruzada ARM64 terminó PASS. La suite host terminó con 390 PASS y 1 FAIL, exclusivamente por RtlCompareMemory no resuelto en ntdll.dll.
+- Run 48824825508: la misma suite detuvo el flujo Android antes de Gradle/JNI por ese mismo test fallido; por tanto no hubo build JNI ni pruebas Android en ese run.
+- Los siete tests IoStore, incluidos los dos fixtures corregidos, aparecen PASS en ambos jobs.
+- El defecto de ntdll fue corregido después en cbf75ec4fe67b6853da1c383069285eb3af2834b. Esa revisión aún no tiene CI asociado visible; no se declara validada la corrección ni el build JNI.
