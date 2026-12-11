@@ -1947,6 +1947,27 @@ mod android_ffi_tests {
         assert_eq!(state.rip, 0x1_4000_6789);
     }
 
+    #[cfg(feature = "unicorn-backend")]
+    #[test]
+    fn translated_arm64_accepts_internal_conditional_and_terminal_jump_paths() {
+        let mut memory = guest_memory::GuestMemory::new();
+        memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x2800, 0x1_4000_7788).unwrap();
+
+        // JE reaches an internal JMP, which then reaches the RET at offset 2.
+        let code = [0x74, 0x02, 0xC3, 0x90, 0xEB, 0xFC];
+        let mut state = guest_thread::GuestCpuState::default();
+        state.rip = 0x1_4000_4000;
+        state.gpr[4] = 0x2800;
+        state.rflags |= 1 << 6;
+        let report = execute_translated_x64_function_arm64(&mut memory, &mut state, &code, 16, 0).unwrap();
+
+        assert_eq!(report.translated_guest_instructions, 3);
+        assert_eq!(report.return_address, 0x1_4000_7788);
+        assert_eq!(state.rip, 0x1_4000_7788);
+        assert_eq!(state.gpr[4], 0x2808);
+    }
+
     fn translated_arm64_memory_writes_are_committed_to_guest_memory() {
         let mut memory = guest_memory::GuestMemory::new();
         memory.map(0x2000, 0x1000, guest_memory::GuestMemoryAccess::READ_WRITE, &[]).unwrap();
