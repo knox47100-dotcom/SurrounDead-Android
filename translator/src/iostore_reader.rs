@@ -14,7 +14,7 @@ pub trait IoStorePartitionSource{
  fn read_exact_at(&self,partition:u32,offset:u64,output:&mut[u8])->Result<(),IoStoreReadError>;
 }
 #[derive(Debug,Clone,PartialEq,Eq)]
-pub struct IoStoreChunkBlock{pub block_index:usize,pub chunk_offset:u64,pub chunk_length:u64,pub compressed:Vec<u8>,pub descriptor:IoStoreCompressedBlock}
+pub struct IoStoreChunkBlock{pub block_index:usize,pub block_offset:u64,pub chunk_offset:u64,pub chunk_length:u64,pub compressed:Vec<u8>,pub descriptor:IoStoreCompressedBlock}
 #[derive(Debug,Clone,PartialEq,Eq)]
 pub struct IoStoreChunkPayload{pub chunk_index:usize,pub uncompressed_length:u64,pub blocks:Vec<IoStoreChunkBlock>,pub compressed_bytes_read:u64}
 fn locate(offset:u64,partition_size:u64)->Result<(u32,u64),IoStoreReadError>{
@@ -73,7 +73,7 @@ pub fn read_iostore_chunk<S:IoStorePartitionSource>(toc:&IoStoreToc,source:&S,ch
    if h.partition_size!=u64::MAX&&physical_end>u64::from(h.partition_count).checked_mul(h.partition_size).ok_or(IoStoreReadError::BlockRangeOverflow)?{return Err(IoStoreReadError::BlockOutsidePartitions)}
    let mut bytes=Vec::new();bytes.try_reserve_exact(b.compressed_size as usize).map_err(|_|IoStoreReadError::AllocationFailed)?;bytes.resize(b.compressed_size as usize,0);
    read_partitioned(source,h.partition_size,h.partition_count,b.offset,&mut bytes)?;
-   result.push(IoStoreChunkBlock{block_index:i,chunk_offset:a-r.offset,chunk_length:z-a,compressed:bytes,descriptor:b.clone()});
+   result.push(IoStoreChunkBlock{block_index:i,block_offset:a-stream,chunk_offset:a-r.offset,chunk_length:z-a,compressed:bytes,descriptor:b.clone()});
   }
   stream=block_end;if stream>=end{break}
  }
