@@ -580,6 +580,40 @@ mod tests {
     }
 
     #[test]
+    fn saved_nonvolatile_register_uses_frame_register_base_after_dynamic_rsp_change() {
+        use crate::guest_memory::{GuestMemory, GuestMemoryAccess};
+        use crate::guest_stack::GuestStack;
+        use crate::guest_thread::GuestThreadContext;
+        let info = UnwindInfo {
+            version: 1,
+            flags: 0,
+            prolog_size: 1,
+            code_count: 1,
+            frame_register: 5,
+            frame_offset: 1,
+            codes: vec![crate::unwind_info::UnwindCode {
+                code_offset: 1, operation: 4, info: 3, extra: 0x10,
+            }],
+            handler_or_chain_rva: None,
+            handler_data_rva: None,
+            chained_function: None,
+        };
+        let mut memory = GuestMemory::new();
+        memory.map(0x7000, 0x300, GuestMemoryAccess::READ_WRITE, &[]).unwrap();
+        memory.write_u64(0x7080, 0xAABB_CCDD).unwrap();
+        memory.write_u64(0x7180, 0x1122_3344).unwrap();
+        let mut thread = GuestThreadContext::new(
+            0x1000, GuestStack::new(0x7000, 0x300, 0x7100).unwrap(), 1, 1,
+        );
+        thread.gpr[4] = 0x7100; // dynamic alloca moved RSP
+        thread.gpr[5] = 0x7010; // fixed frame base is RBP - 16 = 0x7000
+        let mut simd = None;
+        let mut machine_frame = None;
+        apply_unwind_codes(&info, 1, &mut thread, &mut simd, &mut machine_frame, &memory).unwrap();
+        assert_eq!(thread.gpr[3], 0xAABB_CCDD);
+    }
+
+    #[test]
     fn establisher_frame_tracks_rsp_until_prologue_sets_frame_register() {
         let mut image = vec![0u8; 0x100];
         // Version 1, one-byte prologue, one UWOP_SET_FPREG (RBP, offset 1 * 16).
