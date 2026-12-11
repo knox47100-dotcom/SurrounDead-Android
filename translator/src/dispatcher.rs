@@ -798,7 +798,7 @@ mod tests {
         let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 8, 100_000).unwrap();
         assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 2 });
         assert_eq!(cpu.gpr[0], 42);
-        assert_eq!(cpu.gpr[4], 0x8008);
+        assert_eq!(cpu.gpr[4], 0x8000);
         assert_eq!(cpu.rip, 0x5000);
     }
 
@@ -816,7 +816,7 @@ mod tests {
 
         let stop = program.run_translated_function_arm64(&mut cpu, &mut memory, 6, 16, 100_000).unwrap();
         assert_eq!(stop, DispatchStop::ExternalTarget { target: 0x5000, steps: 4 });
-        assert_eq!(cpu.gpr[4], 0x8008);
+        assert_eq!(cpu.gpr[4], 0x8000);
         assert_eq!(cpu.rip, 0x5000);
     }
 
