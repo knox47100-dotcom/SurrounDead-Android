@@ -1604,3 +1604,5 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Language handlers are suppressed while ControlPc is inside the prologue. The parsed language-handler data RVA is retained and exposed as a guest pointer for future SEH dispatch.
 - Added a bounded epilogue suffix simulator for common ADD/LEA + POP + RET/JMP forms. Unsupported epilogue sequences fail closed rather than silently applying the wrong prologue unwind recipe. Added an add/pop/ret regression.
 - This still does not implement the complete x64 epilogue grammar, version-2 epilogue scopes, ContextPointers, Windows SEH dispatch, or MSVC C++ exception handling. CI for the latest commits is queued; none of these changes are marked validated until the relevant Rust/Android workflows finish.
+
+- Machine-frame unwinding now restores EFLAGS as well as RIP/RSP; the x64 virtual-unwind result carries EstablisherFrame only when defined, leaving the output untouched for epilogue PCs. Added/extended regression coverage.
