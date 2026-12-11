@@ -220,8 +220,8 @@ impl GuestProgram {
     ///
     /// Unlike DllMain, the EXE entry point receives no DLL notification arguments.
     /// The guest context is intentionally retained at the first unresolved external
-    /// target or at the instruction-budget boundary so a later service/CPU backend can
-    /// resume it. An actual return is identified only by the private return sentinel.
+    /// target or at the instruction-budget boundary for inspection. A resume API is
+    /// not implemented yet. An actual return is identified only by the private sentinel.
     /// This is a bounded interpreter path, not proof that a full Windows process can start.
     pub fn run_executable_entry_point(
         &self,
