@@ -175,6 +175,12 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "calloc" => Win32MemoryService::CrtCalloc,
             "realloc" => Win32MemoryService::CrtRealloc,
             "free" => Win32MemoryService::CrtFree,
+            "strcpy_s" => Win32MemoryService::CrtStrcpyS,
+            "wcscpy_s" => Win32MemoryService::CrtWcscpyS,
+            "strcat_s" => Win32MemoryService::CrtStrcatS,
+            "_stricmp" => Win32MemoryService::CrtStricmp,
+            "_wcsicmp" => Win32MemoryService::CrtWcsicmp,
+            "_strnicmp" => Win32MemoryService::CrtStrnicmp,
             _ => return None,
         });
     }
@@ -284,6 +290,12 @@ mod tests {
             named("api-ms-win-crt-heap-l1-1-0.dll", "calloc", 0x130),
             named("api-ms-win-crt-heap-l1-1-0.dll", "realloc", 0x138),
             named("api-ms-win-crt-heap-l1-1-0.dll", "free", 0x140),
+            named("api-ms-win-crt-string-l1-1-0.dll", "strcpy_s", 0x148),
+            named("api-ms-win-crt-string-l1-1-0.dll", "wcscpy_s", 0x150),
+            named("api-ms-win-crt-string-l1-1-0.dll", "strcat_s", 0x158),
+            named("api-ms-win-crt-string-l1-1-0.dll", "_stricmp", 0x160),
+            named("api-ms-win-crt-string-l1-1-0.dll", "_wcsicmp", 0x168),
+            named("api-ms-win-crt-string-l1-1-0.dll", "_strnicmp", 0x170),
         ];
         let registry = Win32ImportRegistry::build(&imports).unwrap();
         assert_eq!(registry.bindings().len(), imports.len());
