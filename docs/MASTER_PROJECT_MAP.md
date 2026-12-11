@@ -1028,3 +1028,8 @@ CI for the first interpreter NEG integration found that AL was not represented i
 ## Integration checkpoint — persistent runtime boundary (2026-12-11)
 
 The NEG/low-byte register correction at 948386f50ba80dd7899237362e0ecf50f94ac466 passed all three push workflows (native research 48704742197, x64 inspector 48704742325, Android/translator 48704742212). The current Android JNI handle still owns GuestMemory plus individually loaded root PE images; it does not yet own the dependency-closure LoadedGuestModuleSet, GuestProgram, GuestThreadContext/stack, GuestTebManager, or Win32 service managers as a single process session. The SAF bridge supplies only the root executable descriptor. This is the next architectural integration boundary, not a reason to jump directly to the PE entry point. Stage 1 remains OPEN and there is no playable APK or verified game launch.
+
+
+## Transactional module-set bridge (2026-12-11)
+
+The persistent Rust handle now has a separate retained `module_sets` collection and a bounded C ABI that accepts a caller-supplied EXE/DLL inventory, builds the PE dependency graph, plans addresses and maps the complete supplied closure through the existing rollback-capable loader. It reports module/cycle/missing-external counts and the root entry point but deliberately does not run TLS, DllMain, or the process entry point. C++ JNI now exposes the same operation for names + file descriptors + sizes, and Kotlin declares the native method. Remaining Android gap: SAF must recursively discover and supply the module inventory and invoke the new JNI method. CI is pending after the initial compile failure was corrected. This still is not a runnable game process.
