@@ -1561,3 +1561,10 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Added a combined service-dispatch path and routed the dispatcher / loaded-module guest-execution entry point through the same unwind registry retained by the transactional module-set loader.
 - Added a focused service test for lookup, guest pointer identity, and image-base output.
 - This is not full Windows exception support: `RtlVirtualUnwind` guest ABI / CONTEXT serialization, SEH dispatch, MSVC C++ personality handling, remaining import/dependency closure, and real EXE startup validation remain open. Block 4 stays open until those are implemented and tested.
+
+### 2026-12-11 — resolver ntdll: corrección de importaciones inaccesibles
+
+- El CI de la revisión previa detectó que RtlCompareMemory, RtlCopyMemory, RtlMoveMemory, RtlZeroMemory y RtlFillMemory eran inalcanzables: el primer bloque para ntdll.dll retornaba antes de llegar a un segundo bloque que los declaraba.
+- Unificados los servicios ntdll.dll en una única rama de resolución. Se conserva el rechazo cerrado para nombres no soportados.
+- Commit: cbf75ec4fe67b6853da1c383069285eb3af2834b.
+- La ejecución que descubrió el defecto corresponde al commit anterior; no valida esta corrección. Se requiere una nueva ejecución de Rust tests, ARM64 y JNI antes de declarar el arreglo validado.
