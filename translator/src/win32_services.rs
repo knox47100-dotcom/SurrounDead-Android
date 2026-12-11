@@ -1594,6 +1594,32 @@ mod tests {
     }
 
     #[test]
+    fn rtl_lookup_function_entry_uses_registered_guest_pdata_and_writes_image_base() {
+        let mut services = Win32MemoryServices::new();
+        services.register(BRIDGE, Win32MemoryService::RtlLookupFunctionEntry).unwrap();
+        let mut image = vec![0u8; 0x100];
+        image[0x30..0x34].copy_from_slice(&[1, 0, 0, 0]); // minimal leaf UNWIND_INFO
+        let pdata = [
+            0x10, 0, 0, 0, // BeginAddress
+            0x20, 0, 0, 0, // EndAddress
+            0x30, 0, 0, 0, // UnwindInfoAddress
+        ];
+        let mut unwind = GuestUnwindRegistry::new();
+        unwind.register_module_at(1, 0x100000, &image, 0x80, &pdata, 8, 8).unwrap();
+
+        let mut memory = stack_memory();
+        memory.map(0x9000, 8, GuestMemoryAccess::READ_WRITE, &[0; 8]).unwrap();
+        let mut cpu = thread();
+        cpu.gpr[1] = 0x100012; // ControlPc in the function
+        cpu.gpr[2] = 0x9000;   // ImageBase output pointer
+        services.dispatch_call_with_unwind_registry(BRIDGE, &mut cpu, &mut memory, &unwind).unwrap();
+
+        assert_eq!(cpu.gpr[0], 0x100080); // guest RUNTIME_FUNCTION pointer
+        assert_eq!(memory.read_u64(0x9000), Ok(0x100000));
+        assert_eq!(cpu.rip, 0x1234);
+    }
+
+    #[test]
     fn memset_writes_guest_memory_and_completes_guest_call() {
         let mut services = Win32MemoryServices::new();
         services.register(BRIDGE, Win32MemoryService::Memset).unwrap();
