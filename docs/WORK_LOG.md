@@ -789,3 +789,11 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Added a partial-prolog test; its first CI attempt exposed a test-only unmapped stack fixture, which was corrected by extending the mapped guest stack. No runtime behavior was changed for that fixture correction.
 - Microsoft reference used for the chain ordering and frame-state requirements: https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64?view=msvc-170
 - Latest commit 6d36aacb1884f0e417314c2b82621b304c7ed128 has CI queued/in progress. Do not count these tests as passing until the corresponding run completes.
+
+
+## 112. Partial-prolog unwind fixture bounds correction (2026-12-11)
+
+- Follow-up CI on the previous fixture adjustment still failed with `StackPointerOutsideRange`: the synthetic thread stack was declared as [0x7000, 0x8000), while its test RSP and saved return address were at 0x8000. The guest memory mapping was already 0x7000–0x9000, but the GuestStack descriptor was not.
+- Corrected the descriptor size from 0x1000 to 0x2000 so the declared guest stack matches the mapped region and contains the test RSP. This changes only the test fixture, not unwind runtime behavior.
+- Commit: 1bafc7d8869aba092557a685938c001b2ee43c52. CI for this correction is pending; chained unwind remains unvalidated until it passes.
+- Stage 1 remains OPEN.
