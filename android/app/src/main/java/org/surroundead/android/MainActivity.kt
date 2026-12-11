@@ -408,26 +408,38 @@ class MainActivity : Activity() {
         showHome()
         scanExecutor.execute {
             val result = try {
-                contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
-                    val size = descriptor.statSize
-                    if (size < 16L || size > 16L * 1024L * 1024L) {
-                        error("El volcado debe medir entre 16 bytes y 16 MiB.")
+                val apiSetBytes = contentResolver.openInputStream(uri)?.use { input ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > 16 * 1024 * 1024) {
+                            error("El volcado API-set supera el límite de 16 MiB.")
+                        }
+                        output.write(buffer, 0, count)
                     }
-                    synchronized(runtimeLock) {
-                        if (runtimeHandle == 0L) {
-                            "ERROR: la sesión PE ya no está disponible. Vuelve a preparar el runtime."
+                    output.toByteArray()
+                } ?: error("No se pudo abrir el archivo seleccionado.")
+                if (apiSetBytes.size < 16) {
+                    error("El volcado API-set debe contener al menos 16 bytes.")
+                }
+                synchronized(runtimeLock) {
+                    if (runtimeHandle == 0L) {
+                        "ERROR: la sesión PE ya no está disponible. Vuelve a preparar el runtime."
+                    } else {
+                        val bootstrapResult = nativeBootstrapProcess(runtimeHandle, apiSetBytes)
+                        if (!bootstrapResult.startsWith("BOOTSTRAP DEL PROCESO INVITADO COMPLETADO")) {
+                            nativeDestroyRuntime(runtimeHandle)
+                            runtimeHandle = 0L
+                            bootstrapResult + "\\n\\nLa sesión se cerró para evitar reutilizar un bootstrap fallido. Vuelve a preparar el conjunto PE antes de otro intento."
                         } else {
-                            val bootstrapResult = nativeBootstrapProcess(runtimeHandle, descriptor.fd, size)
-                            if (!bootstrapResult.startsWith("BOOTSTRAP DEL PROCESO INVITADO COMPLETADO")) {
-                                nativeDestroyRuntime(runtimeHandle)
-                                runtimeHandle = 0L
-                                bootstrapResult + "\\n\\nLa sesión se cerró para evitar reutilizar un bootstrap fallido. Vuelve a preparar el conjunto PE antes de otro intento."
-                            } else {
-                                bootstrapResult
-                            }
+                            bootstrapResult
                         }
                     }
-                } ?: "ERROR: no se pudo abrir el archivo seleccionado."
+                }
             } catch (error: Exception) {
                 "ERROR AL CREAR EL PROCESO INVITADO: ${error.javaClass.simpleName}: ${error.message}"
             }
@@ -539,7 +551,7 @@ class MainActivity : Activity() {
     private external fun nativeDestroyRuntime(runtimeHandle: Long)
     private external fun nativeAttemptLoadPe(runtimeHandle: Long, fd: Int, fileSize: Long): String
     private external fun nativeLoadModuleSet(runtimeHandle: Long, rootName: String, moduleNames: Array<String>, fileDescriptors: IntArray, fileSizes: LongArray): String
-    private external fun nativeBootstrapProcess(runtimeHandle: Long, apiSetFd: Int, fileSize: Long): String
+    private external fun nativeBootstrapProcess(runtimeHandle: Long, apiSetData: ByteArray): String
 
     private fun buildDeviceReport(): String {
         val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
