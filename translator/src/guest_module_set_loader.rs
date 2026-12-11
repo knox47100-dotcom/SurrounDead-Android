@@ -167,7 +167,25 @@ pub fn load_dependency_closure(
             file.bytes, file.guest_base, memory, &dll_registry, thunk_base,
         ) {
             Ok(loaded) => {
-                win32_services.merge_from(loaded.win32_imports.services())?;
+                // A process-wide thunk collision is a load-transaction failure:
+                // remove the just-mapped image as well as every earlier module.
+                if let Err(error) = win32_services.merge_from(loaded.win32_imports.services()) {
+                    let mut rollback_failure =
+                        unload_pe_from_guest(&loaded.image, memory).err();
+                    for module in loaded_modules.iter().rev() {
+                        if let Err(rollback_error) =
+                            unload_pe_from_guest(&module.loaded.image, memory)
+                        {
+                            if rollback_failure.is_none() {
+                                rollback_failure = Some(rollback_error);
+                            }
+                        }
+                    }
+                    if let Some(rollback_error) = rollback_failure {
+                        return Err(GuestModuleSetLoadError::RollbackFailed(rollback_error));
+                    }
+                    return Err(GuestModuleSetLoadError::Win32Services(error));
+                }
                 loaded_modules.push(LoadedGuestModule {
                     name: normalize_module_name(file.name)?,
                     loaded,
