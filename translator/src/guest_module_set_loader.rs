@@ -153,19 +153,7 @@ pub fn load_dependency_closure(
             .checked_add((module_position as u64).checked_mul(0x1000_0000)
                 .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?)
             .ok_or(GuestModuleSetLoadError::AddressRangeOverflow)?;
-        let builtins = Win32ImportRegistry::build_supported_at(&imports, thunk_base)
-            .map_err(|error| GuestModuleSetLoadError::GuestPe(
-                GuestPeLoadError::Win32Imports(error)))?;
-        let unresolved: Vec<_> = imports.into_iter()
-            .filter(|import| !builtins.bindings().contains_key(&import_key(import)))
-            .collect();
-        if !unresolved.is_empty() {
-            dll_registry.resolve_imports(&unresolved).map_err(|error|
-                GuestModuleSetLoadError::ImportPreflight {
-                    module: normalize_module_name(file.name).unwrap_or_else(|_| file.name.to_ascii_lowercase()),
-                    error,
-                })?;
-        }
+        preflight_module_imports(file.name, &imports, &dll_registry, thunk_base)?;
     }
 
     // Validate and retain every TLS template before mapping any image. A malformed
@@ -283,6 +271,33 @@ pub fn load_dependency_closure(
         win32_services,
         unwind_registry,
     })
+}
+
+/// Validate one module's normal and delay imports without binding its IAT
+/// or mutating guest memory. The same Win32-first, guest-export-second policy
+/// is used by the mapping path.
+fn preflight_module_imports(
+    module_name: &str,
+    imports: &[crate::pe_image::PeImport],
+    dll_registry: &GuestDllRegistry,
+    thunk_base: u64,
+) -> Result<(), GuestModuleSetLoadError> {
+    let builtins = Win32ImportRegistry::build_supported_at(imports, thunk_base)
+        .map_err(|error| GuestModuleSetLoadError::GuestPe(
+            GuestPeLoadError::Win32Imports(error)))?;
+    let unresolved: Vec<_> = imports.iter()
+        .filter(|import| !builtins.bindings().contains_key(&import_key(import)))
+        .cloned()
+        .collect();
+    if !unresolved.is_empty() {
+        dll_registry.resolve_imports(&unresolved).map_err(|error|
+            GuestModuleSetLoadError::ImportPreflight {
+                module: normalize_module_name(module_name)
+                    .unwrap_or_else(|_| module_name.to_ascii_lowercase()),
+                error,
+            })?;
+    }
+    Ok(())
 }
 
 /// Unmap a successfully loaded module set in reverse dependency order.
@@ -514,6 +529,63 @@ mod tests {
         bytes[directory + 32..directory + 36].copy_from_slice(&4u32.to_le_bytes());
         bytes[0x380..0x384].copy_from_slice(&[0x11, 0x22, 0x33, 0x44]);
         bytes
+    }
+
+    #[test]
+    fn import_preflight_accepts_implemented_win32_services_without_guest_dlls() {
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let imports = [PeImport {
+            dll: "KERNEL32.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "VirtualAlloc".into() },
+            iat_rva: 0x1200,
+        }];
+        let dlls = GuestDllRegistry::new(8);
+        assert_eq!(
+            preflight_module_imports("game.exe", &imports, &dlls, DEFAULT_GUEST_THUNK_BASE),
+            Ok(()),
+        );
+    }
+
+    #[test]
+    fn import_preflight_rejects_missing_exports_before_guest_mapping() {
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let imports = [PeImport {
+            dll: "vcruntime140.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "__CxxFrameHandler4".into() },
+            iat_rva: 0x1200,
+        }];
+        let dlls = GuestDllRegistry::new(8);
+        let error = preflight_module_imports(
+            "game.exe", &imports, &dlls, DEFAULT_GUEST_THUNK_BASE,
+        ).unwrap_err();
+        assert!(matches!(
+            error,
+            GuestModuleSetLoadError::ImportPreflight { module, .. } if module == "game.exe"
+        ));
+    }
+
+    #[test]
+    fn import_preflight_accepts_exports_from_registered_guest_dlls() {
+        use crate::pe_exports::PeExportTable;
+        use crate::pe_image::{ImportedSymbol, PeImport};
+        let mut dlls = GuestDllRegistry::new(8);
+        let mut exports = PeExportTable {
+            ordinal_base: 1,
+            by_name: BTreeMap::new(),
+            by_ordinal: BTreeMap::new(),
+        };
+        exports.by_name.insert("GameRuntimeInit".into(), 0x1_4000_1234);
+        exports.by_ordinal.insert(1, 0x1_4000_1234);
+        dlls.register_module("gameruntime.dll", 0x1_4000_0000, 0x2000, exports).unwrap();
+        let imports = [PeImport {
+            dll: "gameruntime.dll".into(),
+            symbol: ImportedSymbol::Name { hint: 0, name: "GameRuntimeInit".into() },
+            iat_rva: 0x1200,
+        }];
+        assert_eq!(
+            preflight_module_imports("game.exe", &imports, &dlls, DEFAULT_GUEST_THUNK_BASE),
+            Ok(()),
+        );
     }
 
     #[test]
