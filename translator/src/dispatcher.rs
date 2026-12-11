@@ -314,6 +314,59 @@ impl GuestProgram {
         }
     }
 
+    /// Start the executable with the full loaded-module runtime, including the
+    /// process unwind registry created during dependency-closure preflight.
+    /// This still uses the bounded interpreter; it is not an ARM64 translated-code path.
+    pub fn run_executable_entry_point_with_loaded_runtime(
+        &self,
+        thread: &mut GuestThreadContext,
+        memory: &mut GuestMemory,
+        entry_point: u64,
+        instruction_budget: u64,
+        services: &Win32MemoryServices,
+        virtual_memory: &mut GuestVirtualMemory,
+        heaps: &mut GuestHeapManager,
+        dll_registry: &crate::guest_dll_registry::GuestDllRegistry,
+        unwind_registry: &crate::guest_unwind::GuestUnwindRegistry,
+        gs_base: u64,
+    ) -> Result<DispatchStop, DispatchError> {
+        const RETURN_SENTINEL: u64 = 0xFFFF_FFFF_FFFF_FFF0;
+        let original = thread.clone();
+        if instruction_budget == 0 || original.gpr[4] & 0xF != 0 {
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        let entry_rsp = original.gpr[4].checked_sub(0x28)
+            .ok_or(DispatchError::InvalidCallbackStack)?;
+        let stack_end = original.stack.end()
+            .map_err(|_| DispatchError::InvalidCallbackStack)?;
+        if entry_rsp < original.stack.base || entry_rsp.checked_add(0x28)
+            .filter(|end| *end <= stack_end).is_none() {
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        memory.write_u64(entry_rsp, RETURN_SENTINEL)?;
+        if thread.write_gpr_value(4, entry_rsp, 64).is_err() {
+            *thread = original;
+            return Err(DispatchError::InvalidCallbackStack);
+        }
+        // PE EXE startup receives no DllMain notification arguments.
+        thread.gpr[1] = 0;
+        thread.gpr[2] = 0;
+        thread.gpr[8] = 0;
+        thread.gpr[9] = 0;
+        thread.rip = entry_point;
+        match self.run_internal_with_dll_registry(
+            thread, memory, instruction_budget, Some(services),
+            Some(virtual_memory), Some(heaps), Some(gs_base),
+            Some(dll_registry), Some(unwind_registry),
+        ) {
+            Ok(stop) => Ok(stop),
+            Err(error) => {
+                *thread = original;
+                Err(error)
+            }
+        }
+    }
+
     /// Invoke a guest TLS callback with the Windows x64 callback ABI.
     /// RCX=module base, RDX=reason, R8=reserved; a guest sentinel detects RET.
     /// Invoke a TLS callback without a GS base (legacy bounded entry point).
