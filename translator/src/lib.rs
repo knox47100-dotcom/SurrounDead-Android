@@ -32,6 +32,8 @@ pub mod guest_tls;
 pub mod guest_teb;
 /// Minimal process environment block with API-set namespace mapping.
 pub mod guest_peb;
+/// Coordinated guest PEB/TEB, stack and initial-thread bootstrap (no guest startup execution).
+pub mod guest_process;
 /// Recursive PE/DLL dependency closure planner with cycle and missing-module reports.
 pub mod guest_dependency_graph;
 /// Two-phase, rollback-capable loader for a complete guest PE dependency closure.
