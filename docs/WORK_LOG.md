@@ -1460,3 +1460,12 @@ Se inició el Bloque 4 con una ampliación acotada del bridge CRT, manteniendo e
 - Commits de código: `a72066c0840a637ad3d5e0127c93ff53150ca71c`, `3f2cc197b8eab7c811e7f16f42d0601bfccc9043`, `26e2b5985773b56867dc7629bdb51afdaf1ef3c7`, `3dfcf2873f818fb98742df891334478aef83d1ea`, `e72dd874150efe9103e18f8db23e2cc12d417727`, `365470629815dd649723756034aefd52a33a9d79`, `33b7a8e0c17be8e9751563d2d6667d9d92b8d7a4`, `262f513fac1f0cd7101fd2fdd606e1ffc3db8294`, `238b56c3d131a44b8bcf82041ee26dd396735a90`.
 - Snapshot estático: 96/996 imports normales enlazados por el puente; 900 fuera del allowlist. Los 112 delay imports siguen separados.
 - CI de commit `238b56c3...` está pendiente al registrar esta nota: x64 `48817008642`, Android/JNI `48817008636`, native ARM64 `48817008668`.
+
+
+### Block 4 — PE exception directory surfaced by the image mapper (2026-12-11)
+
+- The PE32+ mapper now parses IMAGE_DIRECTORY_ENTRY_EXCEPTION (directory index 3) into validated x64 RUNTIME_FUNCTION records.
+- It rejects mismatched zero RVA/size, non-12-byte table sizes, out-of-image directory/record RVAs, invalid or overlapping function ranges, and truncated/invalid tables.
+- `PeImage.runtime_functions` exposes the parsed records for the unwind registry integration stage. Tests cover valid and malformed synthetic directories.
+- This is not full unwind/SEH: registration into the process registry, XMM state integration, language-handler execution, C++ personality routines, and real EXE validation remain open.
+- Code commit: `e50ed4747ff58dfff670da0d18243a044ce6a34b`; CI running at the time of this log update.
