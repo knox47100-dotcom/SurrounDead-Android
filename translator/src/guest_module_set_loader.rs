@@ -453,7 +453,7 @@ mod tests {
         let mut graph = GuestDependencyGraph::new();
         graph.insert("game.exe", ["engine.dll"]).unwrap();
         graph.insert("engine.dll", std::iter::empty::<&str>()).unwrap();
-        let game = fixture_pe(0x1_4000_0000);
+        let game = fixture_pe(0x1_5000_0000);
         let engine = fixture_pe(0x1_4000_0000);
         let files = [
             GuestModuleSource { name: "game.exe", bytes: &game },
