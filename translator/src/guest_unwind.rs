@@ -564,6 +564,21 @@ mod tests {
     }
 
     #[test]
+    fn establisher_frame_tracks_rsp_until_prologue_sets_frame_register() {
+        let mut image = vec![0u8; 0x100];
+        // Version 1, one-byte prologue, one UWOP_SET_FPREG (RBP, offset 1 * 16).
+        image[0x30..0x38].copy_from_slice(&[1, 1, 1, 0x15, 1, 0x03, 0, 0]);
+        let pdata = [0x10, 0, 0, 0, 0x20, 0, 0, 0, 0x30, 0, 0, 0];
+        let mut registry = GuestUnwindRegistry::new();
+        registry.register_module_at(42, 0x100000, &image, 0x80, &pdata, 8, 8).unwrap();
+        let mut gpr = [0u64; 16];
+        gpr[4] = 0x7000;
+        gpr[5] = 0x7100;
+        assert_eq!(registry.establisher_frame_for_ip(0x100010, &gpr), Some(0x7000));
+        assert_eq!(registry.establisher_frame_for_ip(0x100011, &gpr), Some(0x70f0));
+    }
+
+    #[test]
     fn rtl_lookup_function_entry_returns_guest_record_and_image_base() {
         let mut image = vec![0u8; 0x200];
         image[0x80..0x84].copy_from_slice(&[1, 0, 0, 0]);
