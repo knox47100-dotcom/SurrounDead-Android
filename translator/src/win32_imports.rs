@@ -367,6 +367,23 @@ mod tests {
     }
 
     #[test]
+    fn resolves_vcruntime_narrow_and_wide_search_imports() {
+        let imports = [
+            named("VCRUNTIME140.dll", "strstr", 0x100),
+            named("VCRUNTIME140.dll", "strchr", 0x108),
+            named("VCRUNTIME140.dll", "strrchr", 0x110),
+            named("VCRUNTIME140.dll", "wcsstr", 0x118),
+            named("VCRUNTIME140.dll", "wcschr", 0x120),
+            named("VCRUNTIME140.dll", "wcsrchr", 0x128),
+        ];
+        let registry = Win32ImportRegistry::build(&imports).unwrap();
+        assert_eq!(registry.bindings().len(), imports.len());
+        for import in imports {
+            assert!(registry.contains(*registry.bindings().get(&import_key(&import)).unwrap()));
+        }
+    }
+
+    #[test]
     fn fails_closed_for_unknown_dll_symbol_and_ordinal() {
         assert!(matches!(
             Win32ImportRegistry::build(&[named("kernel32.dll", "CreateFileW", 0x100)]),
