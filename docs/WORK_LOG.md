@@ -670,3 +670,17 @@ Do not claim that an isolated instruction increment proves whole-program executi
 
 - The first fixture edit still encoded a literal backslash followed by the character zero; CI correctly caught that the parser then consumed the trailing backslash as part of the module name. The fixture now contains a real NUL byte terminator.
 - Source commit: 37589055ecd1d7d2c59eda4464b429b3cc782840. The corrected source revision still requires a fresh CI result; previous runs on 2513f5a and b9fa963 failed and are not counted as validation.
+
+
+
+### 2026-12-10 — two-phase guest module-set loader (source implementation; CI pending)
+
+- Added `translator/src/guest_module_set_loader.rs` and exported it from `translator/src/lib.rs`.
+- The new coordinator takes a pre-discovered dependency graph plus the caller-supplied PE bytes and guest bases. It validates the requested root, checks duplicate/missing image inputs and duplicate guest bases before touching guest memory, then pre-registers every supplied image's export table before mapping any image. This allows import resolution across known DLL cycles instead of requiring every dependency to be loaded before its importer.
+- It maps images in dependency-first order through the existing checked PE mapper and Win32/DLL import resolver. If a later image fails, it unmaps images already mapped by this transaction in reverse order. A matching reverse-order unload entry point was added; its contract explicitly requires guest threads to be stopped and detach callbacks completed first.
+- Corrected `GuestDllRegistry::register_pe_file_exports` so a PE with no export directory (normal for an EXE and valid for some DLLs) is registered with an empty export table instead of failing with EmptyDirectory.
+- Added four preflight tests: unknown root, missing reachable file, duplicate module names, and duplicate guest bases all reject before guest-memory mutation. These tests do not exercise a real PE module set.
+- Commits: `cd6b74eb0682b0aca9b70b540ed637ed40923e9a` (coordinator), `2c5a687bfd490f7c8afda3ce513115c825c3525d` (module export), `e2742bdcc2226f08ff57e202128e51a191a53fa3` (test assertion fix), `c193dea12c791a0f76ac5a57505a704b3ccdc171` (empty export-directory support).
+- CI run `48677712000` was observed in progress at the last check; the translator test step was running and Android unit tests had not started. Do not count this increment as validated until the run finishes green.
+- Limitations: this is not yet an automatic Windows DLL loader. The caller must supply the graph, every non-system PE image's bytes, and guest base assignments. Missing system DLLs work only when every imported symbol is covered by the existing checked Win32 allowlist; unsupported imports fail closed. The coordinator does not run TLS callbacks, DllMain, LoadLibrary/FreeLibrary guest thunks, process/thread startup, GS switching, or execute SurrounDead. Stage 1 remains OPEN; no game launch or playable APK.
+- Next task: complete CI review, then connect the module-set transaction to the actual Android SAF-backed PE file source and a deterministic guest address allocator. Do not claim the module loader is game-ready until tested against the actual EXE and its complete dependency set.
