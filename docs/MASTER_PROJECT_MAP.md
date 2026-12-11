@@ -1078,3 +1078,8 @@ The transactional module-set loader now retains validated static TLS templates p
 ### Transactional static TLS batch bridge
 
 The process coordinator can now register the retained static-TLS templates for an entire loaded module set through one prevalidated batch. The batch checks all module identities, capacity, template sizes and writable/readable image index slots before mutation, and restores prior slot values if a later write fails. The coordinator reports how many modules were registered. This remains an API-level bridge: the persistent C ABI/JNI handle does not yet own or invoke the process coordinator, and TLS callbacks/DllMain/EXE startup remain disabled. CI for the latest bridge commit has not yet returned a workflow run; do not count it as validated.
+
+
+### Persistent C ABI process bootstrap milestone
+
+The persistent native runtime handle now owns a process coordinator and exposes an explicit bootstrap C ABI. Given a caller-provided valid Windows API-set namespace, PEB/API-set guest addresses, stack bounds and a loaded executable module set, it can construct the guest process PEB, initial TEB/TLS vector, stack and thread context; it then batch-registers retained static TLS templates and attaches those TLS blocks to the initial thread. This is only structural bootstrap. No TLS callbacks, DllMain or EXE entry point are run. The JNI/Kotlin layer does not call this function yet, and Android still needs a real API-set namespace source. The first test run found a Result-vs-Option mismatch in two rollback assertions; commit 987f9b1 corrects it, and fresh CI is required. No APK or playable port exists yet.
