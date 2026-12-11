@@ -1,0 +1,108 @@
+//! Per-thread guest execution entry points.
+//!
+//! This layer makes TEB/GS selection an execution invariant: callers identify
+//! the guest thread, while the runtime obtains that thread's GS base and
+//! synchronizes LastErrorValue back into its TEB after every dispatch attempt.
+//! It does not install the host CPU's GS register or provide a scheduler.
+
+use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
+use crate::guest_heap::GuestHeapManager;
+use crate::guest_memory::GuestMemory;
+use crate::guest_teb::{GuestTebError, GuestTebManager};
+use crate::guest_thread::GuestThreadContext;
+use crate::guest_virtual_memory::GuestVirtualMemory;
+use crate::win32_services::Win32MemoryServices;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuestExecutionError {
+    Teb(GuestTebError),
+    Dispatch(DispatchError),
+}
+
+impl From<GuestTebError> for GuestExecutionError {
+    fn from(value: GuestTebError) -> Self { Self::Teb(value) }
+}
+
+/// Runs guest code with the GS base selected from the active guest thread's
+/// TEB. LastErrorValue is synchronized even when dispatch returns an error,
+/// because a bridged service may have updated it before a later instruction
+/// faults.
+pub fn run_guest_thread(
+    program: &GuestProgram,
+    thread: &mut GuestThreadContext,
+    memory: &mut GuestMemory,
+    tebs: &GuestTebManager,
+    instruction_budget: u64,
+) -> Result<DispatchStop, GuestExecutionError> {
+    let gs_base = tebs.gs_base(thread.thread_id)?;
+    let result = program.run_with_gs_base(thread, memory, instruction_budget, gs_base)
+        .map_err(GuestExecutionError::Dispatch);
+    tebs.sync_last_error_from_context(thread, memory)?;
+    result
+}
+
+/// Full memory-runtime variant. The caller no longer supplies or guesses GS:
+/// it is derived from the thread ID and the TEB manager for every invocation.
+pub fn run_guest_thread_with_runtime(
+    program: &GuestProgram,
+    thread: &mut GuestThreadContext,
+    memory: &mut GuestMemory,
+    tebs: &GuestTebManager,
+    instruction_budget: u64,
+    services: &Win32MemoryServices,
+    virtual_memory: &mut GuestVirtualMemory,
+    heaps: &mut GuestHeapManager,
+) -> Result<DispatchStop, GuestExecutionError> {
+    let gs_base = tebs.gs_base(thread.thread_id)?;
+    let result = program.run_with_services_and_runtime_and_gs_base(
+        thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base,
+    ).map_err(GuestExecutionError::Dispatch);
+    tebs.sync_last_error_from_context(thread, memory)?;
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::guest_memory::{GuestMemoryAccess, GuestMemoryError};
+    use crate::guest_stack::GuestStack;
+    use crate::guest_thread::ThreadState;
+
+    fn thread(id: u32) -> GuestThreadContext {
+        let mut gpr = [0; 16];
+        gpr[4] = 0x8ff8;
+        GuestThreadContext {
+            gpr, rip: 0x2000, rflags: 2, last_error: 0x1234,
+            process_id: 7, thread_id: id,
+            stack: GuestStack::new(0x8000, 0x1000, 0x8ff8).unwrap(),
+            state: ThreadState::Running, exit_code: None,
+        }
+    }
+
+    #[test]
+    fn execution_requires_a_teb_for_the_active_thread() {
+        let program = GuestProgram::new();
+        let mut memory = GuestMemory::new();
+        let tebs = GuestTebManager::default();
+        let result = run_guest_thread(&program, &mut thread(9), &mut memory, &tebs, 1);
+        assert!(matches!(result, Err(GuestExecutionError::Teb(GuestTebError::UnknownThread(9)))));
+    }
+
+    #[test]
+    fn execution_selects_thread_teb_and_syncs_last_error_even_on_dispatch_error() {
+        let mut memory = GuestMemory::new();
+        let mut tebs = GuestTebManager::new(0x7000_0000, 16);
+        tebs.create_thread(3, 7, 0x9000, 0x8000, &mut memory).unwrap();
+        let mut program = GuestProgram::new();
+        // A GS-relative read is deliberately attempted from an unmapped guest
+        // address; the wrapper still writes the thread's LastErrorValue to TEB.
+        program.add_region(0x2000, vec![0x65, 0x48, 0x8B, 0x04, 0x25, 0x00, 0x00, 0x00, 0x00]).unwrap();
+        let mut cpu = thread(3);
+        let _ = run_guest_thread(&program, &mut cpu, &mut memory, &tebs, 1);
+        assert_eq!(tebs.last_error(3, &memory), Ok(0x1234));
+        assert_ne!(tebs.gs_base(3).unwrap(), 0);
+        assert_eq!(memory.read_u32(tebs.gs_base(3).unwrap() + 0x68), Ok(0x1234));
+        let _ = GuestMemoryError::UnmappedAddress;
+        let _ = GuestMemoryAccess::READ_WRITE;
+    }
+}
