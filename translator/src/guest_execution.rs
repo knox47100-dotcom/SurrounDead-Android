@@ -7,6 +7,7 @@
 
 use crate::dispatcher::{DispatchError, DispatchStop, GuestProgram};
 use crate::guest_heap::GuestHeapManager;
+use crate::guest_dll_registry::GuestDllRegistry;
 use crate::guest_memory::GuestMemory;
 use crate::guest_teb::{GuestTebError, GuestTebManager};
 use crate::guest_thread::GuestThreadContext;
@@ -56,6 +57,27 @@ pub fn run_guest_thread_with_runtime(
     let gs_base = tebs.gs_base(thread.thread_id)?;
     let result = program.run_with_services_and_runtime_and_gs_base(
         thread, memory, instruction_budget, services, virtual_memory, heaps, gs_base,
+    ).map_err(GuestExecutionError::Dispatch);
+    tebs.sync_last_error_from_context(thread, memory)?;
+    result
+}
+
+/// Full runtime path for guest code that uses GetModuleHandle/GetProcAddress.
+/// GS is selected from the active guest TEB and LastError is synchronized on exit.
+pub fn run_guest_thread_with_runtime_and_dll_registry(
+    program: &GuestProgram,
+    thread: &mut GuestThreadContext,
+    memory: &mut GuestMemory,
+    tebs: &GuestTebManager,
+    instruction_budget: u64,
+    services: &Win32MemoryServices,
+    virtual_memory: &mut GuestVirtualMemory,
+    heaps: &mut GuestHeapManager,
+    dll_registry: &GuestDllRegistry,
+) -> Result<DispatchStop, GuestExecutionError> {
+    let gs_base = tebs.gs_base(thread.thread_id)?;
+    let result = program.run_with_services_and_runtime_and_dll_registry_and_gs_base(
+        thread, memory, instruction_budget, services, virtual_memory, heaps, dll_registry, gs_base,
     ).map_err(GuestExecutionError::Dispatch);
     tebs.sync_last_error_from_context(thread, memory)?;
     result
