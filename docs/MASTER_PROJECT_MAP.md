@@ -1164,3 +1164,14 @@ This hardening is source-complete but awaits CI. Block 3 remains open. Next: add
 ### Block 3 — synthetic C-ABI start/resume integration test added (CI pending)
 
 The retained-runtime regression test now loads a synthetic EXE, performs process bootstrap, starts the entry point with a one-instruction budget, resumes the initial thread to execute RET, checks the private return sentinel and final stack pointer, then verifies the entry cannot be started or resumed again. Commits: a24142eb888cf6da7da42d0c8d763ba9e776b083, 9c9c5a98c64669cc17c2292cbc7ff47f1590a2e8, 20a9ef1b9dd0f3287d5abbbf6b0b9c4098cce3d6. This test is source-only and is not yet CI-validated. Next task: inspect the workflow results for the latest source, fix actual failures, and add negative coverage for unresolved imports in DLL/TLS callbacks. Block 3 remains open.
+
+
+## Bloque 3 — cierre verificado (2026-12-11)
+
+Bloque 3 queda cerrado para el runtime sintético de proceso: dispatcher de entry point EXE con marco x64 acotado, start/resume a través del handle persistente, lifecycle TLS/DLL con validación fail-closed y prueba C-ABI end-to-end sobre un PE sintético.
+
+CI del commit de código `9f58551fae84726ffe91ad37019d8d98d3a9ce09`: x64 decoder/formatting run `48799782059` PASS; Android JNI + translator/Android unit tests run `48799782090` PASS; Android ARM64 compile + host tests job `150034408847` en run `48799782034` PASS; Unreal package inspector job `150034409340` en run `48799782034` PASS.
+
+Este cierre **no** acredita arranque del juego, compatibilidad completa de Windows/Unreal, rendimiento en POCO C71 ni APK jugable. No se empaquetó APK. Continúan pendientes los servicios Win32/Unreal que requiera el juego, el sistema completo de archivos Pak/VFS, renderizado, audio, entrada y pruebas con los binarios originales.
+
+**Siguiente: Bloque 4 — auditoría priorizada de imports y servicios reales requeridos por el ejecutable y sus DLL, seguida de implementación comprobable; mantener el fallo cerrado para APIs aún no implementadas.**
