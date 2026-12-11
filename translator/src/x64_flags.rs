@@ -140,6 +140,51 @@ impl X64Flags {
         Ok(value)
     }
 
+    /// Architectural SHL/SHR/SAR flags for nonzero counts up to the operand width.
+    /// Undefined AF and multi-bit OF are preserved instead of guessed.
+    pub fn shift_left(&mut self, operand: u64, width: u32, count: u32) -> Result<u64, FlagError> {
+        let (mask, sign_bit) = Self::width_mask(width)?;
+        if count > width { return Err(FlagError::InvalidOperandWidth); }
+        let value = operand & mask;
+        if count == 0 { return Ok(value); }
+        let result = value.wrapping_shl(count) & mask;
+        self.set(CF, ((value >> (width - count)) & 1) != 0);
+        if count == 1 { self.set(OF, ((result & sign_bit) != 0) ^ self.get(CF)); }
+        self.set_common_result_flags(result, sign_bit);
+        Ok(result)
+    }
+
+    pub fn shift_right(&mut self, operand: u64, width: u32, count: u32) -> Result<u64, FlagError> {
+        let (mask, sign_bit) = Self::width_mask(width)?;
+        if count > width { return Err(FlagError::InvalidOperandWidth); }
+        let value = operand & mask;
+        if count == 0 { return Ok(value); }
+        self.set(CF, ((value >> (count - 1)) & 1) != 0);
+        let result = value >> count;
+        if count == 1 { self.set(OF, (value & sign_bit) != 0); }
+        self.set_common_result_flags(result, sign_bit);
+        Ok(result)
+    }
+
+    pub fn shift_arithmetic_right(&mut self, operand: u64, width: u32, count: u32) -> Result<u64, FlagError> {
+        let (mask, sign_bit) = Self::width_mask(width)?;
+        if count > width { return Err(FlagError::InvalidOperandWidth); }
+        let value = operand & mask;
+        if count == 0 { return Ok(value); }
+        self.set(CF, ((value >> (count - 1)) & 1) != 0);
+        let signed = match width {
+            8 => (value as u8 as i8) as i64,
+            16 => (value as u16 as i16) as i64,
+            32 => (value as u32 as i32) as i64,
+            64 => value as i64,
+            _ => return Err(FlagError::InvalidOperandWidth),
+        };
+        let result = ((signed >> count) as u64) & mask;
+        if count == 1 { self.set(OF, false); }
+        self.set_common_result_flags(result, sign_bit);
+        Ok(result)
+    }
+
     pub fn condition_holds(self, condition: X64Condition) -> bool {
         let cf = self.get(CF);
         let pf = self.get(PF);
@@ -245,6 +290,28 @@ mod tests {
         assert_eq!(bits & SF, 0);
         assert_eq!(bits & ZF, 0);
         assert_eq!(bits & PF, 0);
+    }
+
+    #[test]
+    fn shifts_match_x86_result_and_defined_flags() {
+        let mut flags = X64Flags::from_bits(IF | DF | AF);
+        assert_eq!(flags.shift_left(0x81, 8, 1), Ok(0x02));
+        assert_ne!(flags.bits() & CF, 0);
+        assert_ne!(flags.bits() & OF, 0);
+        assert_ne!(flags.bits() & PF, 0);
+        assert_ne!(flags.bits() & AF, 0);
+        assert_eq!(flags.bits() & (IF | DF), IF | DF);
+
+        assert_eq!(flags.shift_right(0x81, 8, 1), Ok(0x40));
+        assert_ne!(flags.bits() & CF, 0);
+        assert_ne!(flags.bits() & OF, 0);
+
+        assert_eq!(flags.shift_arithmetic_right(0x81, 8, 1), Ok(0xC0));
+        assert_ne!(flags.bits() & CF, 0);
+        assert_eq!(flags.bits() & OF, 0);
+        assert_eq!(flags.shift_arithmetic_right(0x8000_0000, 32, 31), Ok(0xFFFF_FFFF));
+        assert_eq!(flags.shift_left(1, 8, 0), Ok(1));
+        assert_eq!(flags.shift_right(1, 8, 9), Err(FlagError::InvalidOperandWidth));
     }
 
     #[test]
