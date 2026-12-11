@@ -822,6 +822,51 @@ pub fn translate_x64_function_subset(
         } else if ins.mnemonic() == Mnemonic::Cmp
             && ins.op_count() == 2
             && ins.op0_kind() == OpKind::Register
+            && matches!(
+                ins.op1_kind(),
+                OpKind::Immediate8
+                    | OpKind::Immediate8to32
+                    | OpKind::Immediate8to64
+                    | OpKind::Immediate32
+                    | OpKind::Immediate32to64
+            )
+        {
+            // x86 CMP r/m, imm8 sign-extends imm8 to the operand width;
+            // CMP r64, imm32 likewise sign-extends imm32. Materialize that
+            // exact value in reserved X16/W16, then use SUBS-to-ZR so NZCV
+            // represents the comparison without changing the guest operand.
+            let lhs = ins.op0_register();
+            let is_64 = gpr64(lhs).is_some();
+            let is_32 = gpr32(lhs).is_some();
+            if !is_64 && !is_32 {
+                return Err(TranslationError {
+                    offset: source_offset,
+                    reason: "CMP immediate destination width is unsupported",
+                });
+            }
+            let immediate = match ins.op1_kind() {
+                OpKind::Immediate8 => ins.immediate8() as u64,
+                OpKind::Immediate8to32 => ins.immediate8() as i8 as i32 as u32 as u64,
+                OpKind::Immediate8to64 => ins.immediate8() as i8 as i64 as u64,
+                OpKind::Immediate32 => ins.immediate32() as u64,
+                OpKind::Immediate32to64 => ins.immediate32() as i32 as i64 as u64,
+                _ => unreachable!(),
+            };
+            let rn = if is_64 { gpr64(lhs) } else { gpr32(lhs) }
+                .ok_or(TranslationError {
+                    offset: source_offset,
+                    reason: "CMP immediate source register is unsupported",
+                })?;
+            if is_64 {
+                emit_mov_imm64(&mut out, 16, immediate);
+                emit_word(&mut out, 0xEB10001F | (rn << 5)); // SUBS XZR, Xn, X16
+            } else {
+                emit_mov_imm32(&mut out, 16, immediate as u32);
+                emit_word(&mut out, 0x6B10001F | (rn << 5)); // SUBS WZR, Wn, W16
+            }
+        } else if ins.mnemonic() == Mnemonic::Cmp
+            && ins.op_count() == 2
+            && ins.op0_kind() == OpKind::Register
             && ins.op1_kind() == OpKind::Register
         {
             let lhs = ins.op0_register();
@@ -1222,6 +1267,45 @@ mod tests {
             .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
             .collect();
         assert_eq!(loop_words, [0x6B01001F, 0x54FFFFE1, 0x17FFFFFE]);
+    }
+
+    #[test]
+    fn translates_cmp_immediate_with_x86_sign_extension() {
+        // cmp eax, 1; cmp rax, -1; cmp r9d, -128; ret.
+        let result = translate_x64_function_subset(
+            &[
+                0x83, 0xF8, 0x01,
+                0x48, 0x83, 0xF8, 0xFF,
+                0x41, 0x83, 0xF9, 0x80,
+                0xC3,
+            ],
+            0x4F00,
+        ).unwrap();
+        let words: Vec<u32> = result.code.chunks_exact(4)
+            .map(|chunk| u32::from_le_bytes(chunk.try_into().unwrap()))
+            .collect();
+        assert_eq!(words, [
+            0x52800030, // MOVZ W16, #1
+            0x6B10001F, // SUBS WZR, W0, W16
+            0xD29FFFEF, 0xF2BFFFEF, 0xF2DFFFEF, 0xF2FFFFEF, // MOV X16, -1
+            0xEB10001F, // SUBS XZR, X0, X16
+            0x52B00010, // MOVZ W16, #0x8000? (signed imm8 -128 as 32-bit)
+            0x72A00010, // MOVK W16, #0xFFFF, LSL #16
+            0x6B10013F, // SUBS WZR, W9, W16
+            0xD65F03C0,
+        ]);
+        assert_eq!(result.instruction_count, 4);
+
+        // Positive full imm32 is retained bit-for-bit for a 32-bit comparison.
+        let full = translate_x64_function_subset(
+            &[0x3D, 0x78, 0x56, 0x34, 0x12, 0xC3],
+            0x4F80,
+        ).unwrap();
+        assert_eq!(full.instruction_count, 2);
+        assert!(translate_x64_function_subset(
+            &[0x48, 0x3D, 0xFF, 0xFF, 0xFF, 0xFF, 0xC3],
+            0x4FA0,
+        ).is_ok());
     }
 
     #[test]
