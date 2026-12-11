@@ -808,3 +808,13 @@ Do not claim that an isolated instruction increment proves whole-program executi
 - Source commits: `8924c6d20f769a126deab38d55e336cdf207cb4b`, `827239a6e3820568c2c68dd70ca11e146d22cd91`, `680adf951a642cb0a9153a714a9ad55cd972a267`.
 - CI for the latest dispatcher integration is pending. No claim of successful compilation or tests until the workflow finishes.
 - Stage 1 remains OPEN; dynamic loading and lifecycle ownership remain incomplete.
+
+ 
+## 114. GS-aware execution integration for DLL lookup services (2026-12-11)
+
+- Added a dispatcher entry point combining the guest DLL registry with explicit per-thread GS base.
+- Added `run_guest_thread_with_runtime_and_dll_registry`, which derives GS from the active TEB, dispatches with the registry-aware Win32 bridge, and synchronizes LastErrorValue back to the TEB even when dispatch reports an error.
+- This closes an integration gap in the previous lookup-service work: the registry-aware dispatcher now has a normal guest-execution wrapper instead of requiring callers to bypass the TEB execution invariant.
+- Source commits: `3b0adf9201ed81ed759d856fe64e1017dd987b32`, `95ab48cd0053e58f66334707a7a89b58cf3eee60`.
+- CI pending. No claim of successful compilation/tests yet.
+- Stage 1 remains OPEN. The lookup services still only resolve modules already mapped and registered; file-backed loading, LoadLibrary/FreeLibrary, loader locking and real game validation are incomplete.
