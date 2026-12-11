@@ -105,6 +105,11 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
     if dll == "ntdll.dll" {
         return match name {
             "RtlLookupFunctionEntry" => Some(Win32MemoryService::RtlLookupFunctionEntry),
+            "RtlCompareMemory" => Some(Win32MemoryService::RtlCompareMemory),
+            "RtlCopyMemory" => Some(Win32MemoryService::RtlCopyMemory),
+            "RtlMoveMemory" => Some(Win32MemoryService::RtlMoveMemory),
+            "RtlZeroMemory" => Some(Win32MemoryService::RtlZeroMemory),
+            "RtlFillMemory" => Some(Win32MemoryService::RtlFillMemory),
             _ => None,
         };
     }
@@ -269,16 +274,6 @@ fn resolve_import(import: &PeImport) -> Option<Win32MemoryService> {
             "hypot" => Win32MemoryService::CrtHypot,
             "ldexp" => Win32MemoryService::CrtLdexp,
             "lroundf" => Win32MemoryService::CrtLroundf,
-            _ => return None,
-        });
-    }
-    if dll == "ntdll.dll" {
-        return Some(match name {
-            "RtlCompareMemory" => Win32MemoryService::RtlCompareMemory,
-            "RtlCopyMemory" => Win32MemoryService::RtlCopyMemory,
-            "RtlMoveMemory" => Win32MemoryService::RtlMoveMemory,
-            "RtlZeroMemory" => Win32MemoryService::RtlZeroMemory,
-            "RtlFillMemory" => Win32MemoryService::RtlFillMemory,
             _ => return None,
         });
     }
